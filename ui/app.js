@@ -265,6 +265,14 @@ function mid(s) {
   const P = s.players[s.current], u = P.used;
   return `<div class="mid"><b>Turno ${s.turn} · tocca a ${esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
+// the Stadium as the background of the board: only its artwork (the top part of the card, without name and text), scaled
+// so that it covers the whole board and centred on the picture
+function fitStadium() {
+  const bg = $('.stadium-bg'), art = bg && bg.querySelector('.stadium-art'); if (!art) return;
+  const W = bg.clientWidth, H = bg.clientHeight, ART_W = .84, ART_H = .42 * 88 / 63;   // the artwork: 84% of the width, 42% of the height of the card
+  const w = Math.max(W / ART_W, H / ART_H) * 1.04;                                      // card width so that the artwork covers the board
+  art.style.width = w + 'px'; art.style.left = (W - w) / 2 + 'px'; art.style.top = (H / 2 - w * 88 / 63 * .32) + 'px';   // the artwork centre is at 32% of the card
+}
 // phone: fit the table to the screen exactly: the cards shrink if the bottom bar would be cut, grow if there is empty space
 function fit() {
   const t = $('.table'), tb = $('.tb'); if (!t || !tb || innerWidth >= 1100) return;
@@ -296,7 +304,7 @@ function render() {
     : `<section class="half bottom"><div class="field">${prizesDesk(s, p)}<div class="center">${actRow(s, p)}${bench(s, p)}</div>${pilesDesk(s, p)}</div>${bar(s, p)}</section>`;
   const turned = ui.lastBottom != null && ui.lastBottom !== hp; ui.lastBottom = hp;
   const keepScroll = $('.logpanel') ? $('.logpanel').scrollTop : 0;
-  const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" style="background-image:url('${esc(st.imageBig || st.image)}')" aria-hidden="true"></div>` : '';
+  const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" aria-hidden="true"><img class="stadium-art" src="${esc(st.imageBig || st.image)}" alt=""></div>` : '';
   ui.lastStadium = st ? st.id : null;
   $('#app').innerHTML = `<div class="table"><div class="board">${stBg}
     ${atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
@@ -310,7 +318,7 @@ function render() {
       <button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva" ${atEnd ? 'disabled' : ''}>▶</button>
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
-  fit();
+  fit(); fitStadium();
   const lp = $('.logpanel');
   if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
 }

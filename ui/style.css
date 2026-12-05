@@ -368,11 +368,12 @@ body{position:relative;isolation:isolate}
 .stad-n{display:flex;flex-direction:column;min-width:0;line-height:1.15;text-align:left}
 .stad-n small{font:700 9px Inter;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
 .stad-n b{font:700 12px Inter;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stadium-bg{position:absolute;inset:0;z-index:0;pointer-events:none;background-size:cover;background-position:center 22%;
-  filter:blur(28px) saturate(1.25);opacity:.16;transform:scale(1.15);
-  -webkit-mask-image:radial-gradient(ellipse at 50% 50%,#000 30%,transparent 78%);mask-image:radial-gradient(ellipse at 50% 50%,#000 30%,transparent 78%)}
-.stadium-bg.new{animation:stadIn .8s ease}
-@keyframes stadIn{from{opacity:0}to{opacity:.16}}
+.stadium-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.stadium-art{position:absolute;max-width:none;opacity:.34;filter:saturate(1.1)}
+/* a dark veil over the picture, stronger at the edges: the cards on top stay perfectly readable */
+.stadium-bg::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(15,17,23,.35) 0%,rgba(15,17,23,.7) 70%,var(--bg) 100%)}
+.stadium-bg.new .stadium-art{animation:stadIn .8s ease}
+@keyframes stadIn{from{opacity:0}to{opacity:.34}}
 .table{isolation:isolate}
 .half,.mid,.handwrap,.tb{position:relative;z-index:1}
 @media (max-width:640px){ .stad-chip{padding:2px 8px 2px 3px;max-width:44vw} .stad-img{width:40px;height:28px} .stad-img img{width:28px;height:40px;left:6px;top:-6px} .stad-n b{font-size:11px} .mid b{font-size:12px} }
