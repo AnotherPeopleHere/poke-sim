@@ -11,6 +11,7 @@
 // Card text effects are not automatic yet: they are done with the generic actions (move a card, draw, shuffle, put damage
 // counters, switch...), each written in the log. Cards get their effects one by one in the next phases.
 import * as R from './rng.js';
+import { EFFECTS } from './effects.js';
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
 
 export class RuleError extends Error {}
@@ -93,6 +94,7 @@ function checkKOs(s, db, log) {
       const top = slotTop(s, db, slot), prizes = prizeValue(top);
       P.discard.push(...slot.cards, ...slot.energy, ...slot.tools);
       if (zone === 'active') P.active = null; else P.bench.splice(P.bench.indexOf(slot), 1);
+      P.koOn = s.turn;   // for “if any of your Pokémon were Knocked Out during your opponent's last turn”
       const O = s.players[other(p)], n = Math.min(prizes, O.prizes.length);
       O.hand.push(...O.prizes.splice(0, n));
       log.push(`${top.name} di ${whoName(s, p)} va KO: ${whoName(s, other(p))} prende ${n} ${n === 1 ? 'premio' : 'premi'}`);
@@ -212,7 +214,8 @@ H.ready = (s, db, a, log) => {
 };
 
 function mustBeTurn(s, p) { if (s.phase !== 'play') no(s.phase === 'over' ? 'La partita è finita' : 'La partita non è ancora iniziata'); if (p !== s.current) no(`Ora è il turno di ${whoName(s, s.current)}`); }
-function noPending(s) { if (s.pending && s.pending.type === 'promote') no(`Prima ${s.pending.players.map(p => whoName(s, p)).join(' e ')} deve scegliere il nuovo Pokémon attivo`); }
+function noPending(s) { if (s.pending && s.pending.type === 'choice') no(`Prima completa l’effetto di ${s.effect ? s.effect.name : 'una carta'}: ${s.pending.prompt}`);
+  if (s.pending && s.pending.type === 'promote') no(`Prima ${s.pending.players.map(p => whoName(s, p)).join(' e ')} deve scegliere il nuovo Pokémon attivo`); }
 const mine = (s, a) => { const p = a.player ?? s.current; mustBeTurn(s, p); noPending(s); return p; };
 // main-phase actions: not after the attack (attacking ends the turn, rulebook p. 13)
 const main = (s, a) => { const p = mine(s, a); if (s.attacked) no('Hai già attaccato: il turno è finito. Fai gli effetti dell’attacco, poi “Fine turno”'); return p; };
@@ -264,6 +267,8 @@ H.playTrainer = (s, db, a, log) => {
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
   if (!isTrainer(c)) no(`${c.name} non è una carta Allenatore`);
   const kind = trainerKind(c);
+  const fx = (kind === 'Supporter' || kind === 'Item') && EFFECTS[c.name];
+  if (fx && fx.can) { const w = fx.can(s, db, p, X); if (w) no(w); }
   if (kind === 'Supporter') {
     if (P.used.supporter) no('Hai già giocato una carta Aiuto in questo turno');
     if (p === s.first && isFirstTurnOf(s, p)) no('Chi inizia non può giocare carte Aiuto nel primo turno');
@@ -291,6 +296,41 @@ H.playTrainer = (s, db, a, log) => {
     take(P.hand, a.card); P.discard.push(a.card);
     log.push(`${P.name} gioca ${c.name}`);
   }
+  if (fx) { s.effect = { name: c.name, player: p, card: a.card, i: 0, vars: {} }; runEffect(s, db, log); }
+};
+
+/* ---------- automatic card effects (effects.js): run the steps, stop at each choice, go on with H.choose ---------- */
+export const X = {
+  card: (s, db, iid) => card(s, db, iid), nm: (s, db, iid) => nm(s, db, iid), take, draw: (s, p, n) => draw(s, p, n),
+  shuffle: (s, arr) => R.shuffle(s, arr), coin: s => R.coin(s), refs, slot: (s, ref) => slotAt(s, ref).slot,
+  top: (s, db, slot) => slotTop(s, db, slot), newSlot,
+};
+function runEffect(s, db, log) {
+  const e = s.effect, steps = EFFECTS[e.name].steps;
+  while (e.i < steps.length) {
+    const st = steps[e.i];
+    if (st.when && !st.when(s, e)) { e.i++; continue; }
+    if (st.ask) {
+      const q = st.ask(s, db, e, X);
+      if (!q) { e.i++; continue; }
+      if (!q.options.length) { e.vars[st.id] = []; e.i++; if (q.min) log.push('Non c’è niente da scegliere: l’effetto non fa nulla'); continue; }   // nothing to choose (no fitting card, no Energy to discard…)
+      s.pending = { type: 'choice', step: e.i, ...q, card: e.card };
+      return;
+    }
+    st.do(s, db, e, X, log); e.i++;
+  }
+  s.effect = null;
+  checkKOs(s, db, log);
+}
+H.choose = (s, db, a, log) => {
+  const q = s.pending; if (!q || q.type !== 'choice' || !s.effect) no('Non c’è nessuna scelta da fare');
+  const picks = [...new Set(a.picks || [])];
+  if (picks.some(x => !q.options.includes(x))) no('Questa scelta non è tra quelle possibili');
+  if (picks.length < q.min || picks.length > q.max) no(q.min === q.max ? `Scegli ${q.min === 1 ? '1 elemento' : q.min + ' elementi'}` : `Scegli da ${q.min} a ${q.max} elementi`);
+  const st = EFFECTS[s.effect.name].steps[q.step];
+  if (st.check) { const w = st.check(picks, s, db, X); if (w) no(w); }
+  s.effect.vars[st.id] = picks; s.pending = null; s.effect.i++;
+  runEffect(s, db, log);
 };
 
 // retreat: pay the cost with attached Energy (chosen), once per turn, not while Asleep or Paralyzed

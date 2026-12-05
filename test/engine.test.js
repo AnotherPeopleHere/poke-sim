@@ -39,8 +39,8 @@ test('stesso seme, stessa partita: i mescolamenti si ripetono identici', () => {
 });
 
 test('una Energia per turno, un Aiuto per turno, e chi inizia non gioca Aiuto né attacca al primo turno', () => {
-  let s = play(deckOf([['Dreepy', 4], ["Lillie's Determination", 4], ['Psychic Energy', 10]]), deckOf([['Budew', 4]]), { active: ['Dreepy', 'Budew'] });
-  const e1 = give(s, 0, 'Psychic Energy'), e2 = give(s, 0, 'Psychic Energy'), sup = give(s, 0, "Lillie's Determination");
+  let s = play(deckOf([['Dreepy', 4], ["Black Belt's Training", 4], ['Psychic Energy', 10]]), deckOf([['Budew', 4]]), { active: ['Dreepy', 'Budew'] });
+  const e1 = give(s, 0, 'Psychic Energy'), e2 = give(s, 0, 'Psychic Energy'), sup = give(s, 0, "Black Belt's Training");
   s = A(s, { type: 'attachEnergy', card: e1, target: '0:active' }).state;
   fails(s, { type: 'attachEnergy', card: e2, target: '0:active' }, /già assegnato/);
   fails(s, { type: 'playTrainer', card: sup }, /Chi inizia/);
@@ -48,8 +48,8 @@ test('una Energia per turno, un Aiuto per turno, e chi inizia non gioca Aiuto n�
   s = A(s, { type: 'endTurn' }).state;                     // opponent's turn 1 (they may play a Supporter)
   fails(s, { type: 'attachEnergy', player: 0, card: e2, target: '0:active' }, /turno di Avv/);
   s = A(s, { type: 'endTurn' }).state;                     // our turn 2
-  s = A(s, { type: 'playTrainer', card: hand(s, 0, "Lillie's Determination") }).state;
-  fails(s, { type: 'playTrainer', card: hand(s, 0, "Lillie's Determination") || give(s, 0, "Lillie's Determination") }, /già giocato una carta Aiuto/);
+  s = A(s, { type: 'playTrainer', card: hand(s, 0, "Black Belt's Training") }).state;
+  fails(s, { type: 'playTrainer', card: hand(s, 0, "Black Belt's Training") || give(s, 0, "Black Belt's Training") }, /già giocato una carta Aiuto/);
   s = A(s, { type: 'attachEnergy', card: e2, target: '0:active' }).state;
   assert.equal(s.players[0].active.energy.length, 2);
 });

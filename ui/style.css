@@ -336,3 +336,15 @@ body::before{content:'';position:fixed;z-index:-1;pointer-events:none;width:78vm
   transform:rotate(-18deg)}
 body{position:relative;isolation:isolate}
 @media (max-width:640px){ body::before{width:110vmin;height:110vmin;right:-40vmin;bottom:-30vmin;opacity:.05} }
+
+/* automatic effects: the tag on a card and the choice panel */
+.autotag{display:inline-block;margin-top:4px;font:700 10.5px Inter;border-radius:99px;padding:2px 8px;background:var(--sunk);color:var(--muted);border:1px solid var(--line)}
+.autotag.on{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.ch-h{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.ch-h .ch-card{width:52px;border-radius:4px;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.ch-h small{display:block;color:var(--muted);font-size:11.5px}
+.ch-h b{display:block;font:800 16px var(--display);line-height:1.25}
+.ch-h .calc{display:block;margin-top:2px}
+.li.pick{width:100%;background:none;border:1px solid transparent;border-radius:10px;text-align:left;color:inherit;font:inherit}
+.li.pick[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.grid button em{max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

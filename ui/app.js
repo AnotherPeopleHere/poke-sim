@@ -6,6 +6,7 @@ import { parseList, validateDeck } from '../src/deck.js';
 import { Game } from '../src/game.js';
 import { canPay, damageAgainst, hpOf, apply, RuleError } from '../src/engine.js';
 import { PRESETS } from './presets.js';
+import { AUTOMATIC } from '../src/effects.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +61,8 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
   if (r.branched) toast('Nuovo ramo: la linea di prima resta nel registro');
   else if (!quiet && r.log.length) toast(r.log[r.log.length - 1]);
   render();
-  if (S().pending && S().pending.type === 'promote' && !keepSheet) promoteSheet();
+  if (S().pending && S().pending.type === 'choice') choiceSheet();
+  else if (S().pending && S().pending.type === 'promote' && !keepSheet) promoteSheet();
   return true;
 }
 
@@ -314,7 +316,8 @@ function closeSheet() { ui.sheet = null; const sh = $('#sheet'), bk = $('#sheetB
   if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
     closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
   else { sh.hidden = true; bk.hidden = true; } document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }
-const pv = (c, sub) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small><div class="txt">${esc(cardText(c))}</div></div></div>`;
+const autoTag = c => isTrainer(c) && ['Item', 'Supporter'].includes(trainerKind(c)) ? (AUTOMATIC.has(c.name) ? '<span class="autotag on">effetto automatico</span>' : '<span class="autotag">effetto da fare a mano</span>') : '';
+const pv = (c, sub) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small>${autoTag(c)}<div class="txt">${esc(cardText(c))}</div></div></div>`;
 // would the engine accept this action now? null = yes, otherwise the reason (in Italian)
 function why(a) { try { apply(S(), a, db); return null; } catch (e) { if (e instanceof RuleError) return e.message; throw e; } }
 // a set of offered actions: only the allowed ones become buttons, the reasons of the others are shown once
@@ -463,6 +466,22 @@ function promoteSheet() {
     `<div class="li">${img(top(b), '')}<div class="n"><b>${esc(top(b).name)}</b><small>${Math.max(0, hpOf(s, db, b) - b.damage)} PS rimasti</small></div><div class="bs">${B('Promuovi', { type: 'promote', player: p, bench: i }, 'p small')}</div></div>`).join('')}</div>`).join('');
   openSheet(html, 'promote');
 }
+// a choice asked by an automatic effect: the possible cards or Pokémon, pick and confirm
+function choiceSheet() {
+  const s = S(), q = s.pending; if (!q || q.type !== 'choice') return;
+  if (!ui.picks || ui.picks.key !== `${G.cursor}`) ui.picks = Object.assign(new Set(), { key: `${G.cursor}` });
+  const card = C(q.card), n = ui.picks.size, ok = n >= q.min && n <= q.max;
+  const holder = iid => { for (const p of [0, 1]) for (const r of refsOf(s, p)) { const sl = slotOf(s, r); if (sl.energy.includes(iid) || sl.tools.includes(iid)) return `${top(sl).name} (${where(r)})`; } return ''; };
+  const body = q.kind === 'slots'
+    ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
+        return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
+    : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}${q.zone === 'attached' ? `<em>${esc(holder(i))}</em>` : ''}</button>`).join('')}</div>`
+    : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
+  const range = q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
+  openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
+    ${body}
+    <div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`, 'choice');
+}
 function stadiumSheet() {
   const s = S(); if (!s.stadium) return;
   const c = C(s.stadium.card);
@@ -492,7 +511,7 @@ function logSheet() {
   openSheet(logHtml(), 'log');
   const c = $('#sheet .lr.cur'); if (c) c.scrollIntoView({ block: 'center' });
 }
-const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); };
+const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); else if (S().pending && S().pending.type === 'choice') choiceSheet(); };
 // switch to the next line that starts at a node
 function nextBranch(parent) {
   const kids = G.children(parent), now = G.nodes[parent].next, i = kids.indexOf(now), nx = kids[(i + 1) % kids.length];
@@ -564,13 +583,13 @@ function doAction(a) {
   if (!ok) return;
   if (keep) refreshSheet();
   if (isList && a.type !== 'shuffle') listSheet(ui.list.p, ui.list.zone, ui.list.opts);
-  if (played && ['Item', 'Supporter'].includes(trainerKind(played))) effectSheet(pl, played);
+  if (played && ['Item', 'Supporter'].includes(trainerKind(played)) && !AUTOMATIC.has(played.name)) effectSheet(pl, played);
 }
 
 document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('#zoom')) { $('#zoom').hidden = true; return; }
-  if (t.id === 'sheetBack') return closeSheet();
+  if (t.id === 'sheetBack') { if (ui.sheet === 'choice') return; return closeSheet(); }
   const z = t.closest('[data-zoom]'); if (z) return zoom(db.get(z.dataset.zoom));
   const a = t.closest('[data-a]'); if (a) { const br = t.closest('[data-branch]'); if (!br) return doAction(JSON.parse(a.dataset.a)); }
   const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); return afterLog(); }
@@ -601,6 +620,11 @@ document.addEventListener('click', e => {
   const tp = t.closest('[data-top]'); if (tp) { const [p, n] = tp.dataset.top.split(':').map(Number); return listSheet(p, 'deck', { only: S().players[p].deck.slice(0, n), title: `Le prime ${n} carte del mazzo` }); }
   const ls = t.closest('[data-list]'); if (ls) { const [p, zone] = ls.dataset.list.split(':'); return listSheet(+p, zone); }
   const pc = t.closest('[data-pickcard]'); if (pc && ui.list) return pileCardSheet(ui.list.p, ui.list.zone, pc.dataset.pickcard);
+  const pkc = t.closest('[data-pk]');
+  if (pkc && S().pending && S().pending.type === 'choice') { const q = S().pending, id = pkc.dataset.pk;
+    if (ui.picks.has(id)) ui.picks.delete(id); else { if (q.max === 1) ui.picks.clear(); if (ui.picks.size < q.max) ui.picks.add(id); }
+    if (q.min === 1 && q.max === 1 && ui.picks.size === 1) return act({ type: 'choose', picks: [...ui.picks] });   // a single pick: no need to confirm
+    return choiceSheet(); }
   const d = t.closest('[data-do]'); if (!d) return;
   const k = d.dataset.do;
   if (k === 'new') return newGame();
@@ -615,6 +639,7 @@ document.addEventListener('click', e => {
   if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
+  if (k === 'choose') return act({ type: 'choose', picks: [...(ui.picks || [])] });
   if (k === 'logExport') return exportSheet();
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
   if (k === 'logTxt') { const b = new Blob([logText()], { type: 'text/plain;charset=utf-8' }), x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`; x.click(); return; }
