@@ -378,3 +378,6 @@ body{position:relative;isolation:isolate}
 .half,.mid,.handwrap,.tb{position:relative;z-index:1}
 @media (max-width:640px){ .stad-chip{padding:2px 8px 2px 3px;max-width:44vw} .stad-img{width:40px;height:28px} .stad-img img{width:28px;height:40px;left:6px;top:-6px} .stad-n b{font-size:11px} .mid b{font-size:12px} }
 @media (prefers-reduced-motion:reduce){ .stadium-bg.new{animation:none} }
+
+.stad-chip.can{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 12px color-mix(in srgb,var(--accent) 35%,transparent)}
+.stad-chip.can small{color:var(--accent)}

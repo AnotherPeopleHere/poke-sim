@@ -4,9 +4,9 @@
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
 import { parseList, validateDeck } from '../src/deck.js';
 import { Game } from '../src/game.js';
-import { canPay, damageAgainst, hpOf, apply, RuleError, retreatCost } from '../src/engine.js';
+import { canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost } from '../src/engine.js';
 import { PRESETS } from './presets.js';
-import { AUTOMATIC } from '../src/effects.js';
+import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 
 const $ = s => document.querySelector(s);
@@ -239,7 +239,8 @@ function actRow(s, p) {
 function stadiumChip(s) {
   if (!s.stadium) return '';
   const c = C(s.stadium.card);
-  return `<button type="button" class="stad-chip" data-stadium="1" title="${esc(c.name)} · di ${esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>Stadio</small><b>${esc(c.name)}</b></span></button>`;
+  const can = STADIUM_USES[c.name] && s.phase === 'play' && !s.pending && !why({ type: 'useStadium' });   // it can be used now: say so on the chip
+  return `<button type="button" class="stad-chip${can ? ' can' : ''}" data-stadium="1" title="${esc(c.name)} · di ${esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>${can ? 'Stadio · tocca per usarlo' : 'Stadio'}</small><b>${esc(c.name)}</b></span></button>`;
 }
 // computer: the prizes as face-down cards on the left, deck and discard pile on the right
 const back = (extra = '') => `<span class="back"${extra}><i></i></span>`;
@@ -400,15 +401,15 @@ function slotSheet(ref) {
   if (zone === 'active' && mineTurn && t.attacks.length && atkNo) html += `<div class="lab">Attacchi</div><p class="calc why">${esc(atkNo)}</p>`;
   if (zone === 'active' && mineTurn && t.attacks.length && !atkNo) {
     html += `<div class="lab">Attacchi</div>` + t.attacks.map((a, i) => {
-      const pay = canPay(s, db, slot.energy, a.cost), base = parseInt(a.damage, 10) || 0;
+      const pay = canAttack(s, db, slot, a), base = parseInt(a.damage, 10) || 0;
       let calc = '';
       if (O.active && base) { const d = damageAgainst(s, db, slot, O.active, base), left = hpOf(s, db, O.active) - O.active.damage, tg = top(O.active);
         calc = `<span class="calc">${d.dmg}${/[+×x]/.test(a.damage) ? '+' : ''} a ${esc(tg.name)}${d.notes.length ? ` (${d.notes.join(', ')})` : ''} · ${d.dmg >= left ? 'KO' : `restano ${left - d.dmg} PS`}</span>`;
         if (d.dmg >= left) calc += '';
       }
       const ko = O.active && base && damageAgainst(s, db, slot, O.active, base).dmg >= hpOf(s, db, O.active) - O.active.damage;
-      return `<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"><span class="cost">${a.cost.filter(x => x !== 'Free').map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
-    }).join('') + (t.attacks.some(a => !canPay(s, db, slot.energy, a.cost)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: tienili premuti per attaccare comunque (per un effetto).</p>' : '');
+      return `<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"><span class="cost">${attackCost(s, db, slot, a).map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
+    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: tienili premuti per attaccare comunque (per un effetto).</p>' : '');
   }
   const acts = offers();
   if (mineTurn) {
@@ -515,7 +516,9 @@ function choiceSheet() {
 function stadiumSheet() {
   const s = S(); if (!s.stadium) return;
   const c = C(s.stadium.card);
-  openSheet(`${pv(c, `Stadio in gioco · di ${s.players[s.stadium.owner].name}`)}<div class="acts">${B('Scarta lo Stadio', { type: 'move', player: s.stadium.owner, card: s.stadium.card, from: 'stadium', to: 'discard' })}</div>`, 'stadium');
+  const usable = STADIUM_USES[c.name] && s.phase === 'play', no = usable ? why({ type: 'useStadium' }) : null;
+  const use = usable ? (no ? `<p class="calc why">${esc(no)}</p>` : '') + `<div class="acts">${no ? '' : B(`Usa lo Stadio (${esc(s.players[s.current].name)})`, { type: 'useStadium' }, 'p')}` : '<div class="acts">';
+  openSheet(`${pv(c, `Stadio in gioco · di ${s.players[s.stadium.owner].name}`)}${use}${B('Scarta lo Stadio', { type: 'move', player: s.stadium.owner, card: s.stadium.card, from: 'stadium', to: 'discard' })}</div>`, 'stadium');
 }
 
 /* ---------- the log ---------- */

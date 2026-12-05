@@ -11,7 +11,7 @@ const opts = s => s.pending.options;
 function at(d0, d1, active, bench = [[], []]) { let s = play(deckOf(d0), deckOf(d1), { active, bench }); s = A(s, { type: 'endTurn' }).state; return A(s, { type: 'endTurn' }).state; }
 // attach basic Energy (from the deck) to a Pokémon, without the once-per-turn rule
 function energize(s, ref, name, n = 1) { const [p, z, i] = ref.split(':'), P = s.players[+p], sl = z === 'active' ? P.active : P.bench[+i];
-  for (let k = 0; k < n; k++) { const e = find(s, +p, 'deck', name); P.deck.splice(P.deck.indexOf(e), 1); sl.energy.push(e); } return s; }
+  for (let k = 0; k < n; k++) { const z = ['deck', 'hand', 'prizes'].find(z => find(s, +p, z, name)); if (!z) throw new Error('niente ' + name); const e = find(s, +p, z, name); P[z].splice(P[z].indexOf(e), 1); sl.energy.push(e); } return s; }
 const ab = (s, target, name) => A(s, { type: 'ability', target, name }).state;
 const atk = (s, name, extra = {}) => A(s, { type: 'attack', name, force: true, ...extra }).state;
 const top = (s, sl) => nameOf(s, sl.cards.at(-1));
@@ -133,7 +133,7 @@ test('Abilità sempre attive: Skyliner (ritirata gratis), Fairy Zone (debolezza 
 test('Rapid-Fire Combo, Myriad Leaf Shower, Full Moon Rondo, Storm Emerald, Irritated Outburst, Flail, Maximum Drilling', () => {
   let s = at([['Mega Kangaskhan ex', 2]], [["Lillie's Clefairy ex", 4]], ['Mega Kangaskhan ex', "Lillie's Clefairy ex"]);
   s = atk(s, 'Rapid-Fire Combo'); assert.ok(s.players[1].active === null || s.players[1].active.damage >= 190);
-  let o = at([['Teal Mask Ogerpon ex', 2]], [['Mega Kangaskhan ex', 4]], ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex']);
+  let o = at([['Teal Mask Ogerpon ex', 2], ['Grass Energy', 4]], [['Mega Kangaskhan ex', 4]], ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex']);
   o = energize(o, '0:active', 'Grass Energy', 3); o = energize(o, '1:active', 'Psychic Energy', 1);
   o = atk(o, 'Myriad Leaf Shower'); assert.equal(o.players[1].active.damage, 30 + 30 * 4);
   let c = at([["Lillie's Clefairy ex", 2], ['Budew', 2]], [['Mega Kangaskhan ex', 4]], ["Lillie's Clefairy ex", 'Mega Kangaskhan ex'], [['Budew', 'Budew'], []]);

@@ -6,7 +6,7 @@ Le altre si giocano come prima: gli effetti si fanno a mano con gli strumenti de
 
 Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagross…). Il motore riconosce l'Abilità o l'attacco per nome, quindi è automatica solo la versione elencata qui.
 
-## Allenatori (28)
+## Allenatori (29)
 
 - Adventure Lantern
 - Boss's Orders
@@ -25,6 +25,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Jumbo Ice Cream
 - Lillie's Determination
 - Max Rod
+- Premium Power Pro
 - Night Stretcher
 - Poké Pad
 - Pokégear 3.0
@@ -74,6 +75,76 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Talonflame ex**: Abilità Excited Dive, attacco Talon Hunt
 - **Teal Mask Ogerpon ex**: Abilità Teal Dance, attacco Myriad Leaf Shower
 
+## Oggetti Pokémon (13)
+
+Sempre attivi finché sono assegnati: PS, danni, costi di ritirata e di attacco, premi.
+
+- Air Balloon
+- Binding Mochi
+- Brave Bangle
+- Custom Vest
+- Cynthia's Power Weight
+- Gravity Gemstone
+- Hero's Cape
+- Hop's Choice Band
+- Lillie's Pearl
+- Lucky Helmet
+- Maximum Belt
+- Punk Helmet
+- Sparkling Crystal
+
+## Stadi (24)
+
+Quelli sempre attivi cambiano le regole finché sono in gioco:
+
+- **Area Zero Underdepths**: 8 posti in panchina con un Pokémon Tera
+- **Battle Cage**: niente segnalini sulla panchina da effetti avversari
+- **Festival Grounds**: niente condizioni speciali sui Pokémon con Energie
+- **Forest of Vitality**: i Pokémon Erba si evolvono subito
+- **Full Metal Lab**: −30 danni ai Pokémon Metallo
+- **Gravity Mountain**: −30 PS alle Fasi 2
+- **Jamming Tower**: annulla gli Oggetti Pokémon
+- **Legendary Pyroduct**: niente Abilità ai Pokémon Evoluzione
+- **Legendary Summit**: premi
+- **Legendary Trench**: cure doppie
+- **Lively Stadium**: +30 PS ai Pokémon Base
+- **N's Castle**: ritirata
+- **Nighttime Mine**: costo degli attacchi Tera
+- **Postwick**: +30 ai Pokémon di Hop
+- **Risky Ruins**: 2 segnalini a chi entra in panchina
+- **Team Rocket's Watchtower**: niente Abilità ai Pokémon Incolore
+
+Quelli che si usano (una volta per turno per ciascun giocatore): tocca lo Stadio al centro del tavolo, è evidenziato quando lo puoi usare.
+
+- **Academy at Night**: una carta della mano in cima al mazzo
+- **Grand Tree**: Base → Fase 1 → Fase 2 dal mazzo
+- **Levincia**: 2 Energie Lampo dagli scarti
+- **Lumiose City**: un Pokémon Base in panchina, poi il turno finisce
+- **Prism Tower**: scarta 2, pesca 1
+- **Spikemuth Gym**: cerca un Pokémon di Marnie
+- **Surfing Beach**: scambia i Pokémon Acqua
+- **Team Rocket's Factory**: pesca 2 dopo un Aiuto del Team Rocket
+
+## Energie speciali (15)
+
+Le Energie che forniscono, e i loro effetti (protezioni, danni, effetti quando le assegni dalla mano):
+
+- Bubbly Water Energy
+- Enriching Energy
+- Growing Grass Energy
+- Ignition Energy
+- Legacy Energy
+- Magnetic Metal Energy
+- Mist Energy
+- Neo Upper Energy
+- Prism Energy
+- Rocky Fighting Energy
+- Shadowy Darkness Energy
+- Spiky Energy
+- Team Rocket's Energy
+- Telepathic Psychic Energy
+- Voltaic Lightning Energy
+
 ## In arrivo
 
-Gli Strumenti e gli Oggetti Pokémon che cambiano i danni (Premium Power Pro, Maximum Belt, Hero's Cape…), gli Stadi che tolgono le Abilità (Team Rocket's Watchtower, Legendary Pyroduct…), le Energie speciali, poi via via le altre carte del meta.
+Via via le altre carte del meta, in ordine di utilizzo.

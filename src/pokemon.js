@@ -22,7 +22,12 @@ const inPlay = (s, p) => [s.players[p].active, ...s.players[p].bench].filter(Boo
 const pickNumber = (id, max, prompt) => ({ id, ask: (s, db, e, X) => { const m = max(s, db, e, X); return m > 0 ? { kind: 'number', player: e.player, options: Array.from({ length: m }, (_, i) => String(i + 1)), min: 1, max: 1, prompt } : null; } });
 // spread damage counters over some Pokémon (picks = one ref per counter, repeated)
 const spread = (id, total, refs, prompt) => ({ id, ask: (s, db, e, X) => { const o = refs(s, db, e, X); return o.length ? { kind: 'spread', player: e.player, options: o, total, min: total, max: total, prompt } : null; } });
-const counters = (s, db, X, slot, n, log, who) => { slot.damage += n * 10; log.push(`${n} ${n === 1 ? 'segnalino' : 'segnalini'} danno su ${X.top(s, db, slot).name}${who ? ` di ${who}` : ''}`); };
+// damage counters from an effect (not damage): Battle Cage protects the opponent's Bench, Mist Energy the effects of attacks
+const counters = (s, db, X, slot, n, log, who) => {
+  const e = s.effect, by = e ? e.player : null, foe = by != null && X.ownerOf(s, slot) !== by;
+  if (foe && X.countersBlocked(s, db, slot, by)) return log.push(`${X.top(s, db, slot).name} è protetto da Battle Cage`);
+  if (foe && e.kind === 'attack' && X.shielded(s, db, slot)) return log.push(`${X.top(s, db, slot).name} è protetto dagli effetti degli attacchi`);
+  slot.damage += n * 10; log.push(`${n} ${n === 1 ? 'segnalino' : 'segnalini'} danno su ${X.top(s, db, slot).name}${who ? ` di ${who}` : ''}`); };
 const lockNext = (field, extra = {}) => ({ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {}))[field] = { on: s.turn + 2, ...extra }; } });
 
 export const ABILITIES = {
@@ -64,7 +69,7 @@ export const ABILITIES = {
   'Pecharunt ex|Subjugating Chains': { once: 'player',
     can: (s, db, p, X) => s.players[p].bench.some(b => { const t = X.top(s, db, b); return t.types.includes('Darkness') && t.name !== 'Pecharunt ex'; }) ? null : 'Serve un Pokémon Oscurità in panchina (non Pecharunt ex)',
     steps: [pickSlots('m', { where: 'bench', filter: c => c.types.includes('Darkness') && c.name !== 'Pecharunt ex', prompt: 'Quale Pokémon Oscurità della panchina diventa attivo?' }), switchIn('m'),
-      { do: (s, db, e, X, log) => { const a = s.players[e.player].active; a.cond.poisoned = true; log.push(`${X.top(s, db, a).name} è ora avvelenato`); } }] },
+      { do: (s, db, e, X, log) => X.setCond(s, db, s.players[e.player].active, 'poisoned', log) }] },
   "Mega Rayquaza ex|Ruler's Roar": { trigger: 'benchFromHand', once: 'self', steps: [
     pickCards('en', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 4), filter: isBasicEnergy, max: 1, prompt: 'Le prime 4 carte: quale Energia base assegni a Mega Rayquaza ex?' }),
     { do: (s, db, e, X, log) => { const P = s.players[e.player], top4 = P.deck.slice(0, 4), en = (e.vars.en || [])[0];
@@ -78,8 +83,8 @@ export const ABILITIES = {
     pickCards('en', { zone: 'deck', filter: basicEnergyOf('Fighting'), max: 3, prompt: 'Cerca fino a 3 Energie Lotta base da scartare' }),
     { do: (s, db, e, X, log) => { const P = s.players[e.player]; (e.vars.en || []).forEach(i => { X.take(P.deck, i); P.discard.push(i); }); log.push(`${P.name} scarta ${(e.vars.en || []).length} Energie Lotta dal mazzo`); } }, shuffleDeck()] },
   'Talonflame ex|Excited Dive': { trigger: 'fromHand',
-    can: (s, db, p, X) => s.players[p].bench.length >= 5 ? 'La panchina è piena' : inPlay(s, p).some(sl => { const t = X.top(s, db, sl); return t.types.includes('Colorless') && t.subtypes.includes('MEGA'); }) ? null : 'Serve un Pokémon Mega ex Incolore in gioco',
-    steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; X.take(P.hand, e.card); P.bench.push(X.newSlot(e.card, s.turn)); log.push(`${P.name} mette Talonflame ex in panchina`); } }] },
+    can: (s, db, p, X) => s.players[p].bench.length >= X.benchMax(s, db, p) ? 'La panchina è piena' : inPlay(s, p).some(sl => { const t = X.top(s, db, sl); return t.types.includes('Colorless') && t.subtypes.includes('MEGA'); }) ? null : 'Serve un Pokémon Mega ex Incolore in gioco',
+    steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; X.take(P.hand, e.card); log.push(`${P.name} mette Talonflame ex in panchina`); X.bench(s, db, e.player, e.card, log); } }] },
 };
 function cursedBlast(n) {
   return [pickSlots('t', { side: 'opp', prompt: `Su quale Pokémon dell’avversario metti ${n} segnalini?` }),
@@ -94,7 +99,7 @@ export const ATTACKS = {
   'Fezandipiti ex|Cruel Arrow': { steps: [pickSlots('t', { side: 'opp', prompt: 'Quale Pokémon dell’avversario colpisci? (100 danni)' }),
     { do: (s, db, e, X, log) => { const t = X.slot(s, e.vars.t[0]), r = X.dealDamage(s, db, me(s, e, X), t, 100, log, { attack: 'Cruel Arrow' }); log.push(`${r.dmg} danni a ${X.top(s, db, t).name}${r.notes.length ? ` (${r.notes.join(', ')})` : ''}`); } }] },
   'Latias ex|Eon Blade': { steps: [{ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } }] },
-  'Munkidori|Mind Bend': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a) { a.cond.rot = 'confused'; log.push(`${X.top(s, db, a).name} è ora confuso`); } } }] },
+  'Munkidori|Mind Bend': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a) X.setCond(s, db, a, 'confused', log, true); } }] },
   'Dunsparce|Trading Places': { steps: [pickSlots('m', { where: 'bench', min: 1, prompt: 'Con quale Pokémon della panchina scambi Dunsparce?' }), switchIn('m')] },
   'Abra|Teleportation Attack': { steps: [pickSlots('m', { where: 'bench', min: 1, prompt: 'Con quale Pokémon della panchina scambi Abra?' }), switchIn('m')] },
   'Dragapult ex|Phantom Dive': { steps: [spread('c', 6, (s, db, e, X) => X.refs(s, opp(e)).filter(r => r.includes('bench')), 'Distribuisci 6 segnalini danno sulla panchina dell’avversario'),
@@ -103,10 +108,10 @@ export const ATTACKS = {
   'Talonflame ex|Talon Hunt': { steps: [pickCards('get', { zone: 'deck', max: 2, prompt: 'Puoi cercare fino a 2 carte qualsiasi' }), toHand('get', 'deck'), shuffleDeck()] },
   'Teal Mask Ogerpon ex|Myriad Leaf Shower': { damage: (s) => 30 + 30 * [0, 1].reduce((n, p) => n + (s.players[p].active ? s.players[p].active.energy.length : 0), 0) },
   "Lillie's Clefairy ex|Full Moon Rondo": { damage: (s) => 20 + 20 * (s.players[0].bench.length + s.players[1].bench.length) },
-  'Duskull|Come and Get You': { steps: [{ id: 'get', ask: (s, db, e, X) => { const P = s.players[e.player], room = 5 - P.bench.length;
+  'Duskull|Come and Get You': { steps: [{ id: 'get', ask: (s, db, e, X) => { const P = s.players[e.player], room = X.benchMax(s, db, e.player) - P.bench.length;
       return room > 0 ? { kind: 'cards', player: e.player, owner: e.player, zone: 'discard', options: P.discard.filter(i => X.nm(s, db, i) === 'Duskull'), min: 0, max: Math.min(3, room), prompt: 'Fino a 3 Duskull dagli scarti in panchina' } : null; } },
-    { do: (s, db, e, X, log) => { const P = s.players[e.player]; (e.vars.get || []).forEach(i => { X.take(P.discard, i); P.bench.push(X.newSlot(i, s.turn)); }); log.push(`${P.name} mette in panchina ${(e.vars.get || []).length} Duskull dagli scarti`); } }] },
-  'Dusknoir|Shadow Bind': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a) { (a.fx || (a.fx = {})).noRetreatOn = s.turn + 1; log.push(`Nel prossimo turno ${X.top(s, db, a).name} non può ritirarsi`); } } }] },
+    { do: (s, db, e, X, log) => { const P = s.players[e.player]; log.push(`${P.name} mette in panchina ${(e.vars.get || []).length} Duskull dagli scarti`); (e.vars.get || []).forEach(i => { X.take(P.discard, i); X.bench(s, db, e.player, i, log); }); } }] },
+  'Dusknoir|Shadow Bind': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a && X.shielded(s, db, a)) return log.push(`${X.top(s, db, a).name} è protetto dagli effetti degli attacchi`); if (a) { (a.fx || (a.fx = {})).noRetreatOn = s.turn + 1; log.push(`Nel prossimo turno ${X.top(s, db, a).name} non può ritirarsi`); } } }] },
   'Shaymin|Pinpoint Dive': { steps: [pickSlots('t', { side: 'opp', where: 'bench', filter: c => ruleBox(c) && (c.subtypes.includes('ex') || c.subtypes.includes('V') || / ex$/.test(c.name)), prompt: 'Quale Pokémon ex o V in panchina colpisci? (60 danni)' }),
     { do: (s, db, e, X, log) => { const ref = (e.vars.t || [])[0]; if (!ref) return; const t = X.slot(s, ref), r = X.dealDamage(s, db, me(s, e, X), t, 60, log, { attack: 'Pinpoint Dive' }); log.push(`${r.dmg} danni a ${X.top(s, db, t).name}`); } }] },
   'Mega Rayquaza ex|Storm Emerald': { damage: (s, db, e, X) => 50 * inPlay(s, e.player).reduce((n, sl) => n + energyCount(s, db, X, sl, 'Fire') + energyCount(s, db, X, sl, 'Lightning'), 0) },
