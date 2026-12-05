@@ -84,37 +84,83 @@ function fromKeys(keys) {
   }
   return { cards, unknown };
 }
-function deckFromPick(p) {
-  const x = ui.pick[p];
-  if (!x) return null;
-  if (x.kind === 'preset') { const pr = PRESETS.find(y => y.id === x.id); return { name: pr.name, ...parseList(pr.text, db) }; }
-  if (x.kind === 'pr') { const d = myDecks().find(y => y.id === x.id); return d ? { name: d.name, ...fromKeys(d.cards) } : null; }
-  if (x.kind === 'paste') return { name: 'Lista incollata', ...parseList(ui.paste[p], db) };
-  return null;
+/* deck sprites: the same pixel sprites as Poke Report (same site), chosen by the user there or taken from the deck */
+const SPR = '../poke-report/assets/spr/';
+const words = n => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+function spriteUrl(c) {
+  const w = words(c.name);
+  if (w.includes('mega')) { const rest = w.filter(x => !['mega', 'ex'].includes(x)), xy = ['x', 'y'].includes(rest[rest.length - 1]) ? rest.pop() : '', base = rest.pop(); if (base) return `${SPR}mega-${base}${xy ? '-' + xy : ''}.png?v=1`; }
+  return c.dex ? `${SPR}${c.dex}.png?v=1` : '';
 }
+function chosenSprites() {
+  const out = {};
+  try { const lists = [JSON.parse(localStorage.getItem('hub.prefs') || 'null')];
+    Object.keys(localStorage).filter(k => k.startsWith('pr.cache.')).forEach(k => { try { lists.push((JSON.parse(localStorage.getItem(k)) || {}).prefs); } catch (e) { } });
+    lists.forEach(pr => Object.assign(out, (pr && pr.sprites) || {})); } catch (e) { }
+  return out;
+}
+function deckSprites(ids, deckId) {
+  const ch = deckId && chosenSprites()[deckId];
+  if (Array.isArray(ch) && ch.length) return ch.map(n => db.byName(n)).filter(Boolean).slice(0, 2);
+  const cnt = new Map();
+  ids.forEach(id => { const c = db.get(id); if (c && isPokemon(c)) cnt.set(c.name, (cnt.get(c.name) || 0) + 1); });
+  const star = c => c.subtypes.includes('ex') || c.subtypes.includes('Stage 2') || c.subtypes.includes('MEGA');
+  const L = [...cnt.keys()].map(n => db.byName(n)).filter(Boolean).sort((a, b) => (star(b) - star(a)) || cnt.get(b.name) - cnt.get(a.name));
+  const stars = L.filter(star);
+  return (stars.length ? stars : L).slice(0, 2);
+}
+const sprHtml = cards => cards.map(c => { const u = spriteUrl(c); if (!u) return '';
+  const fb = c.dex ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${c.dex}.png` : '';
+  return `<img class="spr" src="${u}" alt="" loading="lazy" ${fb ? `data-fb="${fb}"` : ''} onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb')}else this.remove()">`; }).join('');
+
+// every deck you can pick: { kind, id, name, sub, cards (ids), unknown, deckId }
+let deckCache = null;
+function allDecks() {
+  if (deckCache) return deckCache;
+  const mine = myDecks().map(d => ({ kind: 'pr', id: d.id, name: d.name || 'Senza nome', sub: 'Poke Report', deckId: d.id, ...fromKeys(d.cards) }));
+  const pre = PRESETS.map(x => ({ kind: 'preset', id: x.id, name: x.name, sub: x.sub, ...parseList(x.text, db) }));
+  return (deckCache = { mine, pre });
+}
+function pickedDeck(p) {
+  const x = ui.pick[p]; if (!x) return null;
+  if (x.kind === 'paste') { const r = parseList(ui.paste[p], db); return { kind: 'paste', id: 'paste', name: 'Lista incollata', sub: 'incollata da te', ...r }; }
+  const A = allDecks(); return [...A.mine, ...A.pre].find(d => d.kind === x.kind && d.id === x.id) || null;
+}
+const problemsOf = d => !d ? 'Scegli un mazzo' : [d.cards.length !== 60 ? `${d.cards.length} carte invece di 60` : '', ...(d.cards.length === 60 ? validateDeck(d.cards, db) : []),
+  d.unknown && d.unknown.length ? `${d.unknown.length} carte non riconosciute` : ''].filter(Boolean).join(' · ');
+
 function renderStart() {
-  const mine = myDecks();
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
-  const col = p => {
-    const on = x => ui.pick[p] && ui.pick[p].kind === x.kind && ui.pick[p].id === x.id;
-    const opt = (x, b, s) => `<button type="button" class="opt" data-pick="${p}" data-kind="${x.kind}" data-id="${esc(x.id)}" aria-pressed="${on(x)}"><span><b>${esc(b)}</b><small>${esc(s)}</small></span></button>`;
-    const d = deckFromPick(p);
-    const msg = d ? (d.cards.length !== 60 ? `La lista ha ${d.cards.length} carte invece di 60.` : validateDeck(d.cards, db).join(' · ')) + (d.unknown.length ? ` Non riconosciute: ${d.unknown.slice(0, 3).join(', ')}${d.unknown.length > 3 ? '…' : ''}` : '') : '';
-    return `<section class="pick"><h2><i class="dot" style="background:${p ? 'var(--opp)' : 'var(--me)'}"></i>${p ? 'Il mazzo avversario' : 'Il tuo mazzo'}</h2><div class="opts">
-      ${mine.length ? `<div class="opt-g">I tuoi mazzi di Poke Report</div>${mine.map(d => opt({ kind: 'pr', id: d.id }, d.name || 'Senza nome', `${d.cards.length} carte`)).join('')}` : ''}
-      <div class="opt-g">Liste dei tornei</div>${PRESETS.map(x => opt({ kind: 'preset', id: x.id }, x.name, x.sub)).join('')}
-      <div class="opt-g">Altro</div>${opt({ kind: 'paste', id: 'paste' }, 'Incolla una lista', 'formato Pokémon TCG Live')}
-      ${ui.pick[p] && ui.pick[p].kind === 'paste' ? `<textarea data-paste="${p}" placeholder="Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[p])}</textarea>` : ''}
-      ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</div></section>`;
+  const A = allDecks(), side = ui.side || 0;
+  if (!ui.tab) ui.tab = A.mine.length ? 'pr' : 'preset';
+  const card = p => {
+    const d = pickedDeck(p), prob = problemsOf(d);
+    return `<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
+      <span class="vs-who">${p ? 'Avversario' : 'Tu'}</span>
+      <span class="vs-spr">${d && d.cards.length ? sprHtml(deckSprites(d.cards, d.deckId)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
+      <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? d.sub : '')}</small>
+      ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>`;
   };
-  const ok = [0, 1].every(p => { const d = deckFromPick(p); return d && d.cards.length === 60; });
-  $('#app').innerHTML = `<div class="start"><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p>
-    ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume">Riprendi la partita salvata · ${esc((saved.meta.decks || []).join(' contro '))}</button>` : ''}
-    ${col(0)}${col(1)}
-    <button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>`;
+  const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
+    return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
+      <span class="dt-spr">${sprHtml(deckSprites(d.cards, d.deckId))}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
+  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, ['preset', 'Liste dei tornei'], ['paste', 'Incolla una lista']].filter(Boolean);
+  const list = ui.tab === 'paste'
+    ? `<textarea data-paste="${side}" placeholder="Incolla la lista nel formato di Pokémon TCG Live:&#10;Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[side])}</textarea>
+       <div class="row"><button type="button" class="btn p" data-usepaste="${side}">Usa questa lista</button></div>`
+    : `${ui.tab === 'pr' && A.mine.length > 6 ? '<input class="dsearch" type="search" placeholder="Cerca un mazzo…" data-dsearch="1" autocomplete="off">' : ''}
+       <div class="dgrid">${(ui.tab === 'pr' ? A.mine : A.pre).map(tile).join('')}</div>`;
+  const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
+  $('#app').innerHTML = `<div class="start">
+    <header class="st-h"><div><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
+      ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume">↺ Riprendi la partita · ${esc((saved.meta.decks || []).join(' vs '))}</button>` : ''}</header>
+    <div class="vs-row">${card(0)}<div class="vs-mid"><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
+    <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
+      <div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div>
+      ${list}</section></div>`;
 }
 function newGame() {
-  const d = [0, 1].map(deckFromPick);
+  const d = [0, 1].map(pickedDeck);
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
   meta = { decks: d.map(x => x.name) };
   G = new Game(db, { decks: d.map(x => x.cards), names: NAMES, seed });
@@ -390,7 +436,10 @@ document.addEventListener('click', e => {
   if (t.closest('[data-close]')) return closeSheet();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
-  if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; return renderStart(); }
+  if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; } return renderStart(); }
+  const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; return renderStart(); }
+  const tb = t.closest('[data-tab]'); if (tb) { ui.tab = tb.dataset.tab; return renderStart(); }
+  const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste; ui.pick[p] = { kind: 'paste', id: 'paste' }; const d = pickedDeck(p); if (d.cards.length !== 60) toast(problemsOf(d) || 'Lista non valida', true); return renderStart(); }
   const at = t.closest('[data-atk]');
   if (at) {
     const ref = ui.sheet.slice(5), slot = slotOf(S(), ref), atk = top(slot).attacks[+at.dataset.atk];
@@ -423,13 +472,14 @@ document.addEventListener('click', e => {
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
   if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); save(); return logSheet(); }
-  if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; return renderStart(); }
+  if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; deckCache = null; return renderStart(); }
   if (k === 'export') { const b = new Blob([JSON.stringify({ game: G.toJSON(), meta })], { type: 'application/json' }); const u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = `partita-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.json`; x.click(); return; }
   if (k === 'import') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const sv = JSON.parse(await f.files[0].text()); meta = sv.meta; G = Game.fromJSON(db, sv.game); save(); closeSheet(); render(); toast('Partita aperta'); } catch (err) { toast('Non riesco a leggere questo file', true); } }; f.click(); }
 });
 // long press on a grey attack = attack anyway (also handled by the confirm on tap)
 document.addEventListener('input', e => {
-  const p = e.target.closest('[data-paste]'); if (p) { ui.paste[+p.dataset.paste] = p.value; clearTimeout(p._t); p._t = setTimeout(() => { const pos = p.selectionStart; renderStart(); const q = document.querySelector(`[data-paste="${p.dataset.paste}"]`); if (q) { q.focus(); q.selectionStart = q.selectionEnd = pos; } }, 600); }
+  const p = e.target.closest('[data-paste]'); if (p) ui.paste[+p.dataset.paste] = p.value;
+  const ds = e.target.closest('[data-dsearch]'); if (ds) { const q = ds.value.trim().toLowerCase(); document.querySelectorAll('.dtile').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
   const sc = e.target.closest('[data-scrub]'); if (sc) { const line = G.line(); G.goto(line.all[+sc.value]); save(); render(); clearTimeout(sc._t); sc._t = setTimeout(logSheet, 250); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom').hidden = true; closeSheet(); } });
@@ -439,6 +489,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   const r = await fetch('data/cards.json');
   db = createDb(await r.json());
   try { const sv = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (sv && sv.game && location.hash === '#riprendi') { meta = sv.meta; G = Game.fromJSON(db, sv.game); } } catch (e) { }
-  ui.pick = [{ kind: 'preset', id: PRESETS[0].id }, { kind: 'preset', id: PRESETS[1].id }];
+  const A = allDecks();
+  ui.pick = [A.mine.length ? { kind: 'pr', id: A.mine[0].id } : { kind: 'preset', id: PRESETS[0].id }, { kind: 'preset', id: PRESETS[1].id }];
+  ui.side = 0;
   render();
 })();

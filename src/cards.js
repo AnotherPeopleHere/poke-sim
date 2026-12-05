@@ -41,6 +41,7 @@ export function createDb(pool) {
       resistance: (c.r || []).map(parseWR).filter(Boolean),
       retreat: +c.rc || 0,
       rules: c.ru || [],
+      dex: +c.dex || 0,
     };
     const prints = c.p && c.p.length ? c.p : [['', '', '', '', '', '', '']];
     prints.forEach((p, i) => {
