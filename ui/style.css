@@ -348,3 +348,8 @@ body{position:relative;isolation:isolate}
 .li.pick{width:100%;background:none;border:1px solid transparent;border-radius:10px;text-align:left;color:inherit;font:inherit}
 .li.pick[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .grid button em{max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin:4px 0 8px}
+.nums .btn{min-height:52px;font:800 20px var(--mono)}
+.spr-ctl{align-items:center;gap:8px!important}
+.spr-ctl b{font:800 16px var(--mono);min-width:22px;text-align:center}

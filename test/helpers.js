@@ -6,9 +6,11 @@ import { newState, apply, RuleError } from '../src/engine.js';
 export const db = createDb(JSON.parse(readFileSync(new URL('../data/cards.json', import.meta.url))));
 export const list = name => parseList(readFileSync(new URL(`./decks/${name}.txt`, import.meta.url), 'utf8'), db);
 // a deck made of given cards, padded to 60 with basic Energy
+// the print of a card that has this Ability or attack (cards with the same name can be different cards)
+export const withText = (name, what) => { const c = db.cardsNamed(name).find(c => [...c.abilities, ...c.attacks].some(x => x.name === what)); if (!c) throw new Error(`${name} con ${what}`); return c.id; };
 export function deckOf(names, pad = 'Psychic Energy') {
   const ids = [];
-  for (const x of names) { const [n, k] = Array.isArray(x) ? x : [x, 1]; const c = db.byName(n); if (!c) throw new Error('carta ' + n); for (let i = 0; i < k; i++) ids.push(c.id); }
+  for (const x of names) { const [n, k] = Array.isArray(x) ? x : [x, 1]; const c = n.includes('|') ? db.get(n) : db.byName(n); if (!c) throw new Error('carta ' + n); for (let i = 0; i < k; i++) ids.push(c.id); }
   while (ids.length < 60) ids.push(db.byName(pad).id);
   return ids;
 }

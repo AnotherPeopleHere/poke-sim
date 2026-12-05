@@ -66,6 +66,9 @@ const hasBench = (side = 'own') => (s, db, p) => s.players[side === 'opp' ? 1 - 
 // a deck search: the chosen cards are revealed and go to the hand, then the deck is shuffled
 const search = (id, filter, max, prompt) => [pickCards(id, { zone: 'deck', filter, max, prompt }), toHand(id, 'deck')];
 
+// the vocabulary is shared with the Pokémon (pokemon.js)
+export { ruleBox, isEx, stage1, typeOf, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, discardFromHand, drawN, handIntoDeck, switchIn, coin, search };
+
 /* ---------- the cards ---------- */
 export const EFFECTS = {
   "Lillie's Determination": { steps: [handIntoDeck(), drawN((s, e) => s.players[e.player].prizes.length === 6 ? 8 : 6)] },

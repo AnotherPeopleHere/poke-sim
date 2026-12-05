@@ -56,6 +56,8 @@ export function createDb(pool) {
     get: id => byId.get(id),
     byPrint: (set, number) => byPrint.get(`${set} ${String(number).replace(/^0+(?=\d)/, '')}`.toUpperCase()) || byPrint.get(`${set} ${number}`.toUpperCase()),
     byName: name => byName.get(String(name).toLowerCase()),
+    // every different card with this name (one print each): same name, different Abilities or attacks
+    cardsNamed: name => [...new Map([...byId.values()].filter(c => c.name === name).map(c => [JSON.stringify([c.abilities, c.attacks, c.hp]), c])).values()],
     size: byId.size,
   };
 }

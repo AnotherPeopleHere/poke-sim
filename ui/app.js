@@ -4,9 +4,10 @@
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
 import { parseList, validateDeck } from '../src/deck.js';
 import { Game } from '../src/game.js';
-import { canPay, damageAgainst, hpOf, apply, RuleError } from '../src/engine.js';
+import { canPay, damageAgainst, hpOf, apply, RuleError, retreatCost } from '../src/engine.js';
 import { PRESETS } from './presets.js';
 import { AUTOMATIC } from '../src/effects.js';
+import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -346,6 +347,7 @@ function handSheet(p, iid) {
     }
     if (c.name === 'Rare Candy') P.hand.filter(x => isStage2(C(x))).forEach(x => { const st2 = C(x), mid = db.byName(st2.evolvesFrom);
       own.filter(r => mid && top(slotOf(s, r)).name === mid.evolvesFrom).forEach(r => out.add(`${esc(st2.name)} su ${esc(refName(s, r))}`, { type: 'rareCandy', candy: iid, card: x, target: r }, 'p full')); });
+    c.abilities.filter(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'fromHand').forEach(ab => out.add(`Usa ${esc(ab.name)}`, { type: 'ability', card: iid, name: ab.name }, 'p full'));
     if (isEnergy(c)) own.forEach(r => out.add(`Assegna a ${esc(refName(s, r))}`, { type: 'attachEnergy', card: iid, target: r }, r.includes('active') ? 'p full' : 'full'));
     if (isTrainer(c)) {
       const k = trainerKind(c);
@@ -377,6 +379,8 @@ function slotSheet(ref) {
   const s = S(), [p0, zone] = ref.split(':'), p = +p0, slot = slotOf(s, ref); if (!slot) return closeSheet();
   const t = top(slot), hp = hpOf(s, db, slot), O = s.players[1 - p], mineTurn = s.phase === 'play' && s.current === p, P = s.players[p];
   let html = pv(t, `${zone === 'active' ? 'Attivo' : where(ref)} · ${Math.max(0, hp - slot.damage)}/${hp} PS${slot.cards.length > 1 ? ` · evoluto da ${slot.cards.slice(0, -1).map(i => C(i).name).join(' → ')}` : ''}`);
+  const passives = t.abilities.filter(a => (ABILITIES[`${t.name}|${a.name}`] || {}).passive);
+  if (passives.length) html += `<p class="calc">${passives.map(a => `<b>${esc(a.name)}</b> è sempre attiva`).join(' · ')}</p>`;
   const atkNo = zone === 'active' && mineTurn && t.attacks.length ? why({ type: 'attack', name: t.attacks[0].name, force: true }) : null;
   if (zone === 'active' && mineTurn && t.attacks.length && atkNo) html += `<div class="lab">Attacchi</div><p class="calc why">${esc(atkNo)}</p>`;
   if (zone === 'active' && mineTurn && t.attacks.length && !atkNo) {
@@ -393,9 +397,9 @@ function slotSheet(ref) {
   }
   const acts = offers();
   if (mineTurn) {
-    t.abilities.forEach(a => acts.add(`Usa ${esc(a.name)}`, { type: 'ability', target: ref, name: a.name }, 'full'));
+    t.abilities.filter(a => !(ABILITIES[`${t.name}|${a.name}`] || {}).passive).forEach(a => acts.add(`Usa ${esc(a.name)}${ABILITIES[`${t.name}|${a.name}`] ? '' : ' (a mano)'}`, { type: 'ability', target: ref, name: a.name }, 'full'));
     P.hand.filter(x => isEvolution(C(x)) && C(x).evolvesFrom === t.name).forEach(x => acts.add(`Evolvi in ${esc(C(x).name)}`, { type: 'evolve', card: x, target: ref }, 'p full'));
-    if (zone === 'active') P.bench.forEach((b, i) => { const need = t.retreat, pay = slot.energy.slice(0, need);
+    if (zone === 'active') P.bench.forEach((b, i) => { const need = retreatCost(s, db, slot), pay = slot.energy.slice(0, need);
       acts.add(`Ritirati: entra ${esc(top(b).name)}${need ? ` (scarta ${need})` : ''}`, { type: 'retreat', bench: i, energies: pay }, 'full'); });
   }
   if (s.phase === 'play' && zone === 'bench') acts.add('Diventa il Pokémon attivo (effetto)', { type: 'switch', player: p, bench: +ref.split(':')[2] }, 'full');
@@ -469,18 +473,27 @@ function promoteSheet() {
 // a choice asked by an automatic effect: the possible cards or Pokémon, pick and confirm
 function choiceSheet() {
   const s = S(), q = s.pending; if (!q || q.type !== 'choice') return;
-  if (!ui.picks || ui.picks.key !== `${G.cursor}`) ui.picks = Object.assign(new Set(), { key: `${G.cursor}` });
-  const card = C(q.card), n = ui.picks.size, ok = n >= q.min && n <= q.max;
+  if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; }
+  if (q.kind === 'spread' && !Array.isArray(ui.spread)) ui.spread = [];
+  const card = C(q.card), n = q.kind === 'spread' ? ui.spread.length : ui.picks.size, ok = q.kind === 'spread' ? n === q.total : n >= q.min && n <= q.max;
   const holder = iid => { for (const p of [0, 1]) for (const r of refsOf(s, p)) { const sl = slotOf(s, r); if (sl.energy.includes(iid) || sl.tools.includes(iid)) return `${top(sl).name} (${where(r)})`; } return ''; };
-  const body = q.kind === 'slots'
+  const cnt = r => (ui.spread || []).filter(x => x === r).length;
+  const body = q.kind === 'number'
+    ? `<div class="nums">${q.options.map(v => `<button type="button" class="btn" data-pk="${v}">${v}</button>`).join('')}</div>`
+    : q.kind === 'spread'
+    ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
+        return `<div class="li">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS</small></span>
+          <span class="bs spr-ctl"><button type="button" class="btn small" data-sp="-${r}" ${cnt(r) ? '' : 'disabled'}>−</button><b>${cnt(r)}</b><button type="button" class="btn small" data-sp="+${r}" ${n < q.total ? '' : 'disabled'}>+</button></span></div>`; }).join('')}</div>
+       <p class="calc">${n} di ${q.total} segnalini messi</p>`
+    : q.kind === 'slots'
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
         return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
     : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}${q.zone === 'attached' ? `<em>${esc(holder(i))}</em>` : ''}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
-  const range = q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
+  const range = q.kind === 'spread' ? `${q.total} segnalini` : q.kind === 'number' ? 'scegli un numero' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
   openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
     ${body}
-    <div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`, 'choice');
+    ${q.kind === 'number' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');
 }
 function stadiumSheet() {
   const s = S(); if (!s.stadium) return;
@@ -584,6 +597,11 @@ function doAction(a) {
   if (keep) refreshSheet();
   if (isList && a.type !== 'shuffle') listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   if (played && ['Item', 'Supporter'].includes(trainerKind(played)) && !AUTOMATIC.has(played.name)) effectSheet(pl, played);
+  // “when you play this Pokémon from your hand onto your Bench / to evolve”: open it, with the Ability ready
+  const ref = a.type === 'bench' && S().phase === 'play' ? `${pl}:bench:${S().players[pl].bench.length - 1}` : ['evolve', 'rareCandy'].includes(a.type) ? a.target : null;
+  if (ref && !S().pending && slotOf(S(), ref)) { const t = top(slotOf(S(), ref));
+    const ab = t.abilities.find(x => { const f = ABILITIES[`${t.name}|${x.name}`]; return f && f.trigger && !why({ type: 'ability', target: ref, name: x.name }); });
+    if (ab) { slotSheet(ref); toast(`Puoi usare ${ab.name}`); } }
 }
 
 document.addEventListener('click', e => {
@@ -605,11 +623,11 @@ document.addEventListener('click', e => {
   if (at) {
     const ref = ui.sheet.slice(5), slot = slotOf(S(), ref), atk = top(slot).attacks[+at.dataset.atk];
     let damage;
-    if (/[+×x]/.test(atk.damage)) { const v = prompt(`${atk.name}: quanti danni fa in tutto? (prima di debolezza e resistenza)`, parseInt(atk.damage, 10) || 0); if (v === null) return; damage = +v || 0; }
+    if (/[+×x]/.test(atk.damage) && !(ATTACKS[`${top(slot).name}|${atk.name}`] || {}).damage) { const v = prompt(`${atk.name}: quanti danni fa in tutto? (prima di debolezza e resistenza)`, parseInt(atk.damage, 10) || 0); if (v === null) return; damage = +v || 0; }
     const force = at.classList.contains('off');
     if (force && !confirm(`${top(slot).name} non ha le Energie per ${atk.name}. Attaccare comunque (per l’effetto di una carta)?`)) return;
     act({ type: 'attack', name: atk.name, damage, force });
-    if (atk.text) toast(`Effetto di ${atk.name}: ${atk.text}`);
+    if (atk.text && !ATTACKS[`${top(slot).name}|${atk.name}`]) toast(`Effetto di ${atk.name} (da fare a mano): ${atk.text}`);
     return;
   }
   const ref = t.closest('[data-ref]'); if (ref) return slotSheet(ref.dataset.ref);
@@ -620,9 +638,12 @@ document.addEventListener('click', e => {
   const tp = t.closest('[data-top]'); if (tp) { const [p, n] = tp.dataset.top.split(':').map(Number); return listSheet(p, 'deck', { only: S().players[p].deck.slice(0, n), title: `Le prime ${n} carte del mazzo` }); }
   const ls = t.closest('[data-list]'); if (ls) { const [p, zone] = ls.dataset.list.split(':'); return listSheet(+p, zone); }
   const pc = t.closest('[data-pickcard]'); if (pc && ui.list) return pileCardSheet(ui.list.p, ui.list.zone, pc.dataset.pickcard);
+  const sp = t.closest('[data-sp]');
+  if (sp && S().pending && S().pending.kind === 'spread') { const v = sp.dataset.sp, r = v.slice(1); if (v[0] === '+') ui.spread.push(r); else ui.spread.splice(ui.spread.indexOf(r), 1); return choiceSheet(); }
   const pkc = t.closest('[data-pk]');
   if (pkc && S().pending && S().pending.type === 'choice') { const q = S().pending, id = pkc.dataset.pk;
     if (ui.picks.has(id)) ui.picks.delete(id); else { if (q.max === 1) ui.picks.clear(); if (ui.picks.size < q.max) ui.picks.add(id); }
+    if (q.kind === 'number') return act({ type: 'choose', picks: [id] });
     if (q.min === 1 && q.max === 1 && ui.picks.size === 1) return act({ type: 'choose', picks: [...ui.picks] });   // a single pick: no need to confirm
     return choiceSheet(); }
   const d = t.closest('[data-do]'); if (!d) return;
@@ -639,7 +660,7 @@ document.addEventListener('click', e => {
   if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
-  if (k === 'choose') return act({ type: 'choose', picks: [...(ui.picks || [])] });
+  if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
   if (k === 'logTxt') { const b = new Blob([logText()], { type: 'text/plain;charset=utf-8' }), x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`; x.click(); return; }

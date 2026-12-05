@@ -12,6 +12,7 @@
 // counters, switch...), each written in the log. Cards get their effects one by one in the next phases.
 import * as R from './rng.js';
 import { EFFECTS } from './effects.js';
+import { ABILITIES, ATTACKS } from './pokemon.js';
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
 
 export class RuleError extends Error {}
@@ -50,7 +51,18 @@ export function slotAt(s, ref) {
   return { slot, p: +p, zone, i: +i };
 }
 const refs = (s, p) => [...(s.players[p].active ? [`${p}:active`] : []), ...s.players[p].bench.map((_, i) => `${p}:bench:${i}`)];
-const newSlot = (iid, turn) => ({ cards: [iid], energy: [], tools: [], damage: 0, cond: { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }, playedTurn: turn, evolvedTurn: 0 });
+const newSlot = (iid, turn, fromHand = false) => ({ cards: [iid], energy: [], tools: [], damage: 0, cond: { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }, playedTurn: turn, evolvedTurn: 0, fromHand, fx: {}, ab: {} });
+// moving to the Bench or evolving: special conditions and the effects of attacks on the Pokémon end
+const clearFx = slot => { slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; slot.fx = {}; };
+const ownerOf = (s, slot) => [0, 1].find(p => s.players[p].active === slot || s.players[p].bench.includes(slot));
+// passive Abilities: is there a Pokémon with this name and Ability in play for player p?
+const passive = (s, db, p, name) => [s.players[p].active, ...s.players[p].bench].filter(Boolean).some(sl => slotTop(s, db, sl).name === name);
+// the Retreat Cost, with the Abilities that change it (Latias ex, Skyliner: Basic Pokémon retreat for free)
+export function retreatCost(s, db, slot) {
+  const t = slotTop(s, db, slot), p = ownerOf(s, slot);
+  if (p != null && isBasic(t) && passive(s, db, p, 'Latias ex')) return 0;
+  return t.retreat;
+}
 export const hpOf = (s, db, slot) => (slotTop(s, db, slot) || { hp: 0 }).hp;
 function take(arr, iid, what = 'quella carta') { const i = arr.indexOf(iid); if (i < 0) no(`Non trovo ${what}`); arr.splice(i, 1); return iid; }
 function draw(s, p, n, log, db) {
@@ -76,12 +88,31 @@ export function canPay(s, db, energyIids, cost) {
 
 /* ---------- damage ---------- */
 // the base damage of an attack ("200", "20+", "30×" → 200, 20, 30), Weakness and Resistance of the Defending Pokémon
-export function damageAgainst(s, db, attackerSlot, defenderSlot, base) {
-  const a = slotTop(s, db, attackerSlot), d = slotTop(s, db, defenderSlot);
+export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}) {
+  const a = slotTop(s, db, attackerSlot), d = slotTop(s, db, defenderSlot), ap = ownerOf(s, attackerSlot), dp = ownerOf(s, defenderSlot);
   let dmg = base, notes = [];
-  if (dmg > 0) for (const w of d.weakness) if (a.types.includes(w.type)) { dmg = w.mult ? dmg * w.mult : dmg + w.add; notes.push(`debolezza ${w.mult ? '×' + w.mult : '+' + w.add}`); }
-  if (dmg > 0) for (const r of d.resistance) if (a.types.includes(r.type)) { dmg = Math.max(0, dmg + r.add); notes.push(`resistenza ${r.add}`); }
+  const boost = (attackerSlot.fx || {}).boost;
+  if (dmg > 0 && boost && boost.on === s.turn && boost.name === opts.attack) { dmg += boost.amount; notes.push(`+${boost.amount} dall’attacco precedente`); }
+  // Weakness and Resistance only on the Active Pokémon (rulebook p. 14)
+  const active = dp == null || s.players[dp].active === defenderSlot;
+  let weak = d.weakness;
+  // Lillie's Clefairy ex, Fairy Zone: the Weakness of the opponent's Dragon Pokémon is now Psychic (×2)
+  if (d.types.includes('Dragon') && ap != null && passive(s, db, ap, "Lillie's Clefairy ex")) weak = [{ type: 'Psychic', mult: 2 }];
+  if (dmg > 0 && active && !opts.noWR) for (const w of weak) if (a.types.includes(w.type)) { dmg = w.mult ? dmg * w.mult : dmg + w.add; notes.push(`debolezza ${w.mult ? '×' + w.mult : '+' + w.add}`); }
+  if (dmg > 0 && active && !opts.noWR) for (const r of d.resistance) if (a.types.includes(r.type)) { dmg = Math.max(0, dmg + r.add); notes.push(`resistenza ${r.add}`); }
+  const red = (defenderSlot.fx || {}).reduce;
+  if (dmg > 0 && red && red.on === s.turn && !opts.ignoreEffects) { dmg = Math.max(0, dmg - red.amount); notes.push(`−${red.amount} per un effetto`); }
+  // Tera Pokémon ex on the Bench: no damage from attacks (rulebook p. 28)
+  if (dmg > 0 && !active && d.subtypes.includes('Tera')) { dmg = 0; notes.push('Tera in panchina: nessun danno'); }
   return { dmg, notes };
+}
+// put attack damage on a Pokémon (Crustle's Sturdy: from full HP it stays at 10 HP)
+function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
+  const { dmg, notes } = damageAgainst(s, db, attSlot, defSlot, base, opts), d = slotTop(s, db, defSlot), hp = hpOf(s, db, defSlot);
+  let put = dmg;
+  if (put >= hp && defSlot.damage === 0 && d.abilities.some(x => x.name === 'Sturdy')) { put = hp - 10; notes.push('Sturdy: resta a 10 PS'); }
+  defSlot.damage += put;
+  return { dmg: put, notes };
 }
 
 /* ---------- Knock Outs and the end of the game ---------- */
@@ -201,7 +232,7 @@ H.bench = (s, db, a, log) => {
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
   if (!isBasic(c)) no(isPokemon(c) ? `${c.name} non è un Pokémon Base: si gioca evolvendo un Pokémon in gioco` : `${c.name} non è un Pokémon`);
   if (P.bench.length >= BENCH) no('La panchina è piena (massimo 5 Pokémon)');
-  take(P.hand, a.card); P.bench.push(newSlot(a.card, s.turn));
+  take(P.hand, a.card); P.bench.push(newSlot(a.card, s.turn, s.phase === 'play'));
   log.push(`${P.name} mette ${c.name} in panchina`);
 };
 H.ready = (s, db, a, log) => {
@@ -242,7 +273,7 @@ H.evolve = (s, db, a, log) => {
   const top = slotTop(s, db, slot);
   if (!isEvolution(c) || c.evolvesFrom !== top.name) no(`${c.name} non si evolve da ${top.name}`);
   evolveChecks(s, p, slot, top.name);
-  take(P.hand, a.card); slot.cards.push(a.card); slot.evolvedTurn = s.turn; slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 };
+  take(P.hand, a.card); slot.cards.push(a.card); slot.evolvedTurn = s.turn; clearFx(slot);
   log.push(`${P.name} evolve ${top.name} in ${c.name}`);
 };
 // Rare Candy: a Stage 2 straight onto its Basic
@@ -256,7 +287,7 @@ H.rareCandy = (s, db, a, log) => {
   if (!isStage2(c) || !mid || mid.evolvesFrom !== top.name) no(`${c.name} non è una Fase 2 che si evolve da ${top.name}`);
   evolveChecks(s, p, slot, top.name);
   take(P.hand, a.candy); P.discard.push(a.candy); take(P.hand, a.card); slot.cards.push(a.card); slot.evolvedTurn = s.turn;
-  slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 };
+  clearFx(slot);
   log.push(`${P.name} gioca Rare Candy: ${top.name} diventa ${c.name}`);
 };
 
@@ -267,6 +298,7 @@ H.playTrainer = (s, db, a, log) => {
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
   if (!isTrainer(c)) no(`${c.name} non è una carta Allenatore`);
   const kind = trainerKind(c);
+  if (kind === 'Item' && P.noItemsOn === s.turn) no('In questo turno non puoi giocare carte Strumento dalla mano (effetto di un attacco)');
   const fx = (kind === 'Supporter' || kind === 'Item') && EFFECTS[c.name];
   if (fx && fx.can) { const w = fx.can(s, db, p, X); if (w) no(w); }
   if (kind === 'Supporter') {
@@ -296,17 +328,20 @@ H.playTrainer = (s, db, a, log) => {
     take(P.hand, a.card); P.discard.push(a.card);
     log.push(`${P.name} gioca ${c.name}`);
   }
-  if (fx) { s.effect = { name: c.name, player: p, card: a.card, i: 0, vars: {} }; runEffect(s, db, log); }
+  if (fx) { s.effect = { kind: 'trainer', name: c.name, player: p, card: a.card, i: 0, vars: {} }; runEffect(s, db, log); }
 };
 
 /* ---------- automatic card effects (effects.js): run the steps, stop at each choice, go on with H.choose ---------- */
 export const X = {
   card: (s, db, iid) => card(s, db, iid), nm: (s, db, iid) => nm(s, db, iid), take, draw: (s, p, n) => draw(s, p, n),
   shuffle: (s, arr) => R.shuffle(s, arr), coin: s => R.coin(s), refs, slot: (s, ref) => slotAt(s, ref).slot,
-  top: (s, db, slot) => slotTop(s, db, slot), newSlot,
+  top: (s, db, slot) => slotTop(s, db, slot), newSlot, clearFx, hpOf: (s, db, slot) => hpOf(s, db, slot), ownerOf,
+  dealDamage: (s, db, a, d, n, log, o) => dealDamage(s, db, a, d, n, log, o), checkKOs: (s, db, log) => checkKOs(s, db, log),
+  canPay: (s, db, e, c) => canPay(s, db, e, c), passive: (s, db, p, n) => passive(s, db, p, n),
 };
+const stepsOf = e => (e.kind === 'ability' ? ABILITIES : e.kind === 'attack' ? ATTACKS : EFFECTS)[e.name].steps;
 function runEffect(s, db, log) {
-  const e = s.effect, steps = EFFECTS[e.name].steps;
+  const e = s.effect, steps = stepsOf(e);
   while (e.i < steps.length) {
     const st = steps[e.i];
     if (st.when && !st.when(s, e)) { e.i++; continue; }
@@ -324,10 +359,11 @@ function runEffect(s, db, log) {
 }
 H.choose = (s, db, a, log) => {
   const q = s.pending; if (!q || q.type !== 'choice' || !s.effect) no('Non c’è nessuna scelta da fare');
-  const picks = [...new Set(a.picks || [])];
+  const picks = q.kind === 'spread' ? [...(a.picks || [])] : [...new Set(a.picks || [])];
   if (picks.some(x => !q.options.includes(x))) no('Questa scelta non è tra quelle possibili');
-  if (picks.length < q.min || picks.length > q.max) no(q.min === q.max ? `Scegli ${q.min === 1 ? '1 elemento' : q.min + ' elementi'}` : `Scegli da ${q.min} a ${q.max} elementi`);
-  const st = EFFECTS[s.effect.name].steps[q.step];
+  if (q.kind === 'spread' && picks.length !== q.total) no(`Distribuisci tutti i ${q.total} segnalini`);
+  if (q.kind !== 'spread' && (picks.length < q.min || picks.length > q.max)) no(q.min === q.max ? `Scegli ${q.min === 1 ? '1 elemento' : q.min + ' elementi'}` : `Scegli da ${q.min} a ${q.max} elementi`);
+  const st = stepsOf(s.effect)[q.step];
   if (st.check) { const w = st.check(picks, s, db, X); if (w) no(w); }
   s.effect.vars[st.id] = picks; s.pending = null; s.effect.i++;
   runEffect(s, db, log);
@@ -339,11 +375,12 @@ H.retreat = (s, db, a, log) => {
   if (!act) no('Non c’è un Pokémon attivo'); if (!to) no('Scegli un Pokémon della panchina');
   if (P.used.retreat) no('Ti sei già ritirato in questo turno');
   if (act.cond.rot === 'asleep' || act.cond.rot === 'paralyzed') no(`${slotTop(s, db, act).name} è ${act.cond.rot === 'asleep' ? 'addormentato' : 'paralizzato'} e non può ritirarsi`);
-  const pay = a.energies || [], cost = slotTop(s, db, act).retreat;
+  if ((act.fx || {}).noRetreatOn === s.turn) no(`${slotTop(s, db, act).name} non può ritirarsi in questo turno (effetto di un attacco)`);
+  const pay = a.energies || [], cost = retreatCost(s, db, act);
   for (const e of pay) if (!act.energy.includes(e)) no('Puoi scartare solo Energie assegnate al Pokémon attivo');
   if (pay.length < cost && !a.free) no(`Per ritirarti servono ${cost} Energie (ne hai scelte ${pay.length})`);
   for (const e of pay) { take(act.energy, e); P.discard.push(e); }
-  act.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 };
+  clearFx(act);
   P.bench[a.bench] = act; P.active = to; P.used.retreat = true;
   log.push(`${P.name} ritira ${slotTop(s, db, act).name}${pay.length ? ` (scarta ${pay.map(e => nm(s, db, e)).join(', ')})` : ''}: attivo ${slotTop(s, db, to).name}`);
 };
@@ -353,7 +390,7 @@ H.switch = (s, db, a, log) => {
   if (s.phase !== 'play') no('Ora non si può');
   const P = s.players[a.player], act = P.active, to = P.bench[a.bench];
   if (!to) no('Scegli un Pokémon della panchina');
-  if (act) { act.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; P.bench[a.bench] = act; } else P.bench.splice(a.bench, 1);
+  if (act) { clearFx(act); P.bench[a.bench] = act; } else P.bench.splice(a.bench, 1);
   P.active = to;
   log.push(`${P.name}: ${slotTop(s, db, to).name} diventa il Pokémon attivo${act ? ` al posto di ${slotTop(s, db, act).name}` : ''}`);
 };
@@ -368,10 +405,30 @@ H.promote = (s, db, a, log) => {
   log.push(`${P.name} promuove ${slotTop(s, db, to).name} a Pokémon attivo`);
 };
 
+// Abilities: the ones in pokemon.js are done by the engine (with their limits), the others are only written in the log
 H.ability = (s, db, a, log) => {
-  const p = main(s, a), { slot } = slotAt(s, a.target), top = slotTop(s, db, slot);
+  const p = main(s, a), P = s.players[p];
+  let slot = null, top;
+  if (a.card) { if (!P.hand.includes(a.card)) no('Quella carta non è nella mano'); top = card(s, db, a.card); }   // an Ability used from the hand
+  else { const at = slotAt(s, a.target); if (at.p !== p) no('Puoi usare solo le Abilità dei tuoi Pokémon'); slot = at.slot; top = slotTop(s, db, slot); }
   const ab = top.abilities.find(x => x.name === a.name); if (!ab) no(`${top.name} non ha l’abilità ${a.name}`);
-  log.push(`${s.players[p].name} usa l’abilità ${ab.name} di ${top.name}`);
+  const key = `${top.name}|${ab.name}`, fx = ABILITIES[key];
+  if (!fx) { log.push(`${P.name} usa l’abilità ${ab.name} di ${top.name}`); return; }
+  if (fx.passive) no(`${ab.name} è sempre attiva: non si usa`);
+  if (fx.active && !(slot && P.active === slot)) no(`${ab.name} si usa solo quando ${top.name} è il Pokémon attivo`);
+  if (fx.trigger === 'benchFromHand' && !(slot && slot.fromHand && slot.playedTurn === s.turn && slot.cards.length === 1)) no(`${ab.name} si usa solo nel turno in cui metti ${top.name} in panchina dalla mano`);
+  if (fx.trigger === 'evolveFromHand' && !(slot && slot.evolvedTurn === s.turn && s.instances[slot.cards[slot.cards.length - 1]] === top.id)) no(`${ab.name} si usa solo nel turno in cui ${top.name} evolve un tuo Pokémon dalla mano`);
+  if (fx.trigger === 'fromHand' && !a.card) no(`${ab.name} si usa quando ${top.name} è nella mano`);
+  const used = slot ? (slot.ab || (slot.ab = {})) : {};
+  if (fx.once === 'self' && used[ab.name] === s.turn) no(`Hai già usato ${ab.name} di questo Pokémon in questo turno`);
+  const group = fx.group || (fx.once === 'player' ? ab.name : null);
+  if (group && (P.abGroup || {})[group] === s.turn) no(`In questo turno hai già usato un’abilità “${group}”`);
+  if (fx.can) { const w = fx.can(s, db, p, X, slot ? a.target : null); if (w) no(w); }
+  if (fx.once === 'self') used[ab.name] = s.turn;
+  if (group) (P.abGroup || (P.abGroup = {}))[group] = s.turn;
+  log.push(`${P.name} usa l’abilità ${ab.name} di ${top.name}`);
+  s.effect = { kind: 'ability', name: key, player: p, ref: a.target || null, card: a.card || slot.cards[slot.cards.length - 1], i: 0, vars: {} };
+  runEffect(s, db, log);
 };
 
 // attack with the Active Pokémon: cost, Weakness/Resistance, Confusion. a.damage overrides the printed base damage
@@ -385,18 +442,24 @@ H.attack = (s, db, a, log) => {
   if (!atk) no(`${top.name} non ha l’attacco ${a.name}`);
   if (act.cond.rot === 'asleep' || act.cond.rot === 'paralyzed') no(`${top.name} è ${act.cond.rot === 'asleep' ? 'addormentato' : 'paralizzato'} e non può attaccare`);
   if (!a.force && !canPay(s, db, act.energy, atk.cost)) no(`${top.name} non ha le Energie per ${atk.name}`);
+  const fxs = act.fx || {};
+  if (fxs.noAttackOn === s.turn) no(`${top.name} non può attaccare in questo turno (effetto del suo attacco precedente)`);
+  if (fxs.lock && fxs.lock.on === s.turn && fxs.lock.name === atk.name) no(`${top.name} non può usare ${atk.name} in questo turno`);
   s.attacked = true;
   if (act.cond.rot === 'confused') {
     const h = R.coin(s);
     if (!h) { act.damage += 30; log.push(`${top.name} è confuso · moneta: croce, l’attacco fallisce e si fa 3 segnalini danno`); checkKOs(s, db, log); return; }
     log.push(`${top.name} è confuso · moneta: testa, attacca`);
   }
-  const base = a.damage != null ? +a.damage : parseInt(atk.damage, 10) || 0;
-  if (!O.active) { log.push(`${P.name}: ${top.name} usa ${atk.name}`); return; }
-  const { dmg, notes } = damageAgainst(s, db, act, O.active, base);
-  O.active.damage += dmg;
-  log.push(`${P.name}: ${top.name} usa ${atk.name}${dmg || base ? ` · ${dmg} danni a ${slotTop(s, db, O.active).name}${notes.length ? ` (${notes.join(', ')})` : ''}` : ''}`);
-  checkKOs(s, db, log);
+  const key = `${top.name}|${atk.name}`, fx = ATTACKS[key];
+  const e = { kind: 'attack', name: key, player: p, ref: `${p}:active`, card: act.cards[act.cards.length - 1], i: 0, vars: {} };
+  log.push(`${P.name}: ${top.name} usa ${atk.name}`);
+  const base = a.damage != null ? +a.damage : fx && fx.damage ? fx.damage(s, db, e, X, log) : parseInt(atk.damage, 10) || 0;
+  if (O.active && base > 0) {
+    const { dmg, notes } = dealDamage(s, db, act, O.active, base, log, { attack: atk.name, ignoreEffects: fx && fx.ignoreEffects });
+    log.push(`${dmg} danni a ${slotTop(s, db, O.active).name}${notes.length ? ` (${notes.join(', ')})` : ''}`);
+  }
+  if (fx && fx.steps) { s.effect = e; runEffect(s, db, log); } else checkKOs(s, db, log);
 };
 
 /* generic actions, for card effects done by hand (always written in the log) */
