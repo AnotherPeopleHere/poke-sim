@@ -206,7 +206,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .toast.err{background:#4a1f26;border:1px solid var(--bad)}
 
 @media (min-width:700px){ :root{--cw:72px;--ch:100px;--aw:110px;--ah:153px} }
-@media (max-height:740px){ :root{--cw:54px;--ch:75px;--aw:84px;--ah:117px} .hand{min-height:96px} .hand button{width:58px;height:81px} }
 
 /* ---------- card backs (our own design: no official artwork) ---------- */
 .back{display:block;aspect-ratio:63/88;border-radius:6px;position:relative;overflow:hidden;
@@ -265,5 +264,26 @@ button{font:inherit;color:inherit;cursor:pointer}
   .toast{top:auto;bottom:96px}
 }
 
-.mid.setup{flex-wrap:wrap}
+.mid.setup{flex-wrap:nowrap}
+.mid.setup>div:first-child{min-width:0}
+.mid.setup .chk{flex:none}
 .mid .chk .btn{min-height:30px}
+
+/* phone: everything on one screen. The board shrinks with the height of the screen (browser bars included), the hand keeps
+   readable cards and all of them fit in the width (they overlap more when there are many) */
+@media (max-width:1099px){
+  :root{--hh:clamp(84px,15dvh,118px);--ch:clamp(44px,calc((100dvh - var(--hh) - 330px)/4.9),92px);--cw:calc(var(--ch)*.716);--ah:calc(var(--ch)*1.38);--aw:calc(var(--ah)*.716)}
+  .table{--cw:calc(var(--ch)*.716);--ah:calc(var(--ch)*1.38);--aw:calc(var(--ah)*.716)}
+  .bar{padding:5px 10px}
+  .st button{padding:2px 6px;min-width:36px}
+  .act-row{margin:4px 0 7px}
+  .act-row .aside{width:calc(var(--cw)*1.2)}
+  .stadium{width:calc(var(--cw)*1.1);height:calc(var(--cw)*.8)}
+  .stadium img{width:calc(var(--cw)*.8);height:calc(var(--cw)*1.1);left:calc(var(--cw)*.15);top:calc(var(--cw)*-.15)}
+  .bench{min-height:calc(var(--ch) + 6px)}
+  .mid{padding:5px 10px}
+  .hand{min-height:calc(var(--hh) + 16px);padding:12px 12px 4px;justify-content:safe center}
+  .hand button{width:calc(var(--hh)*.716);height:var(--hh);margin-right:calc(var(--ov,10px)*-1)}
+  .hand button.sel,.hand button:active{transform:translateY(-10px);z-index:2;position:relative}
+  .tb{padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+}

@@ -208,13 +208,30 @@ function pilesDesk(s, p) {
 function mid(s) {
   if (s.phase === 'setup') { const sd = meta.setupSide || 0, P = s.players[sd];
     const extra = Math.max(0, s.players[1 - sd].mulligans - P.mulligans) - P.drawnExtra;
-    return `<div class="mid setup"><div><b>Preparazione · ${sd ? 'Avversario' : 'Tu'}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? 'aggiungi i Pokémon Base in panchina, se vuoi' : 'tocca un Pokémon Base nella mano: va come attivo'}</span></div>
-      <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>Pesca ${extra} ${extra === 1 ? 'carta' : 'carte'} extra (mulligan dell’avversario)</button>` : ''}
+    return `<div class="mid setup"><div><b>Preparazione · ${sd ? 'Avversario' : 'Tu'}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
+      <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>+${extra} ${extra === 1 ? 'carta' : 'carte'} (mulligan avv.)</button>` : ''}
       <button type="button" class="btn small" data-do="whoFirst">Inizia: ${esc(s.players[s.first].name)}</button></div></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b><span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
   if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b><span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
   return `<div class="mid"><b>Turno ${s.turn} · ${s.current === 0 ? 'tocca a te' : 'tocca all’avversario'}</b><div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+}
+// phone: fit the table to the screen exactly: the cards shrink if the bottom bar would be cut, grow if there is empty space
+function fit() {
+  const t = $('.table'), tb = $('.tb'); if (!t || !tb || innerWidth >= 1100) return;
+  t.style.removeProperty('--ch');
+  const sp = $('.spacer'), over = Math.max(0, tb.getBoundingClientRect().bottom - innerHeight) - (sp ? Math.max(0, sp.offsetHeight - 6) : 0), slot = $('.bench .slot');
+  if (!slot || Math.abs(over) < 3) return;
+  // too tall: shrink; empty space left: grow (up to a size that still leaves room for the five Benched Pokémon in the width)
+  const maxW = (Math.min(innerWidth, 560) - 20 - 4 * 6) / 5 / .716;
+  t.style.setProperty('--ch', Math.max(38, Math.min(slot.offsetHeight - over / 4.8 - 1, maxW, 112)) + 'px');
+}
+// how much the cards of the hand overlap, so that all of them fit in the width (at least a strip of each stays visible)
+function handOverlap(n) {
+  if (n < 2) return 0;
+  const desk = innerWidth >= 1100, hh = desk ? (document.querySelector('.hand button') || { offsetHeight: 110 }).offsetHeight : Math.max(84, Math.min(innerHeight * .15, 118)), w = hh * .716, room = Math.min(innerWidth, 1100) - 24;
+  const ov = (n * w - room) / (n - 1);
+  return Math.max(desk ? 12 : 6, Math.min(ov, w - 22));
 }
 // the hand at the bottom is always the one of the side you are playing now
 const shownHand = s => s.phase === 'setup' ? (meta.setupSide || 0) : s.current;
@@ -234,12 +251,13 @@ function render() {
     ${half(1)}${mid(s)}${half(0)}
     <div class="spacer"></div>
     <div class="handwrap"><div class="handlab"><span>Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${hp === 0 ? 'Tu' : 'Avversario'}</b> · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? '<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla tua preparazione</button>' : ''}</div>
-      <div class="hand">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
+      <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
       <button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva" ${atEnd ? 'disabled' : ''}>▶</button>
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
+  fit();
   const lp = $('.logpanel');
   if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
 }
@@ -526,3 +544,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   ui.side = 0;
   render();
 })();
+// the hand and the board depend on the size of the screen (rotating the phone, resizing the window)
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (G) render(); }, 150); });
