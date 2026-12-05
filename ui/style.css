@@ -104,7 +104,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .en{position:absolute;bottom:-8px;left:3px;right:3px;display:flex;gap:2px;flex-wrap:wrap-reverse;z-index:2}
 .tico{display:inline-block;flex:none;width:var(--s,15px);height:var(--s,15px);border-radius:50%;background-repeat:no-repeat;background-size:calc(var(--s,15px)*2.04) calc(var(--s,15px)*2.8467);background-position:calc(var(--s,15px)*-0.5167) calc(var(--s,15px)*-1.0233);box-shadow:0 0 0 2px var(--bg)}
 .tico.x{background:#9aa0ae;color:#1b1606;font:800 8px/15px Inter;text-align:center}
-.tool{position:absolute;top:-7px;left:-7px;width:18px;height:18px;border-radius:50%;background:#8b5cc4;color:#fff;font:800 9px/18px Inter;text-align:center;border:2px solid var(--bg);z-index:2}
+.slot img.c{position:relative;z-index:1}
+/* the Pokémon Tool: a tab behind the card, sticking out at the top (picture + name) */
+.tool{position:absolute;left:-5px;right:-5px;top:-15px;height:21px;display:flex;align-items:flex-start;justify-content:center;gap:3px;padding:2px 3px 0;z-index:0;
+  border-radius:6px 6px 0 0;background:linear-gradient(180deg,#9b6ad6,#6d3fae);box-shadow:0 1px 4px rgba(0,0,0,.5);color:#fff;pointer-events:none}
+.slot:not(.big) .tool i{display:none}
+.tool i{flex:none;width:11px;height:11px;border-radius:50%;background-size:260%;background-position:50% 30%;box-shadow:0 0 0 1px rgba(255,255,255,.7)}
+.tool b{font:700 8.5px/11px Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;letter-spacing:-.03em}
+.slot.big .tool{top:-17px;height:24px;left:-8px;right:-8px}
+.slot.big .tool i{width:13px;height:13px}
+.slot.big .tool b{font-size:10.5px;line-height:13px}
 .conds{position:absolute;left:0;right:0;top:40%;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;z-index:2}
 .conds span{font:800 9px Inter;background:rgba(10,12,18,.85);border-radius:99px;padding:1px 5px;color:#fff}
 .stadium{width:78px;height:56px;position:relative}

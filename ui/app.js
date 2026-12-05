@@ -215,12 +215,14 @@ function newGame() {
 }
 
 /* ---------- the table ---------- */
+// the Pokémon Tool tucked under the card, like on a real table: its tab sticks out at the top with its picture and name
+const toolTab = c => `<span class="tool" title="Oggetto Pokémon: ${esc(c.name)}"><i style="background-image:url('${esc(c.image)}')"></i><b>${esc(c.name)}</b></span>`;
 function slotHtml(s, ref, big) {
   const slot = ref && slotOf(s, ref);
   if (!slot) return `<div class="slot${big ? ' big empty' : ''}"></div>`;
   const t = top(slot), c = slot.cond, conds = [c.rot && { asleep: 'Sonno', confused: 'Confuso', paralyzed: 'Paralisi' }[c.rot], c.poisoned && 'Veleno', c.burned && 'Brucia'].filter(Boolean);
   return `<button type="button" class="slot${big ? ' big' : ''}" data-ref="${ref}" aria-label="${esc(t.name)}">${img(t)}
-    ${slot.damage ? `<span class="dmg">${slot.damage}</span>` : ''}${slot.tools.length ? '<span class="tool" title="Oggetto Pokémon">O</span>' : ''}
+    ${slot.damage ? `<span class="dmg">${slot.damage}</span>` : ''}${slot.tools.map(i => toolTab(C(i))).join('')}
     ${conds.length ? `<span class="conds">${conds.map(x => `<span>${x}</span>`).join('')}</span>` : ''}
     ${slot.energy.length ? `<span class="en">${slot.energy.map(e => energyIcon(C(e))).join('')}</span>` : ''}</button>`;
 }
