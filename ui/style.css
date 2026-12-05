@@ -138,8 +138,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .over{margin:6px 10px 0;background:color-mix(in srgb,var(--ok) 16%,var(--panel));border:1px solid var(--ok);border-radius:12px;padding:8px 10px;font-size:13px;flex:none}
 
 /* ---------- sheets ---------- */
-.sheet-back{position:fixed;inset:0;background:rgba(5,6,10,.55);z-index:20;animation:fade .15s}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:86dvh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom));z-index:21;box-shadow:0 -10px 40px rgba(0,0,0,.6);animation:up .2s cubic-bezier(.2,.8,.2,1)}
+.sheet-back{position:fixed;inset:0;background:rgba(8,10,18,.55);z-index:20;animation:fadeIn .26s ease}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:86dvh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom));z-index:21;box-shadow:0 -10px 40px rgba(0,0,0,.6);animation:sheetIn .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(30px);opacity:0}}
 @keyframes fade{from{opacity:0}}
 .grab{width:40px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 10px}
@@ -254,7 +254,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   .tb .lg.desk{flex:1}
   .mid{margin:2px 14px}
   .bar{padding:6px 14px}
-  .sheet{max-width:620px;bottom:auto;top:50%;transform:translateY(-50%);border-radius:18px;border:1px solid var(--line);max-height:84dvh;animation:fade .15s}
+  .sheet{max-width:620px;bottom:auto;top:50%;translate:0 -50%;border-radius:18px;border:1px solid var(--line);max-height:84dvh;animation:dlgIn .3s cubic-bezier(.2,.8,.2,1)}
+  .sheet.closing{animation:dlgOut .22s cubic-bezier(.4,0,1,1) forwards}
   .toast{left:calc(50% - 190px)}
 }
 @media (min-width:1100px){
@@ -296,3 +297,42 @@ button{font:inherit;color:inherit;cursor:pointer}
 .logpre{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:44vh;overflow:auto;margin:10px 0 0;color:#c9cdd6}
 
 .vs-from{font-size:11px!important;opacity:.85;white-space:normal!important;max-width:280px!important;line-height:1.3}
+
+/* ---------- motion as in Poke Report ---------- */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes sheetIn{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sheetOut{from{transform:none}to{transform:translateY(100%)}}
+@keyframes dlgIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes dlgOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(14px) scale(.97)}}
+@keyframes pageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (max-width:1099px){ .sheet.closing{animation:sheetOut .24s cubic-bezier(.4,0,1,1) forwards} }
+.sheet-back.closing{animation:fadeOut .22s ease forwards}
+.zoom:not([hidden]){animation:fadeIn .2s ease}
+.fade-in{animation:pageIn .28s cubic-bezier(.2,.7,.2,1)}
+/* sliding selection (ui/seg.js), the same as Poke Report */
+.seg{position:relative}
+.seg > button{position:relative;z-index:1}
+.seg button{transition:none}
+.seg-ind{position:absolute;left:0;z-index:2;border-radius:8px;background:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;overflow:hidden;transition:transform .42s cubic-bezier(.65,0,.25,1),width .42s cubic-bezier(.65,0,.25,1)}
+.seg-lab{position:absolute;left:0;pointer-events:none;transition:transform .42s cubic-bezier(.65,0,.25,1)}
+.sliding > button[aria-pressed="true"]{background:transparent!important;box-shadow:none!important;color:var(--muted)!important}
+.vs-card{transition:border-color .2s,box-shadow .2s,transform .15s}
+@media (prefers-reduced-motion:reduce){ .sheet,.sheet.closing,.sheet-back,.zoom,.fade-in{animation:none!important} .seg-ind,.seg-lab{transition:none} .spr.idle{animation:none!important} }
+
+/* ---------- animated sprites of the two decks ---------- */
+.vs-spr{height:104px;align-items:flex-end}
+.vs-spr .spr.ani{width:auto;height:auto;max-width:120px;max-height:100px;object-fit:contain;image-rendering:auto;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
+.vs-spr .spr.ani+.spr.ani{margin-left:-6px}
+.vs-spr .spr.idle{width:84px;height:84px;max-width:none;max-height:none;image-rendering:pixelated;animation:idle 2.4s ease-in-out infinite;animation-delay:var(--d,0s)}
+@keyframes idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.vs-card.opp .vs-spr .spr.idle{animation-name:idleFlip}
+@keyframes idleFlip{0%,100%{transform:scaleX(-1) translateY(0)}50%{transform:scaleX(-1) translateY(-4px)}}
+@media (max-width:640px){ .vs-spr{height:80px} .vs-spr .spr.ani{max-width:84px;max-height:76px} .vs-spr .spr.idle{width:60px;height:60px} }
+
+/* ---------- a stylised Poké Ball in the background, very faint ---------- */
+body::before{content:'';position:fixed;z-index:-1;pointer-events:none;width:78vmin;height:78vmin;right:-18vmin;bottom:-20vmin;opacity:.045;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23fff' stroke-width='3'%3E%3Ccircle cx='50' cy='50' r='46'/%3E%3Cpath d='M4 50h30M66 50h30'/%3E%3Ccircle cx='50' cy='50' r='15'/%3E%3Ccircle cx='50' cy='50' r='7' fill='%23fff' fill-opacity='.35'/%3E%3Cpath d='M8 30a46 46 0 0 1 84 0' stroke-width='1.5' stroke-opacity='.5'/%3E%3C/svg%3E") center/contain no-repeat;
+  transform:rotate(-18deg)}
+body{position:relative;isolation:isolate}
+@media (max-width:640px){ body::before{width:110vmin;height:110vmin;right:-40vmin;bottom:-30vmin;opacity:.05} }

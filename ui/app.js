@@ -124,6 +124,21 @@ function deckSprites(ids, deckId, icons) {
   const stars = L.filter(star);
   return (stars.length ? stars : L).slice(0, 2);
 }
+// Pokémon Showdown id of a card name: "Mega Rayquaza ex" → rayquaza-mega, "N's Zoroark ex" → zoroark, "Alolan Vulpix" → vulpix-alola
+const REG = { alolan: 'alola', galarian: 'galar', hisuian: 'hisui', paldean: 'paldea' }, ROTOM = ['heat', 'wash', 'frost', 'fan', 'mow'];
+function showdownId(name) {
+  let w = words(name.replace(/^[A-Za-zÀ-ÿ.\- ]+'s /, '')).filter(x => !['ex', 'v', 'vmax', 'vstar', 'gx'].includes(x)), suf = '';
+  if (w[0] === 'mega') { w = w.slice(1); const xy = ['x', 'y'].includes(w[w.length - 1]) ? w.pop() : ''; suf = '-mega' + xy; }
+  if (REG[w[0]]) { suf = '-' + REG[w[0]] + suf; w = w.slice(1); }
+  if (w[1] === 'mask' && w.length > 2) { suf = w[0] === 'teal' ? '' : '-' + w[0]; w = w.slice(2); }
+  if (w[0] === 'bloodmoon') { suf = '-bloodmoon'; w = w.slice(1); }
+  if (w[1] === 'rotom' && ROTOM.includes(w[0])) { suf = '-' + w[0]; w = w.slice(1); }
+  return w.join('') + suf;
+}
+// animated sprite; where Showdown has none (the newest Pokémon), the pixel sprite with a gentle idle movement
+const aniHtml = cards => cards.map((c, i) => { const st = spriteUrl(c);
+  return `<img class="spr ani" style="--d:${i * .35}s" src="https://play.pokemonshowdown.com/sprites/ani/${showdownId(c.name)}.gif" alt="${esc(c.name)}" loading="lazy" ${st ? `data-fb="${st}"` : ''}
+    onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb');this.classList.add('idle')}else this.remove()">`; }).join('');
 const sprHtml = cards => cards.map(c => { const u = spriteUrl(c); if (!u) return '';
   const fb = c.dex ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${c.dex}.png` : '';
   return `<img class="spr" src="${u}" alt="" loading="lazy" ${fb ? `data-fb="${fb}"` : ''} onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb')}else this.remove()">`; }).join('');
@@ -160,14 +175,14 @@ function renderStart() {
     const d = pickedDeck(p), prob = problemsOf(d);
     return `<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
       <span class="vs-who">${p ? 'Rosso · avversario' : 'Blu · il tuo mazzo'}</span>
-      <span class="vs-spr">${d && d.cards.length ? sprHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
+      <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
       ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>`;
   };
   const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
     return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
       <span class="dt-spr">${sprHtml(deckSprites(d.cards, d.deckId, d.icons))}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
-  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla una lista']].filter(Boolean);
+  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
   const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
   const list = ui.tab === 'paste'
     ? `<textarea data-paste="${side}" placeholder="Incolla la lista nel formato di Pokémon TCG Live:&#10;Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[side])}</textarea>
@@ -183,6 +198,7 @@ function renderStart() {
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
       <div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div>
       ${list}</section></div>`;
+  if (ui.fade) { ui.fade = false; window.fadeIn && window.fadeIn(document.querySelector('.picker .dgrid, .picker textarea')); }
 }
 function newGame() {
   const d = [0, 1].map(pickedDeck);
@@ -291,10 +307,13 @@ function render() {
 
 /* ---------- sheets ---------- */
 function openSheet(html, name) {
-  ui.sheet = name || 'x';
+  ui.sheet = name || 'x'; clearTimeout(closeSheet.t); $('#sheet').classList.remove('closing'); $('#sheetBack').classList.remove('closing');
   $('#sheet').innerHTML = `<div class="grab"></div>${html}`; $('#sheet').hidden = false; $('#sheetBack').hidden = false;
 }
-function closeSheet() { ui.sheet = null; $('#sheet').hidden = true; $('#sheetBack').hidden = true; document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }
+function closeSheet() { ui.sheet = null; const sh = $('#sheet'), bk = $('#sheetBack');
+  if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
+    closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
+  else { sh.hidden = true; bk.hidden = true; } document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }
 const pv = (c, sub) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small><div class="txt">${esc(cardText(c))}</div></div></div>`;
 // would the engine accept this action now? null = yes, otherwise the reason (in Italian)
 function why(a) { try { apply(S(), a, db); return null; } catch (e) { if (e instanceof RuleError) return e.message; throw e; } }
@@ -560,8 +579,8 @@ document.addEventListener('click', e => {
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
   if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; if (allDecks().arch.length) ui.tab = 'arch'; } return renderStart(); }
-  const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; const A = allDecks(); ui.tab = ui.side === 1 && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return renderStart(); }
-  const tb = t.closest('[data-tab]'); if (tb) { ui.tab = tb.dataset.tab; return renderStart(); }
+  const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; const A = allDecks(); ui.fade = true; ui.tab = ui.side === 1 && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return renderStart(); }
+  const tb = t.closest('[data-tab]'); if (tb) { if (ui.tab !== tb.dataset.tab) ui.fade = true; ui.tab = tb.dataset.tab; return renderStart(); }
   const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste; ui.pick[p] = { kind: 'paste', id: 'paste' }; const d = pickedDeck(p); if (d.cards.length !== 60) toast(problemsOf(d) || 'Lista non valida', true); return renderStart(); }
   const at = t.closest('[data-atk]');
   if (at) {
