@@ -13,6 +13,8 @@ import { isPokemon, isBasic, isEvolution, isBasicEnergy, energyProvides } from '
 import { ruleBox, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, drawN, switchIn } from './effects.js';
 
 const me = (s, e, X) => X.slot(s, e.ref);
+// the attacks that copy other attacks cannot copy each other
+const COPY = new Set(['Night Joker', 'Seek Inspiration']);
 const opp = e => 1 - e.player;
 const energyCount = (s, db, X, slot, type) => slot.energy.filter(i => energyProvides(X.card(s, db, i)).includes(type)).length;
 const inPlay = (s, p) => [s.players[p].active, ...s.players[p].bench].filter(Boolean);
@@ -122,6 +124,19 @@ export const ATTACKS = {
   'Pecharunt ex|Irritated Outburst': { damage: (s, db, e) => 60 * (6 - s.players[opp(e)].prizes.length) },
   'Fletchling|Send Back': { steps: [{ id: 'm', ask: (s, db, e, X) => { const o = opp(e), refs = X.refs(s, o).filter(r => r.includes('bench'));
       return refs.length ? { kind: 'slots', player: o, owner: o, options: refs, min: 1, max: 1, prompt: `${s.players[o].name}: quale Pokémon della panchina diventa attivo?` } : null; } }, switchIn('m', 'opp')] },
+  // attacks that use another Pokémon's attack: choose the attack (kind 'option': buttons with a name), then use it
+  "N's Zoroark ex|Night Joker": { steps: [
+    pickSlots('src', { where: 'bench', filter: c => /^N's /.test(c.name), prompt: 'Di quale tuo Pokémon di N in panchina usi un attacco?' }),
+    { id: 'atk', ask: (s, db, e, X) => { const ref = (e.vars.src || [])[0]; if (!ref) return null; const c = X.top(s, db, X.slot(s, ref));
+      return { kind: 'option', player: e.player, options: c.attacks.filter(a => !COPY.has(a.name)).map(a => a.name), labels: c.attacks.filter(a => !COPY.has(a.name)).map(a => `${a.name}${a.damage ? ' · ' + a.damage : ''}${a.text ? ' — ' + a.text : ''}`), min: 1, max: 1, prompt: `Quale attacco di ${c.name} usi?` }; } },
+    { do: (s, db, e, X, log) => { const ref = (e.vars.src || [])[0], name = (e.vars.atk || [])[0]; if (!ref || !name) return; X.useAttackOf(s, db, e, X.top(s, db, X.slot(s, ref)), name, log); } }] },
+  'Slowking|Seek Inspiration': { steps: [
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], i = P.deck.shift(); if (!i) return log.push('Il mazzo è vuoto: niente da scartare');
+      P.discard.push(i); const c = X.card(s, db, i); log.push(`${P.name} scarta dalla cima del mazzo ${c.name}`);
+      if (isPokemon(c) && !ruleBox(c) && c.attacks.length) e.vars.src = [i]; else log.push(c.supertype === 'Pokemon' ? 'Ha una Regola: l’attacco non fa nulla' : 'Non è un Pokémon: l’attacco non fa nulla'); } },
+    { id: 'atk', ask: (s, db, e, X) => { const i = (e.vars.src || [])[0]; if (!i) return null; const c = X.card(s, db, i);
+      return { kind: 'option', player: e.player, options: c.attacks.filter(a => !COPY.has(a.name)).map(a => a.name), labels: c.attacks.filter(a => !COPY.has(a.name)).map(a => `${a.name}${a.damage ? ' · ' + a.damage : ''}${a.text ? ' — ' + a.text : ''}`), min: 1, max: 1, prompt: `Quale attacco di ${c.name} usi?` }; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.src || [])[0], name = (e.vars.atk || [])[0]; if (!i || !name) return; X.useAttackOf(s, db, e, X.card(s, db, i), name, log); } }] },
   "N's Zekrom|Shred": { ignoreEffects: true },
   "N's Zekrom|Rampaging Thunder": { steps: [{ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } }] },
   'Genesect ex|Protect Charge': { steps: [{ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).reduce = { amount: 30, on: s.turn + 1 }; } }] },

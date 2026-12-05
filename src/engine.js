@@ -336,13 +336,16 @@ export const X = {
   card: (s, db, iid) => card(s, db, iid), nm: (s, db, iid) => nm(s, db, iid), take, draw: (s, p, n) => draw(s, p, n),
   shuffle: (s, arr) => R.shuffle(s, arr), coin: s => R.coin(s), refs, slot: (s, ref) => slotAt(s, ref).slot,
   top: (s, db, slot) => slotTop(s, db, slot), newSlot, clearFx, hpOf: (s, db, slot) => hpOf(s, db, slot), ownerOf,
-  dealDamage: (s, db, a, d, n, log, o) => dealDamage(s, db, a, d, n, log, o), checkKOs: (s, db, log) => checkKOs(s, db, log),
+  dealDamage: (s, db, a, d, n, log, o) => dealDamage(s, db, a, d, n, log, o), useAttackOf: (s, db, e, c, n, log) => useAttackOf(s, db, e, c, n, log), checkKOs: (s, db, log) => checkKOs(s, db, log),
   canPay: (s, db, e, c) => canPay(s, db, e, c), passive: (s, db, p, n) => passive(s, db, p, n),
 };
 const stepsOf = e => (e.kind === 'ability' ? ABILITIES : e.kind === 'attack' ? ATTACKS : EFFECTS)[e.name].steps;
+// a step may hand over to another effect (an attack that uses another Pokémon's attack): then go on with that one
 function runEffect(s, db, log) {
-  const e = s.effect, steps = stepsOf(e);
-  while (e.i < steps.length) {
+  for (;;) {
+    const e = s.effect; if (!e) break;
+    const steps = stepsOf(e);
+    if (e.i >= steps.length) { s.effect = null; break; }
     const st = steps[e.i];
     if (st.when && !st.when(s, e)) { e.i++; continue; }
     if (st.ask) {
@@ -352,10 +355,22 @@ function runEffect(s, db, log) {
       s.pending = { type: 'choice', step: e.i, ...q, card: e.card };
       return;
     }
-    st.do(s, db, e, X, log); e.i++;
+    st.do(s, db, e, X, log);
+    if (s.effect === e) e.i++;
   }
-  s.effect = null;
   checkKOs(s, db, log);
+}
+// use an attack of another card as this attack (Night Joker, Seek Inspiration): its damage and its effects, done by the
+// Pokémon that is attacking (its type for Weakness, “this Pokémon” is the attacker); the cost of the copied attack is not paid
+function useAttackOf(s, db, e, srcCard, attackName, log) {
+  const atk = srcCard.attacks.find(a => a.name === attackName); if (!atk) return;
+  const key = `${srcCard.name}|${atk.name}`, fx = ATTACKS[key], P = s.players[e.player], O = s.players[other(e.player)], act = slotAt(s, e.ref).slot;
+  const ne = { kind: 'attack', name: key, player: e.player, ref: e.ref, card: e.card, i: 0, vars: {} };
+  log.push(`${P.name} usa ${atk.name} di ${srcCard.name}`);
+  const base = fx && fx.damage ? fx.damage(s, db, ne, X, log) : parseInt(atk.damage, 10) || 0;
+  if (O.active && base > 0) { const { dmg, notes } = dealDamage(s, db, act, O.active, base, log, { attack: atk.name, ignoreEffects: fx && fx.ignoreEffects }); log.push(`${dmg} danni a ${slotTop(s, db, O.active).name}${notes.length ? ` (${notes.join(', ')})` : ''}`); }
+  if (!fx && atk.text) log.push(`Effetto di ${atk.name} da fare a mano: ${atk.text}`);
+  s.effect = fx && fx.steps ? ne : null;
 }
 H.choose = (s, db, a, log) => {
   const q = s.pending; if (!q || q.type !== 'choice' || !s.effect) no('Non c’è nessuna scelta da fare');

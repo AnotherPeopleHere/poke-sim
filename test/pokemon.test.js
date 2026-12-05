@@ -225,3 +225,30 @@ test('Undermine, Send Back (sceglie l’avversario), Mind Bend, Powerful Hand, C
   m = atk(m, 'Luster Blast'); m = choose(m, m.pending.options.slice(0, 2));
   assert.equal(m.players[0].active.energy.length, 1);
 });
+
+test('Night Joker: usa l’attacco di un Pokémon di N in panchina, con i suoi effetti su Zoroark', () => {
+  let s = at([["N's Zorua", 2], ["N's Zoroark ex", 1], ["N's Zekrom", 1], ['Budew', 2]], [['Mega Kangaskhan ex', 2], ['Budew', 2]], ["N's Zorua", 'Mega Kangaskhan ex'], [["N's Zekrom", 'Budew'], ['Budew']]);
+  s = onTop(s, '0:active', "N's Zoroark ex");
+  s = atk(s, 'Night Joker');
+  assert.deepEqual(s.pending.options, ['0:bench:0']);            // only the N's Pokémon
+  s = choose(s, ['0:bench:0']);
+  assert.deepEqual(s.pending.options, ['Shred', 'Rampaging Thunder']);
+  s = choose(s, ['Rampaging Thunder']);
+  assert.equal(s.players[1].active.damage, 250);
+  assert.equal(s.players[0].active.fx.noAttackOn, s.turn + 2);  // “this Pokémon can't use attacks”: Zoroark
+});
+
+test('Seek Inspiration: scarta la prima carta; se è un Pokémon senza Regola ne usa un attacco (con gli effetti)', () => {
+  const setTop = (s, name) => { const P = s.players[0], i = P.deck.find(x => nameOf(s, x) === name); P.deck.splice(P.deck.indexOf(i), 1); P.deck.unshift(i); };
+  const SK = withText('Slowking', 'Seek Inspiration');
+  let s = at([['Slowpoke', 2], [SK, 1], ['Munkidori', 2], ['Fezandipiti ex', 1], ['Judge', 1]], [['Mega Kangaskhan ex', 2], ['Budew', 2]], ['Slowpoke', 'Mega Kangaskhan ex'], [[], ['Budew']]);
+  s = onTop(s, '0:active', SK);
+  let a = structuredClone(s); setTop(a, 'Munkidori');
+  a = atk(a, 'Seek Inspiration'); assert.ok(find(a, 0, 'discard', 'Munkidori'));
+  a = choose(a, ['Mind Bend']);
+  assert.equal(a.players[1].active.damage, 60); assert.equal(a.players[1].active.cond.rot, 'confused');
+  let b = structuredClone(s); setTop(b, 'Fezandipiti ex');
+  b = atk(b, 'Seek Inspiration'); assert.equal(b.pending, null); assert.equal(b.players[1].active.damage, 0);
+  let c = structuredClone(s); setTop(c, 'Judge');
+  c = atk(c, 'Seek Inspiration'); assert.equal(c.pending, null); assert.ok(find(c, 0, 'discard', 'Judge'));
+});

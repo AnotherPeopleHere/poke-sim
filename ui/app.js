@@ -480,6 +480,8 @@ function choiceSheet() {
   const cnt = r => (ui.spread || []).filter(x => x === r).length;
   const body = q.kind === 'number'
     ? `<div class="nums">${q.options.map(v => `<button type="button" class="btn" data-pk="${v}">${v}</button>`).join('')}</div>`
+    : q.kind === 'option'
+    ? `<div class="opts-l">${q.options.map((v, i) => `<button type="button" class="btn" data-pk="${esc(v)}">${esc((q.labels || [])[i] || v)}</button>`).join('')}</div>`
     : q.kind === 'spread'
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
         return `<div class="li">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS</small></span>
@@ -490,10 +492,10 @@ function choiceSheet() {
         return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
     : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}${q.zone === 'attached' ? `<em>${esc(holder(i))}</em>` : ''}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
-  const range = q.kind === 'spread' ? `${q.total} segnalini` : q.kind === 'number' ? 'scegli un numero' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
+  const range = q.kind === 'spread' ? `${q.total} segnalini` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? 'scegli un attacco' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
   openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
     ${body}
-    ${q.kind === 'number' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');
+    ${q.kind === 'number' || q.kind === 'option' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');
 }
 function stadiumSheet() {
   const s = S(); if (!s.stadium) return;
@@ -643,7 +645,7 @@ document.addEventListener('click', e => {
   const pkc = t.closest('[data-pk]');
   if (pkc && S().pending && S().pending.type === 'choice') { const q = S().pending, id = pkc.dataset.pk;
     if (ui.picks.has(id)) ui.picks.delete(id); else { if (q.max === 1) ui.picks.clear(); if (ui.picks.size < q.max) ui.picks.add(id); }
-    if (q.kind === 'number') return act({ type: 'choose', picks: [id] });
+    if (q.kind === 'number' || q.kind === 'option') return act({ type: 'choose', picks: [id] });
     if (q.min === 1 && q.max === 1 && ui.picks.size === 1) return act({ type: 'choose', picks: [...ui.picks] });   // a single pick: no need to confirm
     return choiceSheet(); }
   const d = t.closest('[data-do]'); if (!d) return;

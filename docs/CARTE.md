@@ -37,7 +37,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Unfair Stamp
 - Wondrous Patch
 
-## Pokémon (33)
+## Pokémon (34)
 
 - **Abra**: attacco Teleportation Attack
 - **Alakazam**: Abilità Psychic Draw, attacco Powerful Hand
@@ -66,10 +66,11 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Metagross**: attacco Meteor Mash, attacco Luster Blast
 - **Munkidori**: Abilità Adrena-Brain, attacco Mind Bend
 - **N's Zekrom**: attacco Shred, attacco Rampaging Thunder
-- **N's Zoroark ex**: Abilità Trade
+- **N's Zoroark ex**: Abilità Trade, attacco Night Joker
 - **Pecharunt ex**: Abilità Subjugating Chains, attacco Irritated Outburst
 - **Riolu**: attacco Accelerating Stab
 - **Shaymin**: attacco Pinpoint Dive
+- **Slowking**: attacco Seek Inspiration
 - **Talonflame ex**: Abilità Excited Dive, attacco Talon Hunt
 - **Teal Mask Ogerpon ex**: Abilità Teal Dance, attacco Myriad Leaf Shower
 
