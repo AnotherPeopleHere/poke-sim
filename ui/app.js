@@ -659,8 +659,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
 
 /* ---------- start ---------- */
 (async () => {
-  const r = await fetch('data/cards.json');
-  db = createDb(await r.json());
+  // the cards of Poke Report (same site, updated every day); the copy in this repository only if that one cannot be read
+  let pool = null;
+  try { const r = await fetch('../poke-report/data/cards.json'); if (r.ok) pool = await r.json(); } catch (e) { }
+  if (!pool) pool = await (await fetch('data/cards.json')).json();
+  db = createDb(pool);
   try { const sv = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (sv && sv.game && location.hash === '#riprendi') { meta = sv.meta; G = Game.fromJSON(db, sv.game); } } catch (e) { }
   await loadArch();
   const A = allDecks();

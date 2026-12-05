@@ -4,8 +4,9 @@ Queste carte, quando le giochi, fanno da sole il loro effetto: ti chiedono le sc
 
 Le altre si giocano come prima: il simulatore le mette negli scarti e ti apre gli strumenti per fare l’effetto a mano.
 
-## Allenatori (27)
+## Allenatori (28)
 
+- Adventure Lantern
 - Boss's Orders
 - Buddy-Buddy Poffin
 - Bug Catching Set

@@ -118,6 +118,8 @@ export const EFFECTS = {
     pickCards('s1', { zone: 'deck', filter: stage1, max: 1, prompt: 'Cerca un Pokémon Fase 1' }), toHand('s1', 'deck'),
     pickCards('s2', { zone: 'deck', filter: isStage2, max: 1, prompt: 'Cerca un Pokémon Fase 2' }), toHand('s2', 'deck'), shuffleDeck()] },
   'Fighting Gong': { steps: [...search('get', c => basicEnergyOf('Fighting')(c) || (isBasic(c) && typeOf(c, 'Fighting')), 1, 'Cerca un’Energia Lotta base o un Pokémon Base Lotta'), shuffleDeck()] },
+  'Adventure Lantern': { steps: [pickCards('f', { zone: 'deck', filter: basicEnergyOf('Fire'), max: 1, prompt: 'Cerca un’Energia Fuoco base' }), toHand('f', 'deck'),
+    pickCards('l', { zone: 'deck', filter: basicEnergyOf('Lightning'), max: 1, prompt: 'Cerca un’Energia Lampo base' }), toHand('l', 'deck'), shuffleDeck()] },
   'Pokégear 3.0': { steps: [pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 7), filter: c => trainerKind(c) === 'Supporter', max: 1, prompt: 'Le prime 7 carte: puoi prendere una carta Aiuto' }), toHand('get', 'deck'), shuffleDeck()] },
   'Dusk Ball': { steps: [pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(-7), filter: isPokemon, max: 1, prompt: 'Le ultime 7 carte: puoi prendere un Pokémon' }), toHand('get', 'deck'), shuffleDeck()] },
   'Bug Catching Set': { steps: [pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 7), filter: c => (isPokemon(c) && typeOf(c, 'Grass')) || basicEnergyOf('Grass')(c), max: 2, prompt: 'Le prime 7 carte: fino a 2 Pokémon Erba o Energie Erba base' }), toHand('get', 'deck'), shuffleDeck()] },

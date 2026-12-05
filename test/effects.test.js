@@ -190,3 +190,12 @@ test('se non c’è niente da scegliere l’effetto va avanti da solo (Crushing 
     assert.equal(s.pending, null); assert.equal(s.effect, null);
   }
 });
+
+test('Adventure Lantern è uno Strumento: cerca un’Energia Fuoco base e una Lampo base', () => {
+  let s = ready(deckOf([['Budew', 4], ['Adventure Lantern', 1], ['Fire Energy', 2], ['Lightning Energy', 2]]));
+  assert.ok(db.byName('Adventure Lantern').subtypes.includes('Item'));
+  s = playT(s, 'Adventure Lantern');
+  assert.ok(names(s, opts(s)).every(n => n === 'Fire Energy')); s = choose(s, [opts(s)[0]]);
+  assert.ok(names(s, opts(s)).every(n => n === 'Lightning Energy')); s = choose(s, [opts(s)[0]]);
+  assert.ok(hand(s, 0, 'Fire Energy') && hand(s, 0, 'Lightning Energy'));
+});
