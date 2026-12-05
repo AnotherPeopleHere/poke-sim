@@ -231,10 +231,15 @@ function bar(s, p) {
     <button type="button" class="prz mob" data-zone="${p}:prizes" aria-label="Premi rimasti: ${P.prizes.length}">${Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'on' : ''}"></i>`).join('')}</button></div>`;
 }
 const bench = (s, p) => `<div class="bench">${Array.from({ length: 5 }, (_, i) => slotHtml(s, s.players[p].bench[i] ? `${p}:bench:${i}` : null)).join('')}</div>`;
-function actRow(s, p, isTop) {
-  const st = s.stadium ? C(s.stadium.card) : null, P = s.players[p];
-  const left = isTop ? `<div class="aside">${st ? `<button type="button" class="stadium" data-stadium="1" style="border:0;background:none;padding:0">${img(st, '')}</button>` : '<div class="stadium empty"></div>'}<span>Stadio</span></div>` : '<div class="aside"></div>';
-  return `<div class="act-row">${left}${slotHtml(s, P.active ? `${p}:active` : null, true)}<div class="aside"></div></div>`;
+function actRow(s, p) {
+  const P = s.players[p];
+  return `<div class="act-row"><div class="aside"></div>${slotHtml(s, P.active ? `${p}:active` : null, true)}<div class="aside"></div></div>`;
+}
+// the Stadium is shared by both players: in the middle of the table, on the turn bar
+function stadiumChip(s) {
+  if (!s.stadium) return '';
+  const c = C(s.stadium.card);
+  return `<button type="button" class="stad-chip" data-stadium="1" title="${esc(c.name)} · di ${esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>Stadio</small><b>${esc(c.name)}</b></span></button>`;
 }
 // computer: the prizes as face-down cards on the left, deck and discard pile on the right
 const back = (extra = '') => `<span class="back"${extra}><i></i></span>`;
@@ -255,10 +260,10 @@ function mid(s) {
     return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
       <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>+${extra} ${extra === 1 ? 'carta' : 'carte'} (mulligan avv.)</button>` : ''}
       <button type="button" class="btn small" data-do="whoFirst">Inizia: ${esc(s.players[s.first].name)}</button></div></div>`; }
-  if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b><span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
-  if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b><span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
+  if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
+  if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
-  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${esc(nameOf(s.current))}</b><div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
 // phone: fit the table to the screen exactly: the cards shrink if the bottom bar would be cut, grow if there is empty space
 function fit() {
@@ -287,11 +292,13 @@ function render() {
     : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
-    ? `<section class="half top">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p, true)}</div>${pilesDesk(s, p)}</div></section>`
-    : `<section class="half bottom"><div class="field">${prizesDesk(s, p)}<div class="center">${actRow(s, p, false)}${bench(s, p)}</div>${pilesDesk(s, p)}</div>${bar(s, p)}</section>`;
+    ? `<section class="half top">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p)}</div>${pilesDesk(s, p)}</div></section>`
+    : `<section class="half bottom"><div class="field">${prizesDesk(s, p)}<div class="center">${actRow(s, p)}${bench(s, p)}</div>${pilesDesk(s, p)}</div>${bar(s, p)}</section>`;
   const turned = ui.lastBottom != null && ui.lastBottom !== hp; ui.lastBottom = hp;
   const keepScroll = $('.logpanel') ? $('.logpanel').scrollTop : 0;
-  $('#app').innerHTML = `<div class="table"><div class="board">
+  const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" style="background-image:url('${esc(st.imageBig || st.image)}')" aria-hidden="true"></div>` : '';
+  ui.lastStadium = st ? st.id : null;
+  $('#app').innerHTML = `<div class="table"><div class="board">${stBg}
     ${atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>

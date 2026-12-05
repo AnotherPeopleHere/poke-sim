@@ -355,3 +355,25 @@ body{position:relative;isolation:isolate}
 .spr-ctl b{font:800 16px var(--mono);min-width:22px;text-align:center}
 .opts-l{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
 .opts-l .btn{justify-content:flex-start;text-align:left;min-height:48px;padding:8px 14px;white-space:normal;line-height:1.35}
+
+/* ---------- the Stadium in play: in the middle, and a faint veil of its artwork on the board ---------- */
+.mid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
+.mid > :last-child:not(.stad-chip){justify-self:end}
+.mid.setup{display:flex}
+.stad-chip{display:flex;align-items:center;gap:8px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--sunk));
+  border-radius:10px;padding:3px 10px 3px 4px;color:var(--fg);max-width:min(46vw,260px);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.stad-chip:hover{border-color:var(--accent)}
+.stad-img{width:48px;height:34px;position:relative;flex:none;overflow:hidden;border-radius:5px}
+.stad-img img{position:absolute;width:34px;height:48px;left:7px;top:-7px;transform:rotate(90deg);border-radius:3px}
+.stad-n{display:flex;flex-direction:column;min-width:0;line-height:1.15;text-align:left}
+.stad-n small{font:700 9px Inter;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.stad-n b{font:700 12px Inter;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stadium-bg{position:absolute;inset:0;z-index:0;pointer-events:none;background-size:cover;background-position:center 22%;
+  filter:blur(28px) saturate(1.25);opacity:.16;transform:scale(1.15);
+  -webkit-mask-image:radial-gradient(ellipse at 50% 50%,#000 30%,transparent 78%);mask-image:radial-gradient(ellipse at 50% 50%,#000 30%,transparent 78%)}
+.stadium-bg.new{animation:stadIn .8s ease}
+@keyframes stadIn{from{opacity:0}to{opacity:.16}}
+.table{isolation:isolate}
+.half,.mid,.handwrap,.tb{position:relative;z-index:1}
+@media (max-width:640px){ .stad-chip{padding:2px 8px 2px 3px;max-width:44vw} .stad-img{width:40px;height:28px} .stad-img img{width:28px;height:40px;left:6px;top:-6px} .stad-n b{font-size:11px} .mid b{font-size:12px} }
+@media (prefers-reduced-motion:reduce){ .stadium-bg.new{animation:none} }
