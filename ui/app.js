@@ -4,13 +4,14 @@
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
 import { parseList, validateDeck } from '../src/deck.js';
 import { Game } from '../src/game.js';
-import { canPay, damageAgainst, hpOf } from '../src/engine.js';
+import { canPay, damageAgainst, hpOf, apply, RuleError } from '../src/engine.js';
 import { PRESETS } from './presets.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SAVE = 'pokesim.game';
-const NAMES = ['Tu', 'Avversario'];
+const NAMES = ['Blu', 'Rosso'];
+const nameOf = p => (G && S().players[p].name) || NAMES[p];
 const TYPE_IT = { Grass: 'Erba', Fire: 'Fuoco', Water: 'Acqua', Lightning: 'Lampo', Psychic: 'Psico', Fighting: 'Lotta', Darkness: 'Oscurità', Metal: 'Metallo', Dragon: 'Drago', Colorless: 'Incolore', Fairy: 'Folletto' };
 const SUB_IT = { Basic: 'Base', 'Stage 1': 'Fase 1', 'Stage 2': 'Fase 2', Supporter: 'Aiuto', Item: 'Strumento', Stadium: 'Stadio', 'Pokémon Tool': 'Oggetto Pokémon', Special: 'speciale', 'ACE SPEC': 'ACE SPEC' };
 const ENERGY = Object.fromEntries(['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal'].map((t, i) => [t, `https://images.pokemontcg.io/sve/${i + 1}.png`]));
@@ -136,7 +137,7 @@ function renderStart() {
   const card = p => {
     const d = pickedDeck(p), prob = problemsOf(d);
     return `<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
-      <span class="vs-who">${p ? 'Avversario' : 'Tu'}</span>
+      <span class="vs-who">${p ? 'Rosso · avversario' : 'Blu · il tuo mazzo'}</span>
       <span class="vs-spr">${d && d.cards.length ? sprHtml(deckSprites(d.cards, d.deckId)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? d.sub : '')}</small>
       ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>`;
@@ -208,13 +209,13 @@ function pilesDesk(s, p) {
 function mid(s) {
   if (s.phase === 'setup') { const sd = meta.setupSide || 0, P = s.players[sd];
     const extra = Math.max(0, s.players[1 - sd].mulligans - P.mulligans) - P.drawnExtra;
-    return `<div class="mid setup"><div><b>Preparazione · ${sd ? 'Avversario' : 'Tu'}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
+    return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
       <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>+${extra} ${extra === 1 ? 'carta' : 'carte'} (mulligan avv.)</button>` : ''}
       <button type="button" class="btn small" data-do="whoFirst">Inizia: ${esc(s.players[s.first].name)}</button></div></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b><span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
   if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b><span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
-  return `<div class="mid"><b>Turno ${s.turn} · ${s.current === 0 ? 'tocca a te' : 'tocca all’avversario'}</b><div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${esc(nameOf(s.current))}</b><div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
 // phone: fit the table to the screen exactly: the cards shrink if the bottom bar would be cut, grow if there is empty space
 function fit() {
@@ -239,7 +240,7 @@ function render() {
   if (!G) return renderStart();
   const s = S(), hp = shownHand(s), H = s.players[hp].hand, line = G.line(), atEnd = !line.future.length;
   const idx = line.past.length - 1, total = line.all.length - 1;
-  const main = s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca all’avversario</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
+  const main = s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
     : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
@@ -252,7 +253,7 @@ function render() {
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${hp === 0 ? 'Tu' : 'Avversario'}</b> · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? '<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla tua preparazione</button>' : ''}</div>
+    <div class="handwrap"><div class="handlab"><span>Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b> · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
@@ -271,37 +272,46 @@ function openSheet(html, name) {
 }
 function closeSheet() { ui.sheet = null; $('#sheet').hidden = true; $('#sheetBack').hidden = true; document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }
 const pv = (c, sub) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small><div class="txt">${esc(cardText(c))}</div></div></div>`;
+// would the engine accept this action now? null = yes, otherwise the reason (in Italian)
+function why(a) { try { apply(S(), a, db); return null; } catch (e) { if (e instanceof RuleError) return e.message; throw e; } }
+// a set of offered actions: only the allowed ones become buttons, the reasons of the others are shown once
+function offers() {
+  const btn = [], no = new Set();
+  return { add(label, action, cls) { const w = why(action); if (w) no.add(w); else btn.push(B(label, action, cls)); },
+    get html() { return btn.join(''); }, get size() { return btn.length; }, get reasons() { return [...no]; } };
+}
 const B = (label, action, cls = '') => `<button type="button" class="btn ${cls}" data-a='${esc(JSON.stringify(action))}'>${label}</button>`;
 
 // a card in the hand: what you can do with it now
 function handSheet(p, iid) {
-  const s = S(), c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p && !s.attacked && !s.pending, out = [];
+  const s = S(), c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p, out = offers();
   const own = refsOf(s, p);
   if (s.phase === 'setup' && isBasic(c)) {
-    if (!P.active) out.push(B('Pokémon attivo', { type: 'setActive', player: p, card: iid }, 'p full'));
-    else { out.push(B('In panchina', { type: 'bench', player: p, card: iid }, 'p')); out.push(B('Diventa l’attivo', { type: 'setActive', player: p, card: iid })); }
+    if (!P.active) out.add('Pokémon attivo', { type: 'setActive', player: p, card: iid }, 'p full');
+    else { out.add('In panchina', { type: 'bench', player: p, card: iid }, 'p'); out.add('Diventa l’attivo', { type: 'setActive', player: p, card: iid }); }
   }
   if (mineTurn) {
-    if (isBasic(c)) out.push(B('In panchina', { type: 'bench', player: p, card: iid }, 'p full'));
-    if (isEvolution(c)) own.filter(r => top(slotOf(s, r)).name === c.evolvesFrom).forEach(r => out.push(B(`Evolvi ${esc(refName(s, r))}`, { type: 'evolve', card: iid, target: r }, 'p full')));
+    if (isBasic(c)) out.add('In panchina', { type: 'bench', player: p, card: iid }, 'p full');
+    if (isEvolution(c)) own.filter(r => top(slotOf(s, r)).name === c.evolvesFrom).forEach(r => out.add(`Evolvi ${esc(refName(s, r))}`, { type: 'evolve', card: iid, target: r }, 'p full'));
     const candies = P.hand.filter(x => C(x).name === 'Rare Candy');
     if (isStage2(c) && candies.length) {
       const mid = db.byName(c.evolvesFrom);
-      own.filter(r => mid && top(slotOf(s, r)).name === mid.evolvesFrom).forEach(r => out.push(B(`Rare Candy su ${esc(refName(s, r))}`, { type: 'rareCandy', candy: candies[0], card: iid, target: r }, 'full')));
+      own.filter(r => mid && top(slotOf(s, r)).name === mid.evolvesFrom).forEach(r => out.add(`Rare Candy su ${esc(refName(s, r))}`, { type: 'rareCandy', candy: candies[0], card: iid, target: r }, 'full'));
     }
     if (c.name === 'Rare Candy') P.hand.filter(x => isStage2(C(x))).forEach(x => { const st2 = C(x), mid = db.byName(st2.evolvesFrom);
-      own.filter(r => mid && top(slotOf(s, r)).name === mid.evolvesFrom).forEach(r => out.push(B(`${esc(st2.name)} su ${esc(refName(s, r))}`, { type: 'rareCandy', candy: iid, card: x, target: r }, 'p full'))); });
-    if (isEnergy(c)) own.forEach(r => out.push(B(`Assegna a ${esc(refName(s, r))}`, { type: 'attachEnergy', card: iid, target: r }, r.includes('active') ? 'p full' : 'full')));
+      own.filter(r => mid && top(slotOf(s, r)).name === mid.evolvesFrom).forEach(r => out.add(`${esc(st2.name)} su ${esc(refName(s, r))}`, { type: 'rareCandy', candy: iid, card: x, target: r }, 'p full')); });
+    if (isEnergy(c)) own.forEach(r => out.add(`Assegna a ${esc(refName(s, r))}`, { type: 'attachEnergy', card: iid, target: r }, r.includes('active') ? 'p full' : 'full'));
     if (isTrainer(c)) {
       const k = trainerKind(c);
-      if (k === 'Pokémon Tool') own.forEach(r => out.push(B(`Assegna a ${esc(refName(s, r))}`, { type: 'playTrainer', card: iid, target: r }, 'full')));
-      else if (c.name !== 'Rare Candy') out.push(B(k === 'Stadium' ? 'Gioca lo Stadio' : 'Gioca', { type: 'playTrainer', card: iid }, 'p full'));
+      if (k === 'Pokémon Tool') own.forEach(r => out.add(`Assegna a ${esc(refName(s, r))}`, { type: 'playTrainer', card: iid, target: r }, 'full'));
+      else if (c.name !== 'Rare Candy') out.add(k === 'Stadium' ? 'Gioca lo Stadio' : 'Gioca', { type: 'playTrainer', card: iid }, 'p full');
     }
   }
   const mv = [B('Scarta', { type: 'move', player: p, card: iid, from: 'hand', to: 'discard' }), B('In fondo al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deckBottom' }),
     B('In cima al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deck' })];
   if (isBasic(c) && s.phase === 'play' && !mineTurn) mv.unshift(B('In panchina (effetto)', { type: 'toBench', player: p, card: iid, from: 'hand' }));
-  openSheet(`${pv(c)}${out.length ? `<div class="lab">Cosa puoi fare</div><div class="acts">${out.join('')}</div>` : s.phase === 'play' && !mineTurn ? '<p class="calc">Non è il turno di questo giocatore.</p>' : ''}
+  const why0 = !out.size && out.reasons.length ? `<p class="calc why">${esc(out.reasons[0])}</p>` : '';
+  openSheet(`${pv(c)}${out.size ? `<div class="lab">Cosa puoi fare</div><div class="acts">${out.html}</div>` : s.phase === 'play' && !mineTurn ? '<p class="calc">Non è il turno di questo giocatore.</p>' : why0}
     <div class="lab">Sposta (per gli effetti delle carte)</div><div class="acts">${mv.join('')}</div>`, 'hand');
 }
 
@@ -319,9 +329,11 @@ function effectSheet(p, c) {
 // a Pokémon in play
 function slotSheet(ref) {
   const s = S(), [p0, zone] = ref.split(':'), p = +p0, slot = slotOf(s, ref); if (!slot) return closeSheet();
-  const t = top(slot), hp = hpOf(s, db, slot), O = s.players[1 - p], mineTurn = s.phase === 'play' && s.current === p && !s.attacked && !s.pending, P = s.players[p];
+  const t = top(slot), hp = hpOf(s, db, slot), O = s.players[1 - p], mineTurn = s.phase === 'play' && s.current === p, P = s.players[p];
   let html = pv(t, `${zone === 'active' ? 'Attivo' : where(ref)} · ${Math.max(0, hp - slot.damage)}/${hp} PS${slot.cards.length > 1 ? ` · evoluto da ${slot.cards.slice(0, -1).map(i => C(i).name).join(' → ')}` : ''}`);
-  if (zone === 'active' && mineTurn && t.attacks.length) {
+  const atkNo = zone === 'active' && mineTurn && t.attacks.length ? why({ type: 'attack', name: t.attacks[0].name, force: true }) : null;
+  if (zone === 'active' && mineTurn && t.attacks.length && atkNo) html += `<div class="lab">Attacchi</div><p class="calc why">${esc(atkNo)}</p>`;
+  if (zone === 'active' && mineTurn && t.attacks.length && !atkNo) {
     html += `<div class="lab">Attacchi</div>` + t.attacks.map((a, i) => {
       const pay = canPay(s, db, slot.energy, a.cost), base = parseInt(a.damage, 10) || 0;
       let calc = '';
@@ -333,17 +345,16 @@ function slotSheet(ref) {
       return `<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"><span class="cost">${a.cost.filter(x => x !== 'Free').map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
     }).join('') + (t.attacks.some(a => !canPay(s, db, slot.energy, a.cost)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: tienili premuti per attaccare comunque (per un effetto).</p>' : '');
   }
-  const acts = [];
+  const acts = offers();
   if (mineTurn) {
-    t.abilities.forEach(a => acts.push(B(`Usa ${esc(a.name)}`, { type: 'ability', target: ref, name: a.name }, 'full')));
-    P.hand.filter(x => isEvolution(C(x)) && C(x).evolvesFrom === t.name).forEach(x => acts.push(B(`Evolvi in ${esc(C(x).name)}`, { type: 'evolve', card: x, target: ref }, 'p full')));
+    t.abilities.forEach(a => acts.add(`Usa ${esc(a.name)}`, { type: 'ability', target: ref, name: a.name }, 'full'));
+    P.hand.filter(x => isEvolution(C(x)) && C(x).evolvesFrom === t.name).forEach(x => acts.add(`Evolvi in ${esc(C(x).name)}`, { type: 'evolve', card: x, target: ref }, 'p full'));
     if (zone === 'active') P.bench.forEach((b, i) => { const need = t.retreat, pay = slot.energy.slice(0, need);
-      acts.push(B(`Ritirati: entra ${esc(top(b).name)}${need ? ` (scarta ${need})` : ''}`, { type: 'retreat', bench: i, energies: pay }, 'full')); });
+      acts.add(`Ritirati: entra ${esc(top(b).name)}${need ? ` (scarta ${need})` : ''}`, { type: 'retreat', bench: i, energies: pay }, 'full'); });
   }
-  if (s.phase === 'play') {
-    if (zone === 'bench') acts.push(B('Diventa il Pokémon attivo (effetto)', { type: 'switch', player: p, bench: +ref.split(':')[2] }, 'full'));
-  }
-  if (acts.length) html += `<div class="lab">Azioni</div><div class="acts">${acts.join('')}</div>`;
+  if (s.phase === 'play' && zone === 'bench') acts.add('Diventa il Pokémon attivo (effetto)', { type: 'switch', player: p, bench: +ref.split(':')[2] }, 'full');
+  const actNo = acts.reasons.filter(r => r !== atkNo);
+  if (acts.size || actNo.length) html += `<div class="lab">Azioni</div>${acts.size ? `<div class="acts">${acts.html}</div>` : ''}${actNo.length ? `<p class="calc why">${esc(actNo.join(' · '))}</p>` : ''}`;
   if (s.phase === 'play') {
     html += `<div class="lab">Danni · ${slot.damage}</div><div class="dmgctl">${[-50, -10].map(v => B(String(v), { type: 'damage', target: ref, amount: v }, 'small')).join('')}<b>${slot.damage}</b>${[10, 30, 50, 100].map(v => B('+' + v, { type: 'damage', target: ref, amount: v }, 'small')).join('')}</div>`;
     if (zone === 'active') {
@@ -429,7 +440,7 @@ function logHtml() {
     const turn = before.phase === 'play' ? before.turn : 0, who = before.current;
     if (turn !== lastTurn || (turn && who !== lastWho)) { html += `<div class="turn">${turn ? `Turno ${turn} · ${esc(before.players[who].name)}` : 'Preparazione'}</div>`; lastTurn = turn; lastWho = who; }
     const kids = G.children(n.parent).length, fut = line.future.includes(id);
-    const text = n.log.map(esc).join('<br>').replace(/^(Tu|Avversario)\b/, (m) => `<span class="${m === 'Tu' ? 'me' : 'op'}">${m}</span>`);
+    const text = n.log.map(esc).join('<br>').replace(new RegExp(`^(${esc(nameOf(0))}|${esc(nameOf(1))})\\b`), m => `<span class="${m === esc(nameOf(0)) ? 'me' : 'op'}">${m}</span>`);
     html += `<button type="button" class="lr${id === cur ? ' cur' : ''}${fut ? ' fut' : ''}" data-goto="${id}"><span class="t">${k}</span><span>${text}${kids > 1 ? `<span class="br" data-branch="${n.parent}">${kids} linee</span>` : ''}${n.note ? `<span class="note">✎ ${esc(n.note)}</span>` : ''}</span></button>`;
   });
   return html + '</div>';
@@ -450,7 +461,7 @@ function logText() {
   const line = G.line(), end = G.stateAt(line.all[line.all.length - 1]);
   const ini = line.all.map(id => G.stateAt(id)).find(x => x.phase === 'play');
   const out = [`POKE REPORT · SIMULATORE`, `${new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}`, '',
-    `Tu: ${meta.decks[0] || ''}`, `Avversario: ${meta.decks[1] || ''}`, ini ? `Inizia: ${ini.players[ini.first].name}` : '',
+    `${nameOf(0)}: ${meta.decks[0] || ''}`, `${nameOf(1)}: ${meta.decks[1] || ''}`, ini ? `Inizia: ${ini.players[ini.first].name}` : '',
     end.phase === 'over' ? `Risultato: ${end.winner == null ? 'pareggio' : end.players[end.winner].name + ' vince'} (${end.reason})` : `Partita in corso: ${line.all.length - 1} mosse`, ''].filter(x => x !== null);
   let last = '';
   line.all.forEach((id, k) => {
