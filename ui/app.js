@@ -165,7 +165,9 @@ function newGame() {
   meta = { decks: d.map(x => x.name), setupSide: 0 };
   G = new Game(db, { decks: d.map(x => x.cards), names: NAMES, seed });
   act({ type: 'start' }, { quiet: true });
-  toast(G.nodes[G.cursor].log.find(l => l.startsWith('Moneta')) || 'Partita iniziata');
+  const L = G.nodes[G.cursor].log, mull = L.filter(l => /mulligan/.test(l)).length;
+  if (mull) toast(`${mull} mulligan: le mani mostrate sono nel registro`);
+  firstSheet();
 }
 
 /* ---------- the table ---------- */
@@ -204,9 +206,13 @@ function pilesDesk(s, p) {
     <button type="button" class="pile" data-zone="${p}:discard" aria-label="Scarti: ${P.discard.length} carte">${last ? img(last, 'face') : '<span class="back gone"></span>'}${P.discard.length ? `<em>${P.discard.length}</em>` : ''}<span class="pl">Scarti</span></button></div>`;
 }
 function mid(s) {
-  if (s.phase === 'setup') { const sd = meta.setupSide || 0;
-    return `<div class="mid"><b>Preparazione · ${sd ? 'Avversario' : 'Tu'}</b><span class="muted" style="font-size:11.5px">${s.players[sd].active ? 'aggiungi i Pokémon Base in panchina, se vuoi' : 'tocca un Pokémon Base nella mano: va come attivo'}</span></div>`; }
+  if (s.phase === 'setup') { const sd = meta.setupSide || 0, P = s.players[sd];
+    const extra = Math.max(0, s.players[1 - sd].mulligans - P.mulligans) - P.drawnExtra;
+    return `<div class="mid setup"><div><b>Preparazione · ${sd ? 'Avversario' : 'Tu'}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? 'aggiungi i Pokémon Base in panchina, se vuoi' : 'tocca un Pokémon Base nella mano: va come attivo'}</span></div>
+      <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>Pesca ${extra} ${extra === 1 ? 'carta' : 'carte'} extra (mulligan dell’avversario)</button>` : ''}
+      <button type="button" class="btn small" data-do="whoFirst">Inizia: ${esc(s.players[s.first].name)}</button></div></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b><span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
+  if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b><span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
   return `<div class="mid"><b>Turno ${s.turn} · ${s.current === 0 ? 'tocca a te' : 'tocca all’avversario'}</b><div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
@@ -224,7 +230,7 @@ function render() {
   const keepScroll = $('.logpanel') ? $('.logpanel').scrollTop : 0;
   $('#app').innerHTML = `<div class="table"><div class="board">
     ${atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
-    ${s.phase === 'over' ? `<div class="over"><b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}</div>` : ''}
+    ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}`}</div>` : ''}
     ${half(1)}${mid(s)}${half(0)}
     <div class="spacer"></div>
     <div class="handwrap"><div class="handlab"><span>Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${hp === 0 ? 'Tu' : 'Avversario'}</b> · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? '<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla tua preparazione</button>' : ''}</div>
@@ -249,7 +255,7 @@ const B = (label, action, cls = '') => `<button type="button" class="btn ${cls}"
 
 // a card in the hand: what you can do with it now
 function handSheet(p, iid) {
-  const s = S(), c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p, out = [];
+  const s = S(), c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p && !s.attacked && !s.pending, out = [];
   const own = refsOf(s, p);
   if (s.phase === 'setup' && isBasic(c)) {
     if (!P.active) out.push(B('Pokémon attivo', { type: 'setActive', player: p, card: iid }, 'p full'));
@@ -293,7 +299,7 @@ function effectSheet(p, c) {
 // a Pokémon in play
 function slotSheet(ref) {
   const s = S(), [p0, zone] = ref.split(':'), p = +p0, slot = slotOf(s, ref); if (!slot) return closeSheet();
-  const t = top(slot), hp = hpOf(s, db, slot), O = s.players[1 - p], mineTurn = s.phase === 'play' && s.current === p, P = s.players[p];
+  const t = top(slot), hp = hpOf(s, db, slot), O = s.players[1 - p], mineTurn = s.phase === 'play' && s.current === p && !s.attacked && !s.pending, P = s.players[p];
   let html = pv(t, `${zone === 'active' ? 'Attivo' : where(ref)} · ${Math.max(0, hp - slot.damage)}/${hp} PS${slot.cards.length > 1 ? ` · evoluto da ${slot.cards.slice(0, -1).map(i => C(i).name).join(' → ')}` : ''}`);
   if (zone === 'active' && mineTurn && t.attacks.length) {
     html += `<div class="lab">Attacchi</div>` + t.attacks.map((a, i) => {
@@ -304,7 +310,7 @@ function slotSheet(ref) {
         if (d.dmg >= left) calc += '';
       }
       const ko = O.active && base && damageAgainst(s, db, slot, O.active, base).dmg >= hpOf(s, db, O.active) - O.active.damage;
-      return `<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"><span class="cost">${a.cost.map(x => tico(x, 16)).join('')}</span><span><b>${esc(a.name)}</b>${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
+      return `<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"><span class="cost">${a.cost.filter(x => x !== 'Free').map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
     }).join('') + (t.attacks.some(a => !canPay(s, db, slot.energy, a.cost)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: tienili premuti per attaccare comunque (per un effetto).</p>' : '');
   }
   const acts = [];
@@ -370,6 +376,12 @@ function pileCardSheet(p, zone, iid) {
   if (s.phase === 'play' && (isEnergy(c) || trainerKind(c) === 'Pokémon Tool')) refsOf(s, p).forEach(r => o.push(B(`Assegna a ${esc(refName(s, r))}`, { ...mv('attached'), toTarget: r }, 'full')));
   openSheet(`${pv(c, `${kindOf(c)} · da: ${ZONE_IT[zone].toLowerCase()}`)}<div class="lab">Sposta</div><div class="acts">${o.join('')}</div>
     <div class="row"><button type="button" class="btn" data-back-list="1">Indietro</button></div>`, 'pile');
+}
+function firstSheet() {
+  const s = S(); if (s.phase !== 'setup') return;
+  openSheet(`<div class="sh"><b>Chi inizia?</b><small>la moneta l’ha vinta ${esc(s.players[s.coinWinner].name)}, che sceglie</small></div>
+    <p class="calc">Chi inizia non può attaccare né giocare carte Aiuto nel primo turno, ma pesca e gioca per primo.</p>
+    <div class="acts">${[0, 1].map(p => B(`Inizia ${esc(s.players[p].name)}`, { type: 'chooseFirst', player: p }, s.first === p ? 'p' : '')).join('')}</div>`, 'first');
 }
 function promoteSheet() {
   const s = S(); if (!s.pending) return;
@@ -482,6 +494,7 @@ document.addEventListener('click', e => {
   if (k === 'new') return newGame();
   if (k === 'resume') { const sv = JSON.parse(localStorage.getItem(SAVE)); meta = sv.meta; G = Game.fromJSON(db, sv.game); return render(); }
   if (k === 'setupNext') { if (!S().players[0].active) return toast('Prima scegli il tuo Pokémon attivo', true); meta.setupSide = 1; save(); closeSheet(); return render(); }
+  if (k === 'whoFirst') return firstSheet();
   if (k === 'setupBack') { meta.setupSide = 0; save(); return render(); }
   if (k === 'ready') return act({ type: 'ready' });
   if (k === 'end') return act({ type: 'endTurn' });

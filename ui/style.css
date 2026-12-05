@@ -264,3 +264,6 @@ button{font:inherit;color:inherit;cursor:pointer}
   .over{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;width:min(560px,90%);margin:0}
   .toast{top:auto;bottom:96px}
 }
+
+.mid.setup{flex-wrap:wrap}
+.mid .chk .btn{min-height:30px}

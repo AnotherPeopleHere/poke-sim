@@ -37,6 +37,8 @@ export function validateDeck(ids, db) {
   byName.forEach((n, name) => { if (n > 4) problems.push(`${n} copie di ${name} (massimo 4)`); });
   const aces = cards.filter(isAceSpec).length;
   if (aces > 1) problems.push(`${aces} carte ACE SPEC (massimo 1)`);
+  const radiant = cards.filter(c => /^Radiant /.test(c.name)).length;
+  if (radiant > 1) problems.push(`${radiant} Pokémon Radiant (massimo 1)`);
   if (!cards.some(c => c.supertype === 'Pokemon' && c.subtypes.includes('Basic'))) problems.push('nessun Pokémon Base');
   return problems;
 }

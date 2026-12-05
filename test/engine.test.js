@@ -1,30 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, list, deckOf, find } from './helpers.js';
+import { db, list, deckOf, find, A, fails, give, hand, play } from './helpers.js';
 import { newState, apply, RuleError, canPay } from '../src/engine.js';
 import { validateDeck } from '../src/deck.js';
-
-const A = (s, a) => apply(s, a, db);
-const fails = (s, a, re) => assert.throws(() => A(s, a), e => e instanceof RuleError && (!re || re.test(e.message)), `doveva fallire: ${JSON.stringify(a)}`);
-// move a card by name from the deck to the hand (to arrange a situation)
-const give = (s, p, name) => { const h = s.players[p].hand.find(i => db.get(s.instances[i]).name === name && !s._given?.includes(i)); if (h) { (s._given ||= []).push(h); return h; } const iid = find(s, p, 'deck', name); assert.ok(iid, `${name} nel mazzo`); s.players[p].deck.splice(s.players[p].deck.indexOf(iid), 1); s.players[p].hand.push(iid); (s._given ||= []).push(iid); return iid; };
-const hand = (s, p, name) => find(s, p, 'hand', name);
-
-// a started game: both players with the given decks, Active and Bench chosen, ready, first player = 0
-function play(d0, d1, { active = [], bench = [[], []] } = {}) {
-  let s = newState({ decks: [d0, d1], names: ['Tu', 'Avv'], seed: 7 });
-  s = A(s, { type: 'start', first: 0 }).state;
-  for (const p of [0, 1]) {
-    // make sure the chosen Pokémon are in the hand
-    const want = [active[p], ...(bench[p] || [])].filter(Boolean);
-    const need = {}; want.forEach(n => need[n] = (need[n] || 0) + 1);
-    for (const [n, k] of Object.entries(need)) while (s.players[p].hand.filter(i => db.get(s.instances[i]).name === n).length < k) { const iid = find(s, p, 'deck', n); if (!iid) break; s.players[p].deck.splice(s.players[p].deck.indexOf(iid), 1); s.players[p].hand.push(iid); }
-    const a = active[p] ? hand(s, p, active[p]) : s.players[p].hand.find(i => db.get(s.instances[i]).subtypes.includes('Basic') && db.get(s.instances[i]).supertype === 'Pokemon');
-    s = A(s, { type: 'setActive', player: p, card: a }).state;
-    for (const n of bench[p] || []) s = A(s, { type: 'bench', player: p, card: hand(s, p, n) }).state;
-  }
-  return A(s, { type: 'ready' }).state;
-}
 
 test('le liste del link di TCG Masters si leggono tutte e sono valide', () => {
   for (const n of ['zoroark', 'talonflame']) {
