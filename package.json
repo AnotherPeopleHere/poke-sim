@@ -1,0 +1,8 @@
+{
+  "name": "poke-sim",
+  "version": "0.1.0",
+  "description": "Simulatore del Pokémon GCC per Poke Report: motore delle regole, registro con avanti/indietro e tavolo",
+  "type": "module",
+  "private": true,
+  "scripts": { "test": "node --test test/*.test.js" }
+}

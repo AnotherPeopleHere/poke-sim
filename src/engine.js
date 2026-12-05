@@ -1,0 +1,401 @@
+// The rules engine: apply(state, action, db) → { state, log } with a NEW state (the old one is never touched), or a
+// RuleError (in Italian, ready to show) when the action breaks a rule. Everything that happens in a game is an action,
+// so a game is just its starting setup plus the list of actions: replaying them rebuilds any moment exactly.
+//
+// What the engine enforces now (phase 1–2): setup with mulligans and prizes, turn order and the draw, 1 Energy and
+// 1 Supporter per turn, no Supporter and no attack for the player going first on turn 1, evolution timing (not on your
+// first turn, not on a Pokémon put into play or evolved this turn), Rare Candy, 1 Stadium per turn and not the same one,
+// 1 Tool per Pokémon, retreat cost and once per turn, attack cost, Weakness and Resistance, special conditions and the
+// checkup between turns, Knock Outs with the right number of prizes (ex 2, Mega ex 3), promoting a new Active Pokémon,
+// and the three ways to win (prizes, no Pokémon in play, no card to draw).
+// Card text effects are not automatic yet: they are done with the generic actions (move a card, draw, shuffle, put damage
+// counters, switch...), each written in the log. Cards get their effects one by one in the next phases.
+import * as R from './rng.js';
+import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
+
+export class RuleError extends Error {}
+const no = msg => { throw new RuleError(msg); };
+
+export const ZONES = ['deck', 'hand', 'discard', 'lost', 'prizes'];
+const PRIZES = 6, HAND = 7, BENCH = 5;
+
+/* ---------- the starting state ---------- */
+// decks: [[card ids], [card ids]] (60 each), names: ['Tu', 'Avversario'], seed: a number
+export function newState({ decks, names = ['Giocatore 1', 'Giocatore 2'], seed = 1 }) {
+  const instances = {};
+  const players = decks.map((ids, p) => {
+    const deck = ids.map((id, i) => { const iid = `${'ab'[p]}${i + 1}`; instances[iid] = id; return iid; });
+    return { name: names[p], deck, hand: [], prizes: [], discard: [], lost: [], active: null, bench: [], mulligans: 0, drawnExtra: 0,
+      used: { energy: false, supporter: false, retreat: false, stadium: false } };
+  });
+  return { rng: seed >>> 0 || 1, turn: 0, phase: 'new', current: 0, first: 0, attacked: false, players, instances,
+    stadium: null, pending: null, winner: null, reason: '' };
+}
+
+/* ---------- small helpers ---------- */
+const clone = s => structuredClone(s);
+const card = (s, db, iid) => db.get(s.instances[iid]);
+const nm = (s, db, iid) => (card(s, db, iid) || { name: '?' }).name;
+const other = p => 1 - p;
+const slotTop = (s, db, slot) => card(s, db, slot.cards[slot.cards.length - 1]);
+const isFirstTurnOf = (s, p) => s.players[p].turns === 1;   // this player's own first turn
+
+// "0:active" or "1:bench:2" → the slot object, plus a readable name
+export function slotAt(s, ref) {
+  const [p, zone, i] = String(ref).split(':'), P = s.players[+p];
+  if (!P) no('Pokémon non trovato');
+  const slot = zone === 'active' ? P.active : zone === 'bench' ? P.bench[+i] : null;
+  if (!slot) no(zone === 'active' ? 'Non c’è un Pokémon attivo' : 'In quel posto della panchina non c’è nessun Pokémon');
+  return { slot, p: +p, zone, i: +i };
+}
+const refs = (s, p) => [...(s.players[p].active ? [`${p}:active`] : []), ...s.players[p].bench.map((_, i) => `${p}:bench:${i}`)];
+const newSlot = (iid, turn) => ({ cards: [iid], energy: [], tools: [], damage: 0, cond: { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }, playedTurn: turn, evolvedTurn: 0 });
+export const hpOf = (s, db, slot) => (slotTop(s, db, slot) || { hp: 0 }).hp;
+function take(arr, iid, what = 'quella carta') { const i = arr.indexOf(iid); if (i < 0) no(`Non trovo ${what}`); arr.splice(i, 1); return iid; }
+function draw(s, p, n, log, db) {
+  const P = s.players[p]; let k = 0;
+  for (; k < n && P.deck.length; k++) P.hand.push(P.deck.shift());
+  return k;
+}
+const whoName = (s, p) => s.players[p].name;
+
+/* ---------- energy cost ---------- */
+// can these attached energies pay this cost? Typed symbols first, Colorless with whatever is left
+export function canPay(s, db, energyIids, cost) {
+  const pool = energyIids.map(iid => energyProvides(card(s, db, iid)));
+  const need = cost.filter(t => t !== 'Colorless');
+  const used = new Set();
+  for (const t of need) {
+    const i = pool.findIndex((pr, k) => !used.has(k) && pr.includes(t));
+    if (i < 0) return false; used.add(i);
+  }
+  return pool.length - used.size >= cost.length - need.length;
+}
+
+/* ---------- damage ---------- */
+// the base damage of an attack ("200", "20+", "30×" → 200, 20, 30), Weakness and Resistance of the Defending Pokémon
+export function damageAgainst(s, db, attackerSlot, defenderSlot, base) {
+  const a = slotTop(s, db, attackerSlot), d = slotTop(s, db, defenderSlot);
+  let dmg = base, notes = [];
+  if (dmg > 0) for (const w of d.weakness) if (a.types.includes(w.type)) { dmg = w.mult ? dmg * w.mult : dmg + w.add; notes.push(`debolezza ${w.mult ? '×' + w.mult : '+' + w.add}`); }
+  if (dmg > 0) for (const r of d.resistance) if (a.types.includes(r.type)) { dmg = Math.max(0, dmg + r.add); notes.push(`resistenza ${r.add}`); }
+  return { dmg, notes };
+}
+
+/* ---------- Knock Outs and the end of the game ---------- */
+function checkKOs(s, db, log) {
+  for (const p of [s.current, other(s.current)]) {
+    const P = s.players[p];
+    for (const ref of refs(s, p)) {
+      const { slot, zone } = slotAt(s, ref);
+      if (slot.damage < hpOf(s, db, slot)) continue;
+      const top = slotTop(s, db, slot), prizes = prizeValue(top);
+      P.discard.push(...slot.cards, ...slot.energy, ...slot.tools);
+      if (zone === 'active') P.active = null; else P.bench.splice(P.bench.indexOf(slot), 1);
+      const O = s.players[other(p)], n = Math.min(prizes, O.prizes.length);
+      O.hand.push(...O.prizes.splice(0, n));
+      log.push(`${top.name} di ${whoName(s, p)} va KO: ${whoName(s, other(p))} prende ${n} ${n === 1 ? 'premio' : 'premi'}`);
+      return checkKOs(s, db, log);   // the lists changed: look again from the start
+    }
+  }
+  // winners: all prizes taken, or no Pokémon left in play
+  const out = [0, 1].map(p => ({ prizes: s.players[p].prizes.length === 0 && s.phase === 'play', none: !s.players[p].active && !s.players[p].bench.length }));
+  const win = (p, why) => { s.phase = 'over'; s.winner = p; s.reason = why; s.pending = null; log.push(`${whoName(s, p)} vince: ${why}`); };
+  if (out[0].prizes && out[1].prizes) return win(s.current, 'ha preso tutti i premi');
+  for (const p of [0, 1]) if (out[p].prizes) return win(p, 'ha preso tutti i premi');
+  for (const p of [0, 1]) if (out[p].none) return win(other(p), `${whoName(s, p)} non ha più Pokémon in gioco`);
+  // a Knocked Out Active Pokémon must be replaced from the Bench
+  const need = [0, 1].filter(p => !s.players[p].active);
+  s.pending = need.length ? { type: 'promote', players: need } : null;
+}
+
+/* ---------- special conditions: the checkup between turns ---------- */
+function checkup(s, db, log) {
+  for (const p of [s.current, other(s.current)]) {
+    const slot = s.players[p].active; if (!slot) continue;
+    const c = slot.cond, name = slotTop(s, db, slot).name;
+    if (c.poisoned) { slot.damage += 10; log.push(`${name} è avvelenato: 1 segnalino danno`); }
+    if (c.burned) { slot.damage += 20; const h = R.coin(s); log.push(`${name} è bruciato: 2 segnalini danno · moneta: ${h ? 'testa, guarisce' : 'croce, resta bruciato'}`); if (h) c.burned = false; }
+    if (c.rot === 'asleep') { const h = R.coin(s); log.push(`${name} è addormentato · moneta: ${h ? 'testa, si sveglia' : 'croce, continua a dormire'}`); if (h) c.rot = ''; }
+    if (c.rot === 'paralyzed' && c.paralyzedOn && s.turn > c.paralyzedOn && p === s.current) { c.rot = ''; c.paralyzedOn = 0; log.push(`${name} non è più paralizzato`); }
+  }
+}
+
+function startTurn(s, db, log) {
+  const p = s.current, P = s.players[p];
+  P.turns = (P.turns || 0) + 1;
+  P.used = { energy: false, supporter: false, retreat: false, stadium: false };
+  s.attacked = false;
+  if (!P.deck.length) { s.phase = 'over'; s.winner = other(p); s.reason = `${P.name} non ha carte da pescare`; log.push(`${P.name} non può pescare: ${whoName(s, other(p))} vince`); return; }
+  draw(s, p, 1);
+  log.push(`Turno ${s.turn} · ${P.name} pesca 1 carta`);
+}
+
+/* ---------- the actions ---------- */
+const H = {};
+
+// shuffle, 7 cards each with automatic mulligans, coin flip for who goes first (or a chosen first player)
+H.start = (s, db, a, log) => {
+  if (s.phase !== 'new') no('La partita è già iniziata');
+  for (const p of [0, 1]) {
+    const P = s.players[p];
+    for (;;) {
+      R.shuffle(s, P.deck); draw(s, p, HAND);
+      if (P.hand.some(iid => isBasic(card(s, db, iid)))) break;
+      P.mulligans++; log.push(`${P.name}: nessun Pokémon Base, mulligan (mostra la mano e rimescola)`);
+      P.deck.push(...P.hand.splice(0)); if (P.mulligans > 30) no(`${P.name} non ha Pokémon Base nel mazzo`);
+    }
+  }
+  if (a.first === 0 || a.first === 1) s.first = a.first;
+  else { const h = R.coin(s); s.first = h ? 0 : 1; log.push(`Moneta: ${h ? 'testa' : 'croce'}, inizia ${whoName(s, s.first)}`); }
+  s.phase = 'setup';
+  log.push(`Ognuno pesca 7 carte. Scegliete il Pokémon attivo e la panchina, poi “Pronti”`);
+};
+
+// setup: an extra card for each mulligan of the opponent (the player chooses how many)
+H.mulliganDraw = (s, db, a, log) => {
+  if (s.phase !== 'setup') no('Le carte extra per i mulligan si pescano durante la preparazione');
+  const P = s.players[a.player], max = s.players[other(a.player)].mulligans - P.drawnExtra, n = Math.min(a.n || 1, max);
+  if (n <= 0) no('Non ci sono carte extra da pescare');
+  draw(s, a.player, n); P.drawnExtra += n; log.push(`${P.name} pesca ${n} ${n === 1 ? 'carta' : 'carte'} per i mulligan dell’avversario`);
+};
+
+// put a Basic Pokémon from the hand as Active (setup) or on the Bench (setup or your turn)
+H.setActive = (s, db, a, log) => {
+  if (s.phase !== 'setup') no('Il Pokémon attivo si sceglie durante la preparazione; dopo, usa “Promuovi” o “Ritirata”');
+  const P = s.players[a.player], c = card(s, db, a.card);
+  if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
+  if (!isBasic(c)) no(`${c.name} non è un Pokémon Base`);
+  if (P.active) P.hand.push(...P.active.cards);   // change of mind during setup
+  take(P.hand, a.card); P.active = newSlot(a.card, 0);
+  log.push(`${P.name} sceglie ${c.name} come Pokémon attivo`);
+};
+H.bench = (s, db, a, log) => {
+  const p = a.player ?? s.current, P = s.players[p], c = card(s, db, a.card);
+  if (s.phase === 'play') { mustBeTurn(s, p); noPending(s); } else if (s.phase !== 'setup') no('Ora non si possono giocare Pokémon');
+  if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
+  if (!isBasic(c)) no(isPokemon(c) ? `${c.name} non è un Pokémon Base: si gioca evolvendo un Pokémon in gioco` : `${c.name} non è un Pokémon`);
+  if (P.bench.length >= BENCH) no('La panchina è piena (massimo 5 Pokémon)');
+  take(P.hand, a.card); P.bench.push(newSlot(a.card, s.turn));
+  log.push(`${P.name} mette ${c.name} in panchina`);
+};
+H.ready = (s, db, a, log) => {
+  if (s.phase !== 'setup') no('La preparazione è già finita');
+  for (const P of s.players) if (!P.active) no(`${P.name} deve ancora scegliere il Pokémon attivo`);
+  for (const P of s.players) P.prizes = P.deck.splice(0, PRIZES);
+  s.phase = 'play'; s.turn = 1; s.current = s.first;
+  log.push('Si mettono da parte 6 carte premio a testa. Si gioca!');
+  startTurn(s, db, log);
+};
+
+function mustBeTurn(s, p) { if (s.phase !== 'play') no(s.phase === 'over' ? 'La partita è finita' : 'La partita non è ancora iniziata'); if (p !== s.current) no(`Ora è il turno di ${whoName(s, s.current)}`); }
+function noPending(s) { if (s.pending && s.pending.type === 'promote') no(`Prima ${s.pending.players.map(p => whoName(s, p)).join(' e ')} deve scegliere il nuovo Pokémon attivo`); }
+const mine = (s, a) => { const p = a.player ?? s.current; mustBeTurn(s, p); noPending(s); return p; };
+
+H.attachEnergy = (s, db, a, log) => {
+  const p = mine(s, a), P = s.players[p], c = card(s, db, a.card), { slot, p: owner } = slotAt(s, a.target);
+  if (owner !== p) no('Puoi assegnare Energia solo ai tuoi Pokémon');
+  if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
+  if (!isEnergy(c)) no(`${c.name} non è un’Energia`);
+  if (P.used.energy) no('Hai già assegnato un’Energia dalla mano in questo turno');
+  take(P.hand, a.card); slot.energy.push(a.card); P.used.energy = true;
+  log.push(`${P.name} assegna ${c.name} a ${slotTop(s, db, slot).name}`);
+};
+
+function evolveChecks(s, p, slot, what) {
+  if (isFirstTurnOf(s, p)) no('Non puoi evolvere i Pokémon durante il tuo primo turno');
+  if (slot.playedTurn === s.turn) no(`Non puoi evolvere un Pokémon messo in gioco in questo turno`);
+  if (slot.evolvedTurn === s.turn) no(`${what} si è già evoluto in questo turno`);
+}
+H.evolve = (s, db, a, log) => {
+  const p = mine(s, a), P = s.players[p], c = card(s, db, a.card), { slot, p: owner } = slotAt(s, a.target);
+  if (owner !== p) no('Puoi evolvere solo i tuoi Pokémon');
+  if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
+  const top = slotTop(s, db, slot);
+  if (!isEvolution(c) || c.evolvesFrom !== top.name) no(`${c.name} non si evolve da ${top.name}`);
+  evolveChecks(s, p, slot, top.name);
+  take(P.hand, a.card); slot.cards.push(a.card); slot.evolvedTurn = s.turn; slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 };
+  log.push(`${P.name} evolve ${top.name} in ${c.name}`);
+};
+// Rare Candy: a Stage 2 straight onto its Basic
+H.rareCandy = (s, db, a, log) => {
+  const p = mine(s, a), P = s.players[p], candy = card(s, db, a.candy), c = card(s, db, a.card), { slot, p: owner } = slotAt(s, a.target);
+  if (owner !== p) no('Puoi usare Rare Candy solo sui tuoi Pokémon');
+  if (!P.hand.includes(a.candy) || candy.name !== 'Rare Candy') no('Rare Candy non è nella mano');
+  if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
+  const top = slotTop(s, db, slot), mid = db.byName(c.evolvesFrom);
+  if (!isBasic(top)) no('Rare Candy si usa su un Pokémon Base');
+  if (!isStage2(c) || !mid || mid.evolvesFrom !== top.name) no(`${c.name} non è una Fase 2 che si evolve da ${top.name}`);
+  evolveChecks(s, p, slot, top.name);
+  take(P.hand, a.candy); P.discard.push(a.candy); take(P.hand, a.card); slot.cards.push(a.card); slot.evolvedTurn = s.turn;
+  slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 };
+  log.push(`${P.name} gioca Rare Candy: ${top.name} diventa ${c.name}`);
+};
+
+// a Trainer from the hand. Items and Supporters go to the discard pile (their effect is done with the generic actions
+// for now), a Stadium goes into play, a Tool onto a Pokémon.
+H.playTrainer = (s, db, a, log) => {
+  const p = mine(s, a), P = s.players[p], c = card(s, db, a.card);
+  if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
+  if (!isTrainer(c)) no(`${c.name} non è una carta Allenatore`);
+  const kind = trainerKind(c);
+  if (kind === 'Supporter') {
+    if (P.used.supporter) no('Hai già giocato una carta Aiuto in questo turno');
+    if (p === s.first && isFirstTurnOf(s, p)) no('Chi inizia non può giocare carte Aiuto nel primo turno');
+    take(P.hand, a.card); P.discard.push(a.card); P.used.supporter = true;
+    log.push(`${P.name} gioca ${c.name} (Aiuto)`);
+  } else if (kind === 'Stadium') {
+    if (P.used.stadium) no('Hai già giocato uno Stadio in questo turno');
+    if (s.stadium && card(s, db, s.stadium.card).name === c.name) no(`${c.name} è già in gioco`);
+    if (s.stadium) { s.players[s.stadium.owner].discard.push(s.stadium.card); log.push(`${card(s, db, s.stadium.card).name} viene scartato`); }
+    take(P.hand, a.card); s.stadium = { card: a.card, owner: p }; P.used.stadium = true;
+    log.push(`${P.name} gioca lo Stadio ${c.name}`);
+  } else if (kind === 'Pokémon Tool') {
+    const { slot, p: owner } = slotAt(s, a.target);
+    if (owner !== p) no('Puoi assegnare un Oggetto Pokémon solo ai tuoi Pokémon');
+    if (slot.tools.length) no(`${slotTop(s, db, slot).name} ha già un Oggetto Pokémon`);
+    take(P.hand, a.card); slot.tools.push(a.card);
+    log.push(`${P.name} assegna ${c.name} a ${slotTop(s, db, slot).name}`);
+  } else {
+    take(P.hand, a.card); P.discard.push(a.card);
+    log.push(`${P.name} gioca ${c.name}`);
+  }
+};
+
+// retreat: pay the cost with attached Energy (chosen), once per turn, not while Asleep or Paralyzed
+H.retreat = (s, db, a, log) => {
+  const p = mine(s, a), P = s.players[p], act = P.active, to = P.bench[a.bench];
+  if (!act) no('Non c’è un Pokémon attivo'); if (!to) no('Scegli un Pokémon della panchina');
+  if (P.used.retreat) no('Ti sei già ritirato in questo turno');
+  if (act.cond.rot === 'asleep' || act.cond.rot === 'paralyzed') no(`${slotTop(s, db, act).name} è ${act.cond.rot === 'asleep' ? 'addormentato' : 'paralizzato'} e non può ritirarsi`);
+  const pay = a.energies || [], cost = slotTop(s, db, act).retreat;
+  for (const e of pay) if (!act.energy.includes(e)) no('Puoi scartare solo Energie assegnate al Pokémon attivo');
+  if (pay.length < cost && !a.free) no(`Per ritirarti servono ${cost} Energie (ne hai scelte ${pay.length})`);
+  for (const e of pay) { take(act.energy, e); P.discard.push(e); }
+  act.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 };
+  P.bench[a.bench] = act; P.active = to; P.used.retreat = true;
+  log.push(`${P.name} ritira ${slotTop(s, db, act).name}${pay.length ? ` (scarta ${pay.map(e => nm(s, db, e)).join(', ')})` : ''}: attivo ${slotTop(s, db, to).name}`);
+};
+
+// switching by an effect (Switch, Boss's Orders, Pokémon Catcher...): any player's Active with one of their Benched
+H.switch = (s, db, a, log) => {
+  if (s.phase !== 'play') no('Ora non si può');
+  const P = s.players[a.player], act = P.active, to = P.bench[a.bench];
+  if (!to) no('Scegli un Pokémon della panchina');
+  if (act) { act.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; P.bench[a.bench] = act; } else P.bench.splice(a.bench, 1);
+  P.active = to;
+  log.push(`${P.name}: ${slotTop(s, db, to).name} diventa il Pokémon attivo${act ? ` al posto di ${slotTop(s, db, act).name}` : ''}`);
+};
+
+// after a Knock Out: a new Active from the Bench
+H.promote = (s, db, a, log) => {
+  if (!s.pending || s.pending.type !== 'promote' || !s.pending.players.includes(a.player)) no('Non c’è un Pokémon da sostituire');
+  const P = s.players[a.player], to = P.bench[a.bench];
+  if (!to) no('Scegli un Pokémon della panchina');
+  P.bench.splice(a.bench, 1); P.active = to;
+  s.pending.players = s.pending.players.filter(p => p !== a.player); if (!s.pending.players.length) s.pending = null;
+  log.push(`${P.name} promuove ${slotTop(s, db, to).name} a Pokémon attivo`);
+};
+
+H.ability = (s, db, a, log) => {
+  const p = mine(s, a), { slot } = slotAt(s, a.target), top = slotTop(s, db, slot);
+  const ab = top.abilities.find(x => x.name === a.name); if (!ab) no(`${top.name} non ha l’abilità ${a.name}`);
+  log.push(`${s.players[p].name} usa l’abilità ${ab.name} di ${top.name}`);
+};
+
+// attack with the Active Pokémon: cost, Weakness/Resistance, Confusion. a.damage overrides the printed base damage
+// (for "+" and "×" attacks the player counts it); effects of the text are done with the generic actions afterwards.
+H.attack = (s, db, a, log) => {
+  const p = mine(s, a), P = s.players[p], O = s.players[other(p)], act = P.active;
+  if (s.attacked) no('Hai già attaccato in questo turno');
+  if (p === s.first && isFirstTurnOf(s, p)) no('Chi inizia non può attaccare nel primo turno');
+  if (!act) no('Non c’è un Pokémon attivo');
+  const top = slotTop(s, db, act), atk = top.attacks.find(x => x.name === a.name);
+  if (!atk) no(`${top.name} non ha l’attacco ${a.name}`);
+  if (act.cond.rot === 'asleep' || act.cond.rot === 'paralyzed') no(`${top.name} è ${act.cond.rot === 'asleep' ? 'addormentato' : 'paralizzato'} e non può attaccare`);
+  if (!a.force && !canPay(s, db, act.energy, atk.cost)) no(`${top.name} non ha le Energie per ${atk.name}`);
+  s.attacked = true;
+  if (act.cond.rot === 'confused') {
+    const h = R.coin(s);
+    if (!h) { act.damage += 30; log.push(`${top.name} è confuso · moneta: croce, l’attacco fallisce e si fa 3 segnalini danno`); checkKOs(s, db, log); return; }
+    log.push(`${top.name} è confuso · moneta: testa, attacca`);
+  }
+  const base = a.damage != null ? +a.damage : parseInt(atk.damage, 10) || 0;
+  if (!O.active) { log.push(`${P.name}: ${top.name} usa ${atk.name}`); return; }
+  const { dmg, notes } = damageAgainst(s, db, act, O.active, base);
+  O.active.damage += dmg;
+  log.push(`${P.name}: ${top.name} usa ${atk.name}${dmg || base ? ` · ${dmg} danni a ${slotTop(s, db, O.active).name}${notes.length ? ` (${notes.join(', ')})` : ''}` : ''}`);
+  checkKOs(s, db, log);
+};
+
+/* generic actions, for card effects done by hand (always written in the log) */
+// damage counters on any Pokémon (amount in HP: 10 = 1 counter; negative heals), no Weakness/Resistance
+H.damage = (s, db, a, log) => {
+  if (s.phase !== 'play') no('Ora non si può');
+  const { slot, p } = slotAt(s, a.target), name = slotTop(s, db, slot).name, n = +a.amount;
+  if (!n || n % 10) no('I danni vanno a multipli di 10');
+  slot.damage = Math.max(0, slot.damage + n);
+  log.push(n > 0 ? `${n / 10} ${n === 10 ? 'segnalino' : 'segnalini'} danno su ${name} di ${whoName(s, p)}` : `${name} di ${whoName(s, p)} cura ${-n} danni`);
+  checkKOs(s, db, log);
+};
+H.condition = (s, db, a, log) => {
+  const { slot, p, zone } = slotAt(s, a.target), name = slotTop(s, db, slot).name, c = slot.cond;
+  if (zone !== 'active') no('Le condizioni speciali riguardano solo il Pokémon attivo');
+  const IT = { asleep: 'addormentato', confused: 'confuso', paralyzed: 'paralizzato', poisoned: 'avvelenato', burned: 'bruciato' };
+  if (!IT[a.cond]) no('Condizione sconosciuta');
+  const on = a.on !== false;
+  if (a.cond === 'poisoned' || a.cond === 'burned') c[a.cond] = on;
+  else { c.rot = on ? a.cond : (c.rot === a.cond ? '' : c.rot); c.paralyzedOn = on && a.cond === 'paralyzed' ? s.turn : c.paralyzedOn; }
+  log.push(`${name} di ${whoName(s, p)} ${on ? 'è ora' : 'non è più'} ${IT[a.cond]}`);
+};
+// move a card between hand, deck (top or bottom), discard pile, Lost Zone, prizes; or take it off a Pokémon
+H.move = (s, db, a, log) => {
+  const P = s.players[a.player], iid = a.card, c = card(s, db, iid); let from = a.from;
+  if (from === 'attached') {
+    const { slot } = slotAt(s, a.target);
+    const list = slot.energy.includes(iid) ? slot.energy : slot.tools.includes(iid) ? slot.tools : null;
+    if (!list) no('Quella carta non è assegnata a quel Pokémon');
+    take(list, iid);
+  } else if (from === 'stadium') { if (!s.stadium || s.stadium.card !== iid) no('Quello Stadio non è in gioco'); s.stadium = null; }
+  else { if (!ZONES.includes(from)) no('Zona sconosciuta'); take(P[from], iid); }
+  const to = a.to;
+  if (to === 'deckBottom') P.deck.push(iid); else if (to === 'deck') P.deck.unshift(iid);
+  else if (ZONES.includes(to)) P[to].push(iid);
+  else if (to === 'attached') { const { slot } = slotAt(s, a.toTarget); (isEnergy(c) ? slot.energy : slot.tools).push(iid); }
+  else no('Destinazione sconosciuta');
+  const IT = { deck: 'in cima al mazzo', deckBottom: 'in fondo al mazzo', hand: 'in mano', discard: 'negli scarti', lost: 'nella Lost Zone', prizes: 'tra i premi', attached: 'su un Pokémon' };
+  const FROM = { deck: 'dal mazzo', hand: 'dalla mano', discard: 'dagli scarti', lost: 'dalla Lost Zone', prizes: 'dai premi', attached: 'da un Pokémon', stadium: 'dal gioco' };
+  log.push(`${P.name} sposta ${c.name} ${FROM[from]} ${IT[to]}${a.why ? ` (${a.why})` : ''}`);
+};
+// a Pokémon from the hand/discard/deck straight onto the Bench (Buddy-Buddy Poffin, Nest Ball...)
+H.toBench = (s, db, a, log) => {
+  const P = s.players[a.player], c = card(s, db, a.card);
+  if (!isBasic(c)) no(`${c.name} non è un Pokémon Base`);
+  if (P.bench.length >= BENCH) no('La panchina è piena (massimo 5 Pokémon)');
+  take(P[a.from || 'hand'], a.card); P.bench.push(newSlot(a.card, s.turn));
+  log.push(`${P.name} mette ${c.name} in panchina${a.from && a.from !== 'hand' ? ` ${{ deck: 'dal mazzo', discard: 'dagli scarti' }[a.from] || ''}` : ''}${a.why ? ` (${a.why})` : ''}`);
+};
+H.drawCards = (s, db, a, log) => { const n = draw(s, a.player, a.n || 1); log.push(`${whoName(s, a.player)} pesca ${n} ${n === 1 ? 'carta' : 'carte'}${a.why ? ` (${a.why})` : ''}`); };
+H.shuffle = (s, db, a, log) => { R.shuffle(s, s.players[a.player].deck); log.push(`${whoName(s, a.player)} rimescola il mazzo`); };
+H.shuffleHandIntoDeck = (s, db, a, log) => { const P = s.players[a.player], n = P.hand.length; P.deck.push(...P.hand.splice(0)); R.shuffle(s, P.deck); log.push(`${P.name} rimescola ${n} carte della mano nel mazzo`); };
+H.coin = (s, db, a, log) => { const h = R.coin(s); log.push(`Moneta${a.why ? ` (${a.why})` : ''}: ${h ? 'testa' : 'croce'}`); };
+H.takePrize = (s, db, a, log) => { const P = s.players[a.player], n = Math.min(a.n || 1, P.prizes.length); P.hand.push(...P.prizes.splice(0, n)); log.push(`${P.name} prende ${n} ${n === 1 ? 'premio' : 'premi'}${a.why ? ` (${a.why})` : ''}`); checkKOs(s, db, log); };
+
+H.endTurn = (s, db, a, log) => {
+  const p = mine(s, a);
+  log.push(`${s.players[p].name} termina il turno`);
+  checkup(s, db, log); checkKOs(s, db, log);
+  if (s.phase === 'over') return;
+  s.current = other(p); s.turn++;
+  startTurn(s, db, log);
+};
+H.concede = (s, db, a, log) => { if (s.phase === 'over') no('La partita è già finita'); s.phase = 'over'; s.winner = other(a.player); s.reason = `${whoName(s, a.player)} si arrende`; log.push(s.reason); };
+
+export const ACTIONS = Object.keys(H);
+
+export function apply(state, action, db) {
+  const h = H[action && action.type]; if (!h) no(`Azione sconosciuta: ${action && action.type}`);
+  const s = clone(state), log = [];
+  h(s, db, action, log);
+  return { state: s, log };
+}
