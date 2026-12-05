@@ -294,3 +294,5 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes turnIn{from{opacity:.25;transform:translateY(var(--dy,0))}}
 .field-all.turned .half.top{--dy:24px}.field-all.turned .half.bottom{--dy:-24px}
 .logpre{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:44vh;overflow:auto;margin:10px 0 0;color:#c9cdd6}
+
+.vs-from{font-size:11px!important;opacity:.85;white-space:normal!important;max-width:280px!important;line-height:1.3}

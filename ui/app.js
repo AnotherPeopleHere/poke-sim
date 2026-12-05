@@ -100,9 +100,23 @@ function chosenSprites() {
     lists.forEach(pr => Object.assign(out, (pr && pr.sprites) || {})); } catch (e) { }
   return out;
 }
-function deckSprites(ids, deckId) {
+function iconSprites(icons, ids) {
+  const mons = [...new Set(ids.map(id => db.get(id)).filter(c => c && isPokemon(c)).map(c => c.name))].map(n => db.byName(n));
+  return (icons || []).map(ic => { const [base, ...mods] = ic.split('-'), mega = mods.includes('mega');
+    return mons.filter(c => { const w = words(c.name); return w.includes(base) && mega === w.includes('mega'); })
+      .sort((a, b) => (b.subtypes.includes('ex') - a.subtypes.includes('ex')) || (isStage2(b) - isStage2(a)))[0]; }).filter(Boolean).slice(0, 2);
+}
+// the archetype of a list: the one of the meta whose icons all match its Pokémon (the most specific, then the most played)
+function archOfIds(ids) {
+  const names = new Set(ids.map(id => db.get(id)).filter(c => c && isPokemon(c)).map(c => words(c.name).join(' ')));
+  const has = ic => { const [base, ...mods] = ic.split('-'), mega = mods.includes('mega'); return [...names].some(n => { const w = n.split(' '); return w.includes(base) && mega === w.includes('mega'); }); };
+  return ARCH.filter(a => a.icons && a.icons.length && a.icons.every(has)).sort((a, b) => b.icons.length - a.icons.length || b.share - a.share)[0] || null;
+}
+function deckSprites(ids, deckId, icons) {
   const ch = deckId && chosenSprites()[deckId];
   if (Array.isArray(ch) && ch.length) return ch.map(n => db.byName(n)).filter(Boolean).slice(0, 2);
+  const ic = icons || (archOfIds(ids) || {}).icons, viaIcons = ic ? iconSprites(ic, ids) : [];
+  if (viaIcons.length) return viaIcons;
   const cnt = new Map();
   ids.forEach(id => { const c = db.get(id); if (c && isPokemon(c)) cnt.set(c.name, (cnt.get(c.name) || 0) + 1); });
   const star = c => c.subtypes.includes('ex') || c.subtypes.includes('Stage 2') || c.subtypes.includes('MEGA');
@@ -114,18 +128,26 @@ const sprHtml = cards => cards.map(c => { const u = spriteUrl(c); if (!u) return
   const fb = c.dex ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${c.dex}.png` : '';
   return `<img class="spr" src="${u}" alt="" loading="lazy" ${fb ? `data-fb="${fb}"` : ''} onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb')}else this.remove()">`; }).join('');
 
+// the typical list of every archetype of the meta, made every day by Poke Report from the online tournaments (same site)
+let ARCH = [];
+async function loadArch() {
+  try { const r = await fetch('../poke-report/data/arch_lists.json', { cache: 'no-cache' }); if (r.ok) ARCH = (await r.json()).decks || []; } catch (e) { ARCH = []; }
+}
+const pctIt = x => (x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
 // every deck you can pick: { kind, id, name, sub, cards (ids), unknown, deckId }
 let deckCache = null;
 function allDecks() {
   if (deckCache) return deckCache;
   const mine = myDecks().map(d => ({ kind: 'pr', id: d.id, name: d.name || 'Senza nome', sub: 'Poke Report', deckId: d.id, ...fromKeys(d.cards) }));
+  const arch = ARCH.map(d => ({ kind: 'arch', id: d.id, name: d.name, sub: `${pctIt(d.share)} del meta`, icons: d.icons,
+    from: `lista di ${d.from.player}, ${d.from.placing ? d.from.placing + '° · ' : ''}${d.from.record} a ${d.from.tournament}`, ...parseList(d.list, db) }));
   const pre = PRESETS.map(x => ({ kind: 'preset', id: x.id, name: x.name, sub: x.sub, ...parseList(x.text, db) }));
-  return (deckCache = { mine, pre });
+  return (deckCache = { mine, arch, pre });
 }
 function pickedDeck(p) {
   const x = ui.pick[p]; if (!x) return null;
   if (x.kind === 'paste') { const r = parseList(ui.paste[p], db); return { kind: 'paste', id: 'paste', name: 'Lista incollata', sub: 'incollata da te', ...r }; }
-  const A = allDecks(); return [...A.mine, ...A.pre].find(d => d.kind === x.kind && d.id === x.id) || null;
+  const A = allDecks(); return [...A.mine, ...A.arch, ...A.pre].find(d => d.kind === x.kind && d.id === x.id) || null;
 }
 const problemsOf = d => !d ? 'Scegli un mazzo' : [d.cards.length !== 60 ? `${d.cards.length} carte invece di 60` : '', ...(d.cards.length === 60 ? validateDeck(d.cards, db) : []),
   d.unknown && d.unknown.length ? `${d.unknown.length} carte non riconosciute` : ''].filter(Boolean).join(' · ');
@@ -138,19 +160,21 @@ function renderStart() {
     const d = pickedDeck(p), prob = problemsOf(d);
     return `<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
       <span class="vs-who">${p ? 'Rosso · avversario' : 'Blu · il tuo mazzo'}</span>
-      <span class="vs-spr">${d && d.cards.length ? sprHtml(deckSprites(d.cards, d.deckId)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
-      <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? d.sub : '')}</small>
+      <span class="vs-spr">${d && d.cards.length ? sprHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
+      <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
       ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>`;
   };
   const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
     return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
-      <span class="dt-spr">${sprHtml(deckSprites(d.cards, d.deckId))}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
-  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, ['preset', 'Liste dei tornei'], ['paste', 'Incolla una lista']].filter(Boolean);
+      <span class="dt-spr">${sprHtml(deckSprites(d.cards, d.deckId, d.icons))}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
+  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla una lista']].filter(Boolean);
+  const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
   const list = ui.tab === 'paste'
     ? `<textarea data-paste="${side}" placeholder="Incolla la lista nel formato di Pokémon TCG Live:&#10;Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[side])}</textarea>
        <div class="row"><button type="button" class="btn p" data-usepaste="${side}">Usa questa lista</button></div>`
-    : `${ui.tab === 'pr' && A.mine.length > 6 ? '<input class="dsearch" type="search" placeholder="Cerca un mazzo…" data-dsearch="1" autocomplete="off">' : ''}
-       <div class="dgrid">${(ui.tab === 'pr' ? A.mine : A.pre).map(tile).join('')}</div>`;
+    : `${listOf.length > 6 ? `<input class="dsearch" type="search" placeholder="${ui.tab === 'arch' ? 'Cerca un archetipo…' : 'Cerca un mazzo…'}" data-dsearch="1" autocomplete="off">` : ''}
+       ${ui.tab === 'arch' ? '<p class="calc" style="margin:-2px 0 10px">Per ogni archetipo, la lista vera più vicina a quella media dei tornei online (aggiornata ogni giorno).</p>' : ''}
+       <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
     <header class="st-h"><div><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
@@ -535,8 +559,8 @@ document.addEventListener('click', e => {
   if (t.closest('[data-close]')) return closeSheet();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
-  if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; } return renderStart(); }
-  const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; return renderStart(); }
+  if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; if (allDecks().arch.length) ui.tab = 'arch'; } return renderStart(); }
+  const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; const A = allDecks(); ui.tab = ui.side === 1 && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return renderStart(); }
   const tb = t.closest('[data-tab]'); if (tb) { ui.tab = tb.dataset.tab; return renderStart(); }
   const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste; ui.pick[p] = { kind: 'paste', id: 'paste' }; const d = pickedDeck(p); if (d.cards.length !== 60) toast(problemsOf(d) || 'Lista non valida', true); return renderStart(); }
   const at = t.closest('[data-atk]');
@@ -594,8 +618,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   const r = await fetch('data/cards.json');
   db = createDb(await r.json());
   try { const sv = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (sv && sv.game && location.hash === '#riprendi') { meta = sv.meta; G = Game.fromJSON(db, sv.game); } } catch (e) { }
+  await loadArch();
   const A = allDecks();
-  ui.pick = [A.mine.length ? { kind: 'pr', id: A.mine[0].id } : { kind: 'preset', id: PRESETS[0].id }, { kind: 'preset', id: PRESETS[1].id }];
+  ui.pick = [A.mine.length ? { kind: 'pr', id: A.mine[0].id } : A.arch.length ? { kind: 'arch', id: A.arch[0].id } : { kind: 'preset', id: PRESETS[0].id },
+    A.arch.length ? { kind: 'arch', id: (A.arch[1] || A.arch[0]).id } : { kind: 'preset', id: PRESETS[1].id }];
+  ui.tab = A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset';
   ui.side = 0;
   render();
 })();
