@@ -173,6 +173,7 @@ H.setActive = (s, db, a, log) => {
 H.bench = (s, db, a, log) => {
   const p = a.player ?? s.current, P = s.players[p], c = card(s, db, a.card);
   if (s.phase === 'play') { mustBeTurn(s, p); noPending(s); } else if (s.phase !== 'setup') no('Ora non si possono giocare Pokémon');
+  if (s.phase === 'setup' && !P.active) no('Prima scegli il Pokémon attivo: la panchina si riempie dopo');
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
   if (!isBasic(c)) no(isPokemon(c) ? `${c.name} non è un Pokémon Base: si gioca evolvendo un Pokémon in gioco` : `${c.name} non è un Pokémon`);
   if (P.bench.length >= BENCH) no('La panchina è piena (massimo 5 Pokémon)');

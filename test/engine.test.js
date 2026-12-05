@@ -41,6 +41,8 @@ test('preparazione: 7 carte, mulligan automatici, 6 premi, chi inizia pesca', ()
   s = A(s, { type: 'start' }).state;
   for (const P of s.players) { assert.equal(P.hand.length, 7); assert.ok(P.hand.some(i => db.get(s.instances[i]).subtypes.includes('Basic'))); }
   fails(s, { type: 'ready' }, /Pokémon attivo/);
+  const firstBasic = s.players[0].hand.find(i => { const c = db.get(s.instances[i]); return c.supertype === 'Pokemon' && c.subtypes.includes('Basic'); });
+  fails(s, { type: 'bench', player: 0, card: firstBasic }, /Prima scegli il Pokémon attivo/);
   for (const p of [0, 1]) { const b = s.players[p].hand.find(i => { const c = db.get(s.instances[i]); return c.supertype === 'Pokemon' && c.subtypes.includes('Basic'); }); s = A(s, { type: 'setActive', player: p, card: b }).state; }
   s = A(s, { type: 'ready' }).state;
   for (const P of s.players) assert.equal(P.prizes.length, 6);

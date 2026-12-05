@@ -162,9 +162,8 @@ function renderStart() {
 function newGame() {
   const d = [0, 1].map(pickedDeck);
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
-  meta = { decks: d.map(x => x.name) };
+  meta = { decks: d.map(x => x.name), setupSide: 0 };
   G = new Game(db, { decks: d.map(x => x.cards), names: NAMES, seed });
-  ui.hand = null;
   act({ type: 'start' }, { quiet: true });
   toast(G.nodes[G.cursor].log.find(l => l.startsWith('Moneta')) || 'Partita iniziata');
 }
@@ -182,44 +181,61 @@ function slotHtml(s, ref, big) {
 function bar(s, p) {
   const P = s.players[p], turn = s.phase === 'play' && s.current === p;
   return `<div class="bar"><div class="who"><i class="dot" style="background:${p ? 'var(--opp)' : 'var(--me)'}"></i><div><b>${esc(P.name)}${turn ? '<span class="turnmark">turno</span>' : ''}</b><small>${esc(meta.decks[p] || '')}</small></div></div>
-    <div class="st"><button type="button" data-zone="${p}:hand">${P.hand.length}<i>mano</i></button><button type="button" data-zone="${p}:deck">${P.deck.length}<i>mazzo</i></button><button type="button" data-zone="${p}:discard">${P.discard.length}<i>scarti</i></button></div>
-    <button type="button" class="prz" data-zone="${p}:prizes" aria-label="Premi rimasti: ${P.prizes.length}">${Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'on' : ''}"></i>`).join('')}</button></div>`;
+    <div class="st"><button type="button" data-zone="${p}:hand">${P.hand.length}<i>mano</i></button><button type="button" class="mob" data-zone="${p}:deck">${P.deck.length}<i>mazzo</i></button><button type="button" class="mob" data-zone="${p}:discard">${P.discard.length}<i>scarti</i></button></div>
+    <button type="button" class="prz mob" data-zone="${p}:prizes" aria-label="Premi rimasti: ${P.prizes.length}">${Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'on' : ''}"></i>`).join('')}</button></div>`;
 }
 const bench = (s, p) => `<div class="bench">${Array.from({ length: 5 }, (_, i) => slotHtml(s, s.players[p].bench[i] ? `${p}:bench:${i}` : null)).join('')}</div>`;
 function actRow(s, p) {
   const st = s.stadium ? C(s.stadium.card) : null, P = s.players[p];
-  const left = p === 1 ? `<div class="aside">${st ? `<button type="button" class="stadium" data-stadium="1" style="border:0;background:none;padding:0">${img(st, '')}</button>` : '<div class="stadium empty"></div>'}<span>Stadio</span></div>`
-    : `<div class="aside">${P.lost.length ? `<button type="button" class="btn small" data-zone="0:lost">Lost Zone ${P.lost.length}</button>` : ''}</div>`;
-  const right = p === 0 ? '<div class="aside"></div>' : `<div class="aside">${P.lost.length ? `<button type="button" class="btn small" data-zone="1:lost">Lost Zone ${P.lost.length}</button>` : ''}</div>`;
-  return `<div class="act-row">${left}${slotHtml(s, P.active ? `${p}:active` : null, true)}${right}</div>`;
+  const left = p === 1 ? `<div class="aside">${st ? `<button type="button" class="stadium" data-stadium="1" style="border:0;background:none;padding:0">${img(st, '')}</button>` : '<div class="stadium empty"></div>'}<span>Stadio</span></div>` : '<div class="aside"></div>';
+  return `<div class="act-row">${left}${slotHtml(s, P.active ? `${p}:active` : null, true)}<div class="aside"></div></div>`;
+}
+// computer: the prizes as face-down cards on the left, deck and discard pile on the right
+const back = (extra = '') => `<span class="back"${extra}><i></i></span>`;
+function prizesDesk(s, p) {
+  const n = s.players[p].prizes.length;
+  return `<button type="button" class="prizes desk" data-zone="${p}:prizes" aria-label="Premi: ${n}"><span class="pz-grid">${Array.from({ length: 6 }, (_, i) => i < n ? back() : '<span class="back gone"></span>').join('')}</span><span class="pl">Premi · ${n}</span></button>`;
+}
+function pilesDesk(s, p) {
+  const P = s.players[p], layers = Math.min(6, Math.ceil(P.deck.length / 8)), last = P.discard.length ? C(P.discard[P.discard.length - 1]) : null;
+  const shadow = Array.from({ length: layers }, (_, i) => `${i + 1}px ${i + 1}px 0 #0a1030`).join(',');
+  return `<div class="piles desk">
+    <button type="button" class="pile" data-zone="${p}:deck" aria-label="Mazzo: ${P.deck.length} carte">${P.deck.length ? back(` style="box-shadow:${shadow || 'none'}"`) : '<span class="back gone"></span>'}<em>${P.deck.length}</em><span class="pl">Mazzo</span></button>
+    <button type="button" class="pile" data-zone="${p}:discard" aria-label="Scarti: ${P.discard.length} carte">${last ? img(last, 'face') : '<span class="back gone"></span>'}${P.discard.length ? `<em>${P.discard.length}</em>` : ''}<span class="pl">Scarti</span></button></div>`;
 }
 function mid(s) {
-  if (s.phase === 'setup') return `<div class="mid"><b>Preparazione</b><span class="muted" style="font-size:11.5px">tocca un Pokémon Base nella mano: attivo o panchina</span></div>`;
+  if (s.phase === 'setup') { const sd = meta.setupSide || 0;
+    return `<div class="mid"><b>Preparazione · ${sd ? 'Avversario' : 'Tu'}</b><span class="muted" style="font-size:11.5px">${s.players[sd].active ? 'aggiungi i Pokémon Base in panchina, se vuoi' : 'tocca un Pokémon Base nella mano: va come attivo'}</span></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b><span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
   const P = s.players[s.current], u = P.used;
   return `<div class="mid"><b>Turno ${s.turn} · ${s.current === 0 ? 'tocca a te' : 'tocca all’avversario'}</b><div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
-const shownHand = s => ui.hand ?? (s.phase === 'play' ? s.current : 0);
+// the hand at the bottom is always the one of the side you are playing now
+const shownHand = s => s.phase === 'setup' ? (meta.setupSide || 0) : s.current;
 function render() {
   if (!G) return renderStart();
   const s = S(), hp = shownHand(s), H = s.players[hp].hand, line = G.line(), atEnd = !line.future.length;
   const idx = line.past.length - 1, total = line.all.length - 1;
-  const main = s.phase === 'setup' ? `<button type="button" class="btn p" data-do="ready">Pronti</button>`
+  const main = s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca all’avversario</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
     : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
-  $('#app').innerHTML = `<div class="table">
+  const half = p => p === 1
+    ? `<section class="half">${bar(s, 1)}<div class="field">${prizesDesk(s, 1)}<div class="center">${bench(s, 1)}${actRow(s, 1)}</div>${pilesDesk(s, 1)}</div></section>`
+    : `<section class="half"><div class="field">${prizesDesk(s, 0)}<div class="center">${actRow(s, 0)}${bench(s, 0)}</div>${pilesDesk(s, 0)}</div>${bar(s, 0)}</section>`;
+  const keepScroll = $('.logpanel') ? $('.logpanel').scrollTop : 0;
+  $('#app').innerHTML = `<div class="table"><div class="board">
     ${atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
     ${s.phase === 'over' ? `<div class="over"><b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}</div>` : ''}
-    ${bar(s, 1)}<div class="side">${bench(s, 1)}${actRow(s, 1)}</div>
-    ${mid(s)}
-    <div class="side">${actRow(s, 0)}${bench(s, 0)}</div>${bar(s, 0)}
+    ${half(1)}${mid(s)}${half(0)}
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>Mano di <b>${hp === 0 ? 'Tu' : 'Avversario'}</b> · ${H.length} carte</span>
-      <span class="seg"><button type="button" data-hand="0" aria-pressed="${hp === 0}">Tu</button><button type="button" data-hand="1" aria-pressed="${hp === 1}">Avv</button></span></div>
+    <div class="handwrap"><div class="handlab"><span>Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${hp === 0 ? 'Tu' : 'Avversario'}</b> · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? '<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla tua preparazione</button>' : ''}</div>
       <div class="hand">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
-      <button type="button" class="btn lg" data-do="log">Registro <em>${total}</em></button>
+      <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
       <button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva" ${atEnd ? 'disabled' : ''}>▶</button>
-      <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>`;
+      <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
+    <aside class="logpanel">${logHtml()}</aside></div>`;
+  const lp = $('.logpanel');
+  if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
 }
 
 /* ---------- sheets ---------- */
@@ -236,8 +252,8 @@ function handSheet(p, iid) {
   const s = S(), c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p, out = [];
   const own = refsOf(s, p);
   if (s.phase === 'setup' && isBasic(c)) {
-    out.push(B(P.active ? 'Cambia il Pokémon attivo' : 'Pokémon attivo', { type: 'setActive', player: p, card: iid }, 'p'));
-    out.push(B('In panchina', { type: 'bench', player: p, card: iid }));
+    if (!P.active) out.push(B('Pokémon attivo', { type: 'setActive', player: p, card: iid }, 'p full'));
+    else { out.push(B('In panchina', { type: 'bench', player: p, card: iid }, 'p')); out.push(B('Diventa l’attivo', { type: 'setActive', player: p, card: iid })); }
   }
   if (mineTurn) {
     if (isBasic(c)) out.push(B('In panchina', { type: 'bench', player: p, card: iid }, 'p full'));
@@ -257,7 +273,7 @@ function handSheet(p, iid) {
     }
   }
   const mv = [B('Scarta', { type: 'move', player: p, card: iid, from: 'hand', to: 'discard' }), B('In fondo al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deckBottom' }),
-    B('In cima al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deck' }), B('Lost Zone', { type: 'move', player: p, card: iid, from: 'hand', to: 'lost' })];
+    B('In cima al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deck' })];
   if (isBasic(c) && s.phase === 'play' && !mineTurn) mv.unshift(B('In panchina (effetto)', { type: 'toBench', player: p, card: iid, from: 'hand' }));
   openSheet(`${pv(c)}${out.length ? `<div class="lab">Cosa puoi fare</div><div class="acts">${out.join('')}</div>` : s.phase === 'play' && !mineTurn ? '<p class="calc">Non è il turno di questo giocatore.</p>' : ''}
     <div class="lab">Sposta (per gli effetti delle carte)</div><div class="acts">${mv.join('')}</div>`, 'hand');
@@ -319,7 +335,7 @@ function slotSheet(ref) {
 // deck, discard pile, Lost Zone, prizes, hand of the other player
 function zoneSheet(p, zone) {
   const s = S(), P = s.players[p];
-  if (zone === 'hand') { ui.hand = p; closeSheet(); render(); return; }
+  if (zone === 'hand') { if (p === shownHand(s)) return closeSheet(); return listSheet(p, 'hand', { title: `Mano di ${esc(P.name)}` }); }
   if (zone === 'deck') {
     return openSheet(`<div class="sh"><b>Mazzo di ${esc(P.name)}</b><small>${P.deck.length} carte</small></div>
       <div class="acts">${B('Pesca 1 carta', { type: 'drawCards', player: p, n: 1 }, 'p')}<button type="button" class="btn" data-search="${p}">Cerca nel mazzo</button>
@@ -351,7 +367,6 @@ function pileCardSheet(p, zone, iid) {
   if (zone !== 'discard') o.push(B('Negli scarti', mv('discard')));
   if (zone !== 'deck') o.push(B('In cima al mazzo', mv('deck')));
   o.push(B('In fondo al mazzo', mv('deckBottom')));
-  if (zone !== 'lost') o.push(B('Lost Zone', mv('lost')));
   if (s.phase === 'play' && (isEnergy(c) || trainerKind(c) === 'Pokémon Tool')) refsOf(s, p).forEach(r => o.push(B(`Assegna a ${esc(refName(s, r))}`, { ...mv('attached'), toTarget: r }, 'full')));
   openSheet(`${pv(c, `${kindOf(c)} · da: ${ZONE_IT[zone].toLowerCase()}`)}<div class="lab">Sposta</div><div class="acts">${o.join('')}</div>
     <div class="row"><button type="button" class="btn" data-back-list="1">Indietro</button></div>`, 'pile');
@@ -369,7 +384,7 @@ function stadiumSheet() {
 }
 
 /* ---------- the log ---------- */
-function logSheet() {
+function logHtml() {
   const line = G.line(), cur = G.cursor;
   let html = `<div class="logtop"><div class="sh"><b>Registro</b><small>${line.all.length - 1} mosse · tocca una mossa per tornarci</small></div>
     <input class="scrub" type="range" min="0" max="${line.all.length - 1}" value="${line.past.length - 1}" data-scrub="1" aria-label="Scorri la partita">
@@ -378,17 +393,20 @@ function logSheet() {
   let lastTurn = -1, lastWho = -1;
   line.all.forEach((id, k) => {
     if (!k) return;
-    const n = G.nodes[id], st = G.stateAt(id), before = G.stateAt(n.parent);
+    const n = G.nodes[id], before = G.stateAt(n.parent);
     const turn = before.phase === 'play' ? before.turn : 0, who = before.current;
-    if (turn !== lastTurn || who !== lastWho) { html += `<div class="turn">${turn ? `Turno ${turn} · ${esc(before.players[who].name)}` : 'Preparazione'}</div>`; lastTurn = turn; lastWho = who; }
+    if (turn !== lastTurn || (turn && who !== lastWho)) { html += `<div class="turn">${turn ? `Turno ${turn} · ${esc(before.players[who].name)}` : 'Preparazione'}</div>`; lastTurn = turn; lastWho = who; }
     const kids = G.children(n.parent).length, fut = line.future.includes(id);
     const text = n.log.map(esc).join('<br>').replace(/^(Tu|Avversario)\b/, (m) => `<span class="${m === 'Tu' ? 'me' : 'op'}">${m}</span>`);
     html += `<button type="button" class="lr${id === cur ? ' cur' : ''}${fut ? ' fut' : ''}" data-goto="${id}"><span class="t">${k}</span><span>${text}${kids > 1 ? `<span class="br" data-branch="${n.parent}">${kids} linee</span>` : ''}${n.note ? `<span class="note">✎ ${esc(n.note)}</span>` : ''}</span></button>`;
-    void st;
   });
-  openSheet(html + '</div>', 'log');
+  return html + '</div>';
+}
+function logSheet() {
+  openSheet(logHtml(), 'log');
   const c = $('#sheet .lr.cur'); if (c) c.scrollIntoView({ block: 'center' });
 }
+const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); };
 // switch to the next line that starts at a node
 function nextBranch(parent) {
   const kids = G.children(parent), now = G.nodes[parent].next, i = kids.indexOf(now), nx = kids[(i + 1) % kids.length];
@@ -431,8 +449,8 @@ document.addEventListener('click', e => {
   if (t.id === 'sheetBack') return closeSheet();
   const z = t.closest('[data-zoom]'); if (z) return zoom(db.get(z.dataset.zoom));
   const a = t.closest('[data-a]'); if (a) { const br = t.closest('[data-branch]'); if (!br) return doAction(JSON.parse(a.dataset.a)); }
-  const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); render(); return logSheet(); }
-  const go = t.closest('[data-goto]'); if (go) { G.goto(+go.dataset.goto); save(); render(); return logSheet(); }
+  const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); return afterLog(); }
+  const go = t.closest('[data-goto]'); if (go) { G.goto(+go.dataset.goto); save(); return afterLog(); }
   if (t.closest('[data-close]')) return closeSheet();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
@@ -453,7 +471,6 @@ document.addEventListener('click', e => {
   }
   const ref = t.closest('[data-ref]'); if (ref) return slotSheet(ref.dataset.ref);
   const card = t.closest('.hand [data-card]'); if (card) { card.classList.add('sel'); return handSheet(+card.dataset.owner, card.dataset.card); }
-  const hs = t.closest('[data-hand]'); if (hs) { ui.hand = +hs.dataset.hand; return render(); }
   const zn = t.closest('[data-zone]'); if (zn) { const [p, zone] = zn.dataset.zone.split(':'); return zoneSheet(+p, zone); }
   if (t.closest('[data-stadium]')) return stadiumSheet();
   const se = t.closest('[data-search]'); if (se) return listSheet(+se.dataset.search, 'deck', { title: 'Cerca nel mazzo' });
@@ -464,14 +481,16 @@ document.addEventListener('click', e => {
   const k = d.dataset.do;
   if (k === 'new') return newGame();
   if (k === 'resume') { const sv = JSON.parse(localStorage.getItem(SAVE)); meta = sv.meta; G = Game.fromJSON(db, sv.game); return render(); }
+  if (k === 'setupNext') { if (!S().players[0].active) return toast('Prima scegli il tuo Pokémon attivo', true); meta.setupSide = 1; save(); closeSheet(); return render(); }
+  if (k === 'setupBack') { meta.setupSide = 0; save(); return render(); }
   if (k === 'ready') return act({ type: 'ready' });
-  if (k === 'end') { ui.hand = null; return act({ type: 'endTurn' }); }
-  if (k === 'back') { G.back(); save(); render(); if (ui.sheet === 'log') logSheet(); return; }
-  if (k === 'fwd') { G.forward(); save(); render(); if (ui.sheet === 'log') logSheet(); return; }
-  if (k === 'toEnd') { G.toEnd(); save(); render(); if (ui.sheet === 'log') logSheet(); return; }
+  if (k === 'end') return act({ type: 'endTurn' });
+  if (k === 'back') { G.back(); save(); return afterLog(); }
+  if (k === 'fwd') { G.forward(); save(); return afterLog(); }
+  if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
-  if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); save(); return logSheet(); }
+  if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); save(); return afterLog(); }
   if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; deckCache = null; return renderStart(); }
   if (k === 'export') { const b = new Blob([JSON.stringify({ game: G.toJSON(), meta })], { type: 'application/json' }); const u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = `partita-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.json`; x.click(); return; }
   if (k === 'import') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const sv = JSON.parse(await f.files[0].text()); meta = sv.meta; G = Game.fromJSON(db, sv.game); save(); closeSheet(); render(); toast('Partita aperta'); } catch (err) { toast('Non riesco a leggere questo file', true); } }; f.click(); }
@@ -480,7 +499,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const p = e.target.closest('[data-paste]'); if (p) ui.paste[+p.dataset.paste] = p.value;
   const ds = e.target.closest('[data-dsearch]'); if (ds) { const q = ds.value.trim().toLowerCase(); document.querySelectorAll('.dtile').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
-  const sc = e.target.closest('[data-scrub]'); if (sc) { const line = G.line(); G.goto(line.all[+sc.value]); save(); render(); clearTimeout(sc._t); sc._t = setTimeout(logSheet, 250); }
+  const sc = e.target.closest('[data-scrub]'); if (sc) { const line = G.line(); G.goto(line.all[+sc.value]); save(); if (ui.sheet !== 'log') return render(); render(); clearTimeout(sc._t); sc._t = setTimeout(() => { if (ui.sheet === 'log') logSheet(); }, 250); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom').hidden = true; closeSheet(); } });
 
