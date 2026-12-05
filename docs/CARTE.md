@@ -1,79 +1,127 @@
 # Carte con effetto automatico
 
-Queste carte fanno da sole il loro effetto: ti chiedono le scelte che servono (quali carte scartare, quale Pokémon cercare, su chi mettere i segnalini) e fanno il resto, con le loro condizioni e i loro limiti (una volta per turno, solo dall'attivo, solo quando entrano in panchina dalla mano…). Ogni carta ha il suo test in `test/effects.test.js` e `test/pokemon.test.js`.
+Queste carte fanno da sole il loro effetto: ti chiedono le scelte che servono (quali carte scartare, quale Pokémon cercare, su chi mettere i segnalini) e fanno il resto, con le loro condizioni e i loro limiti (una volta per turno, solo dall'attivo, solo quando entrano in panchina dalla mano…). Ogni carta ha il suo test in `test/effects.test.js`, `test/pokemon.test.js`, `test/tools.test.js` e `test/meta.test.js`.
 
 Le altre si giocano come prima: gli effetti si fanno a mano con gli strumenti del tavolo.
 
 Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagross…). Il motore riconosce l'Abilità o l'attacco per nome, quindi è automatica solo la versione elencata qui.
 
-## Allenatori (29)
+## Allenatori (45)
 
 - Adventure Lantern
+- Black Belt's Training
 - Boss's Orders
+- Briar
+- Brock's Scouting
 - Buddy-Buddy Poffin
 - Bug Catching Set
+- Ciphermaniac's Codebreaking
 - Crispin
 - Crushing Hammer
 - Cyrano
 - Dawn
 - Dusk Ball
+- Energy Recycler
 - Energy Retrieval
 - Energy Switch
 - Fighting Gong
+- Glass Trumpet
+- Gwynn
 - Hilda
 - Judge
 - Jumbo Ice Cream
+- Kieran
+- Lana's Aid
 - Lillie's Determination
 - Max Rod
-- Premium Power Pro
+- N's PP Up
 - Night Stretcher
 - Poké Pad
 - Pokégear 3.0
 - Pokémon Catcher
+- Precious Trolley
+- Premium Power Pro
 - Prime Catcher
+- Rosa's Encouragement
+- Sacred Ash
+- Secret Box
 - Special Red Card
 - Switch
 - Team Rocket's Petrel
+- Team Rocket's Transceiver
 - Ultra Ball
 - Unfair Stamp
+- Wally's Compassion
 - Wondrous Patch
 
-## Pokémon (34)
+## Pokémon (66)
 
 - **Abra**: attacco Teleportation Attack
 - **Alakazam**: Abilità Psychic Draw, attacco Powerful Hand
+- **Annihilape**: Abilità Durable Body (sempre attiva), attacco Impact Blow, attacco Ghostly Blow
+- **Applin**: attacco Tumbling Attack
+- **Bayleef**: attacco Push Down
+- **Bloodmoon Ursaluna ex**: Abilità Seasoned Skill (sempre attiva), attacco Blood Moon
 - **Budew**: attacco Itchy Pollen
+- **Celebi**: attacco Traverse Time
+- **Chien-Pao**: Abilità Snow Sink, attacco Icicle Loop
+- **Chikorita**: attacco Growl
 - **Crustle**: Abilità Sturdy (sempre attiva), attacco Stone Edge
+- **Dipplin**: attacco Do the Wave
 - **Dragapult ex**: attacco Phantom Dive
 - **Drakloak**: Abilità Recon Directive
 - **Drilbur**: Abilità Dig Dig Dig
 - **Dudunsparce**: Abilità Run Away Draw
-- **Dunsparce**: attacco Trading Places
+- **Dudunsparce ex**: attacco Tenacious Tail, attacco Destructive Drill
+- **Dunsparce**: attacco Trading Places, attacco Dig
 - **Dusclops**: Abilità Cursed Blast
 - **Dusknoir**: Abilità Cursed Blast, attacco Shadow Bind
 - **Duskull**: attacco Come and Get You
 - **Dwebble**: attacco Flail
+- **Ethan's Ho-Oh ex**: Abilità Golden Flame, attacco Shining Feathers
+- **Fan Rotom**: Abilità Fan Call, attacco Assault Landing
 - **Fezandipiti ex**: Abilità Flip the Script, attacco Cruel Arrow
 - **Fletchling**: attacco Send Back
+- **Genesect**: Abilità ACE Nullifier (sempre attiva)
 - **Genesect ex**: Abilità Metallic Signal, attacco Protect Charge
+- **Hariyama**: Abilità Heave-Ho Catcher, attacco Wild Press
+- **Hydrapple ex**: Abilità Ripening Charge, attacco Syrup Storm
+- **Iron Leaves ex**: Abilità Rapid Vernier, attacco Prism Edge
+- **Iron Thorns ex**: Abilità Initialization (sempre attiva), attacco Volt Cyclone
 - **Kadabra**: Abilità Psychic Draw
+- **Koraidon ex**: attacco Orichalcum Fang, attacco Impact Blow
+- **Kyurem**: Abilità Plasma Bane (sempre attiva), attacco Trifrost
 - **Latias ex**: Abilità Skyliner (sempre attiva), attacco Eon Blade
 - **Lillie's Clefairy ex**: Abilità Fairy Zone (sempre attiva), attacco Full Moon Rondo
+- **Lunatone**: Abilità Lunar Cycle
 - **Mega Excadrill ex**: attacco Undermine, attacco Maximum Drilling
+- **Mega Froslass ex**: attacco Resentful Refrain, attacco Absolute Snow
 - **Mega Kangaskhan ex**: Abilità Run Errand, attacco Rapid-Fire Combo
 - **Mega Lucario ex**: attacco Aura Jab, attacco Mega Brave
 - **Mega Rayquaza ex**: Abilità Ruler's Roar, attacco Storm Emerald
+- **Mega Skarmory ex**: attacco Sonic Ripper
+- **Meganium**: Abilità Wild Growth (sempre attiva)
 - **Meowth ex**: Abilità Last-Ditch Catch, attacco Tuck Tail
-- **Metagross**: attacco Meteor Mash, attacco Luster Blast
+- **Metagross**: attacco Meteor Mash, attacco Luster Blast, attacco Bounce Back, attacco Metallic Hammer
+- **Metang**: Abilità Metal Maker
+- **Mew ex**: Abilità Memory Helix (sempre attiva), attacco Teleportation Burst
 - **Munkidori**: Abilità Adrena-Brain, attacco Mind Bend
 - **N's Zekrom**: attacco Shred, attacco Rampaging Thunder
 - **N's Zoroark ex**: Abilità Trade, attacco Night Joker
+- **Passimian**: attacco Coordinated Throwing
 - **Pecharunt ex**: Abilità Subjugating Chains, attacco Irritated Outburst
+- **Psyduck**: Abilità Damp (sempre attiva)
+- **Raging Bolt ex**: attacco Burst Roar, attacco Bellowing Thunder
 - **Riolu**: attacco Accelerating Stab
-- **Shaymin**: attacco Pinpoint Dive
+- **Shaymin**: Abilità Flower Curtain (sempre attiva), attacco Pinpoint Dive
 - **Slowking**: attacco Seek Inspiration
+- **Slowpoke**: attacco Well-Hidden, attacco Dangle Tail
+- **Solrock**: attacco Cosmic Beam
 - **Talonflame ex**: Abilità Excited Dive, attacco Talon Hunt
+- **Tatsugiri**: Abilità Attract Customers
 - **Teal Mask Ogerpon ex**: Abilità Teal Dance, attacco Myriad Leaf Shower
+- **Wellspring Mask Ogerpon ex**: attacco Sob, attacco Torrential Pump
+- **Zeraora**: attacco Thunder Raid
 
 ## Oggetti Pokémon (13)
 

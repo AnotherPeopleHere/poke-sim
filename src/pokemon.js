@@ -10,7 +10,7 @@
 // e.ref is the Pokémon that uses the Ability / attacks ("0:active", "1:bench:2").
 
 import { isPokemon, isBasic, isEvolution, isBasicEnergy, energyProvides } from './cards.js';
-import { ruleBox, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, drawN, switchIn } from './effects.js';
+import { ruleBox, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, drawN, switchIn, coin, search } from './effects.js';
 
 const me = (s, e, X) => X.slot(s, e.ref);
 // the attacks that copy other attacks cannot copy each other
@@ -29,6 +29,30 @@ const counters = (s, db, X, slot, n, log, who) => {
   if (foe && e.kind === 'attack' && X.shielded(s, db, slot)) return log.push(`${X.top(s, db, slot).name} è protetto dagli effetti degli attacchi`);
   slot.damage += n * 10; log.push(`${n} ${n === 1 ? 'segnalino' : 'segnalini'} danno su ${X.top(s, db, slot).name}${who ? ` di ${who}` : ''}`); };
 const lockNext = (field, extra = {}) => ({ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {}))[field] = { on: s.turn + 2, ...extra }; } });
+
+// the opponent switches their Active Pokémon with one of their Benched Pokémon, chosen by them
+const oppSwitches = [{ id: 'm', ask: (s, db, e, X) => { const o = opp(e), refs = X.refs(s, o).filter(r => r.includes('bench'));
+  return refs.length && s.players[o].active ? { kind: 'slots', player: o, owner: o, options: refs, min: 1, max: 1, prompt: `${s.players[o].name}: quale Pokémon della panchina diventa attivo?` } : null; } }, switchIn('m', 'opp')];
+// an effect on the opponent's Active Pokémon (“During your opponent's next turn, the Defending Pokémon…”), unless it is protected
+const onDefending = (fn) => ({ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (!a) return;
+  if (X.shielded(s, db, a)) return log.push(`${X.top(s, db, a).name} è protetto dagli effetti degli attacchi`); fn(a.fx || (a.fx = {}), s, X.top(s, db, a), log); } });
+// a yes/no question
+const yesNo = (id, prompt, when) => ({ id, when, ask: (s, db, e) => ({ kind: 'option', player: e.player, options: ['si', 'no'], labels: ['Sì', 'No'], min: 1, max: 1, prompt }) });
+const metalOn = (s, db, e, X) => me(s, e, X).energy.filter(i => energyProvides(X.card(s, db, i)).includes('Metal'));
+const yes = (e, id) => (e.vars[id] || [])[0] === 'si';
+// discard / shuffle into the deck all the Energy of the attacking Pokémon
+const allEnergy = (where) => ({ do: (s, db, e, X, log) => { const sl = me(s, e, X), P = s.players[e.player], en = sl.energy.splice(0);
+  if (where === 'deck') { P.deck.push(...en); X.shuffle(s, P.deck); } else P.discard.push(...en);
+  log.push(`${X.top(s, db, sl).name} ${where === 'deck' ? 'rimescola nel mazzo' : 'scarta'} ${en.length} ${en.length === 1 ? 'Energia' : 'Energie'}`); } });
+// hit one chosen Pokémon of the opponent with the damage of this attack
+const hitChosen = (id, n) => ({ do: (s, db, e, X, log) => { const ref = (e.vars[id] || [])[0]; if (ref) X.hit(s, db, e, X.slot(s, ref), n, log); } });
+// move an Energy from this Pokémon to one of the Benched Pokémon
+const energyToBench = () => [
+  { id: 'en', ask: (s, db, e, X) => { const o = me(s, e, X).energy; return o.length && s.players[e.player].bench.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: 1, max: 1, prompt: 'Quale Energia sposti in panchina?' } : null; } },
+  { when: (s, e) => (e.vars.en || []).length, ...pickSlots('to', { where: 'bench', prompt: 'Su quale Pokémon della panchina?' }) },
+  { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const sl = me(s, e, X), to = X.slot(s, e.vars.to[0]); X.take(sl.energy, i); to.energy.push(i); log.push(`${X.nm(s, db, i)} passa a ${X.top(s, db, to).name}`); } }];
+const coinShield = [coin('h'), { do: (s, db, e, X, log) => { if (!e.vars.h) return; const sl = me(s, e, X); (sl.fx || (sl.fx = {})).shieldOn = s.turn + 1; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} è protetto da danni ed effetti degli attacchi`); } }];
+const noAttackNext = { do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } };
 
 export const ABILITIES = {
   'Latias ex|Skyliner': { passive: true },
@@ -61,8 +85,8 @@ export const ABILITIES = {
     can: (s, db, p, X) => s.players[p].hand.some(i => basicEnergyOf('Grass')(X.card(s, db, i))) ? null : 'Non hai Energie Erba base in mano',
     steps: [pickCards('en', { zone: 'hand', filter: basicEnergyOf('Grass'), min: 1, max: 1, prompt: 'Quale Energia Erba base assegni?' }),
       { do: (s, db, e, X, log) => { const P = s.players[e.player], i = e.vars.en[0]; X.take(P.hand, i); me(s, e, X).energy.push(i); const k = X.draw(s, e.player, 1); log.push(`${P.name} assegna ${X.nm(s, db, i)} a Teal Mask Ogerpon ex e pesca ${k} carta`); } }] },
-  'Dusknoir|Cursed Blast': { once: 'self', steps: cursedBlast(13) },
-  'Dusclops|Cursed Blast': { once: 'self', steps: cursedBlast(5) },
+  'Dusknoir|Cursed Blast': { selfKO: true, once: 'self', steps: cursedBlast(13) },
+  'Dusclops|Cursed Blast': { once: 'self', selfKO: true, steps: cursedBlast(5) },
   "N's Zoroark ex|Trade": { once: 'self', can: (s, db, p) => s.players[p].hand.length ? null : 'Per usare Trade devi scartare una carta dalla mano',
     steps: [pickCards('cost', { zone: 'hand', min: 1, max: 1, prompt: 'Quale carta scarti?' }),
       { do: (s, db, e, X, log) => { const P = s.players[e.player], i = e.vars.cost[0]; X.take(P.hand, i); P.discard.push(i); const k = X.draw(s, e.player, 2); log.push(`${P.name} scarta ${X.nm(s, db, i)} e pesca ${k} carte`); } }] },
@@ -82,6 +106,52 @@ export const ABILITIES = {
   'Drilbur|Dig Dig Dig': { trigger: 'benchFromHand', once: 'self', steps: [
     pickCards('en', { zone: 'deck', filter: basicEnergyOf('Fighting'), max: 3, prompt: 'Cerca fino a 3 Energie Lotta base da scartare' }),
     { do: (s, db, e, X, log) => { const P = s.players[e.player]; (e.vars.en || []).forEach(i => { X.take(P.deck, i); P.discard.push(i); }); log.push(`${P.name} scarta ${(e.vars.en || []).length} Energie Lotta dal mazzo`); } }, shuffleDeck()] },
+  'Shaymin|Flower Curtain': { passive: true },
+  'Mew ex|Memory Helix': { passive: true },
+  'Bloodmoon Ursaluna ex|Seasoned Skill': { passive: true },
+  'Iron Thorns ex|Initialization': { passive: true },
+  'Psyduck|Damp': { passive: true },
+  'Meganium|Wild Growth': { passive: true },
+  'Kyurem|Plasma Bane': { passive: true },
+  'Annihilape|Durable Body': { passive: true },
+  'Genesect|ACE Nullifier': { passive: true },
+  "Ethan's Ho-Oh ex|Golden Flame": { once: 'self',
+    can: (s, db, p, X) => !s.players[p].hand.some(i => basicEnergyOf('Fire')(X.card(s, db, i))) ? 'Non hai Energie Fuoco base in mano' : s.players[p].bench.some(b => /^Ethan's /.test(X.top(s, db, b).name)) ? null : 'Non hai Pokémon di Ethan in panchina',
+    steps: [pickSlots('to', { where: 'bench', filter: c => /^Ethan's /.test(c.name), prompt: 'A quale Pokémon di Ethan in panchina?' }),
+      pickCards('en', { zone: 'hand', filter: basicEnergyOf('Fire'), min: 1, max: 2, prompt: 'Fino a 2 Energie Fuoco base dalla mano' }),
+      { do: (s, db, e, X, log) => { const P = s.players[e.player], to = X.slot(s, e.vars.to[0]); e.vars.en.forEach(i => { X.take(P.hand, i); to.energy.push(i); }); log.push(`${P.name} assegna ${reveal(s, db, X, e.vars.en)} a ${X.top(s, db, to).name}`); } }] },
+  'Iron Leaves ex|Rapid Vernier': { trigger: 'benchFromHand', once: 'self',
+    can: (s, db, p) => s.players[p].active ? null : 'Non c’è un Pokémon attivo da scambiare',
+    steps: [{ do: (s, db, e, X, log) => { e.vars.m = [e.ref]; } }, switchIn('m'), { do: (s, db, e) => { e.ref = `${e.player}:active`; } },
+      { id: 'en', ask: (s, db, e, X) => { const o = X.refs(s, e.player).filter(r => r !== e.ref).flatMap(r => X.slot(s, r).energy);
+        return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: o.length, prompt: 'Puoi spostare su Iron Leaves ex quante Energie vuoi dagli altri tuoi Pokémon' } : null; } },
+      { do: (s, db, e, X, log) => { const to = me(s, e, X), en = e.vars.en || []; for (const i of en) for (const r of X.refs(s, e.player)) { const sl = X.slot(s, r); if (sl !== to && sl.energy.includes(i)) { X.take(sl.energy, i); to.energy.push(i); } }
+        if (en.length) log.push(`${reveal(s, db, X, en)} passano a Iron Leaves ex`); } }] },
+  'Chien-Pao|Snow Sink': { trigger: 'benchFromHand', once: 'self',
+    can: (s) => s.stadium ? null : 'Non c’è uno Stadio in gioco',
+    steps: [{ do: (s, db, e, X, log) => { const st = s.stadium; s.players[st.owner].discard.push(st.card, ...(st.half ? [st.half] : [])); s.stadium = null; log.push(`${X.nm(s, db, st.card)} viene scartato`); } }] },
+  'Lunatone|Lunar Cycle': { once: 'player',
+    can: (s, db, p, X) => !X.refs(s, p).some(r => X.top(s, db, X.slot(s, r)).name === 'Solrock') ? 'Serve Solrock in gioco' : s.players[p].hand.some(i => basicEnergyOf('Fighting')(X.card(s, db, i))) ? null : 'Serve un’Energia Lotta base in mano da scartare',
+    steps: [pickCards('d', { zone: 'hand', filter: basicEnergyOf('Fighting'), min: 1, max: 1, prompt: 'Scarta un’Energia Lotta base' }),
+      { do: (s, db, e, X, log) => { const P = s.players[e.player]; X.take(P.hand, e.vars.d[0]); P.discard.push(e.vars.d[0]); log.push(`${P.name} scarta ${X.nm(s, db, e.vars.d[0])}`); } }, drawN(3)] },
+  'Tatsugiri|Attract Customers': { once: 'self', active: true,
+    steps: [pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 6), filter: c => c.supertype === 'Trainer' && c.subtypes.includes('Supporter'), max: 1, prompt: 'Le prime 6 carte: puoi prendere una carta Aiuto' }), toHand('get', 'deck'), shuffleDeck()] },
+  'Hydrapple ex|Ripening Charge': { once: 'self',
+    can: (s, db, p, X) => s.players[p].hand.some(i => basicEnergyOf('Grass')(X.card(s, db, i))) ? null : 'Non hai Energie Erba base in mano',
+    steps: [pickCards('en', { zone: 'hand', filter: basicEnergyOf('Grass'), min: 1, max: 1, prompt: 'Quale Energia Erba base assegni?' }), pickSlots('to', { prompt: 'A quale tuo Pokémon? (cura 30 danni)' }),
+      { do: (s, db, e, X, log) => { const P = s.players[e.player], to = X.slot(s, e.vars.to[0]), i = e.vars.en[0]; X.take(P.hand, i); to.energy.push(i); log.push(`${P.name} assegna ${X.nm(s, db, i)} a ${X.top(s, db, to).name}`); X.heal(s, db, to, 30, log); } }] },
+  'Hariyama|Heave-Ho Catcher': { trigger: 'evolveFromHand', once: 'self',
+    can: (s, db, p) => s.players[1 - p].bench.length ? null : 'L’avversario non ha Pokémon in panchina',
+    steps: [pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon della panchina avversaria diventa attivo?' }), switchIn('t', 'opp')] },
+  'Metang|Metal Maker': { once: 'self', steps: [
+    pickCards('en', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 4), filter: basicEnergyOf('Metal'), max: 4, prompt: 'Le prime 4 carte: quali Energie Metallo base assegni?' }),
+    ...[0, 1, 2, 3].map(k => ({ when: (s, e) => (e.vars.en || []).length > k, ...pickSlots('to' + k, { prompt: `A chi va la ${k + 1}ª Energia Metallo?` }) })),
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], top4 = P.deck.slice(0, 4), en = e.vars.en || [];
+      en.forEach((i, k) => { const to = X.slot(s, e.vars['to' + k][0]); X.take(P.deck, i); to.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, to).name}`); });
+      const rest = top4.filter(i => !en.includes(i)); rest.forEach(i => X.take(P.deck, i)); X.shuffle(s, rest); P.deck.push(...rest); if (rest.length) log.push(`${rest.length} carte in fondo al mazzo`); } }] },
+  'Fan Rotom|Fan Call': { once: 'player',
+    can: (s, db, p, X) => X.isFirstTurnOf(s, p) ? null : 'Fan Call si usa solo nel tuo primo turno',
+    steps: [...search('get', c => c.supertype === 'Pokemon' && c.types.includes('Colorless') && c.hp <= 100, 3, 'Cerca fino a 3 Pokémon Incolore con 100 PS o meno'), shuffleDeck()] },
   'Talonflame ex|Excited Dive': { trigger: 'fromHand',
     can: (s, db, p, X) => s.players[p].bench.length >= X.benchMax(s, db, p) ? 'La panchina è piena' : inPlay(s, p).some(sl => { const t = X.top(s, db, sl); return t.types.includes('Colorless') && t.subtypes.includes('MEGA'); }) ? null : 'Serve un Pokémon Mega ex Incolore in gioco',
     steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; X.take(P.hand, e.card); log.push(`${P.name} mette Talonflame ex in panchina`); X.bench(s, db, e.player, e.card, log); } }] },
@@ -150,5 +220,62 @@ export const ATTACKS = {
     { id: 'en', ask: (s, db, e, X) => { const o = me(s, e, X).energy, n = Math.min(2, o.length); return n ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: n, max: n, prompt: 'Quali 2 Energie scarta Metagross?' } : null; } },
     { do: (s, db, e, X, log) => { const sl = me(s, e, X), P = s.players[e.player], d = e.vars.en || []; d.forEach(i => { X.take(sl.energy, i); P.discard.push(i); }); log.push(`Metagross scarta ${reveal(s, db, X, d) || 'niente'}`); } }] },
 };
+
+Object.assign(ATTACKS, {
+  'Dudunsparce ex|Tenacious Tail': { damage: (s, db, e, X) => 60 * X.refs(s, opp(e)).filter(r => X.top(s, db, X.slot(s, r)).subtypes.includes('ex')).length },
+  'Dudunsparce ex|Destructive Drill': { ignoreEffects: true },
+  'Dunsparce|Dig': { steps: coinShield },
+  'Slowpoke|Well-Hidden': { steps: coinShield },
+  'Metagross|Bounce Back': { steps: oppSwitches },
+  'Bayleef|Push Down': { steps: oppSwitches },
+  'Metagross|Metallic Hammer': { manual: true, steps: [
+    { id: 'd', ask: (s, db, e, X) => metalOn(s, db, e, X).length >= 3 ? { kind: 'option', player: e.player, options: ['si', 'no'], labels: ['Sì', 'No'], min: 1, max: 1, prompt: 'Scarti 3 Energie Metallo da Metagross per fare 150 danni in più?' } : null },
+    { do: (s, db, e, X, log) => { const sl = me(s, e, X), P = s.players[e.player];
+      let n = 150; if (yes(e, 'd')) { const d = metalOn(s, db, e, X).slice(0, 3); d.forEach(i => { X.take(sl.energy, i); P.discard.push(i); }); log.push(`Metagross scarta ${reveal(s, db, X, d)}`); n = 300; }
+      X.hit(s, db, e, s.players[opp(e)].active, n, log); } }] },
+  'Mew ex|Teleportation Burst': { steps: [pickSlots('m', { where: 'bench', min: 0, prompt: 'Puoi scambiare Mew ex con un Pokémon della panchina' }), switchIn('m')] },
+  'Bloodmoon Ursaluna ex|Blood Moon': { steps: [noAttackNext] },
+  'Iron Leaves ex|Prism Edge': { steps: [noAttackNext] },
+  'Iron Thorns ex|Volt Cyclone': { steps: energyToBench() },
+  'Wellspring Mask Ogerpon ex|Sob': { steps: [onDefending((fx, s, t, log) => { fx.noRetreatOn = s.turn + 1; log.push(`Nel prossimo turno ${t.name} non può ritirarsi`); })] },
+  'Wellspring Mask Ogerpon ex|Torrential Pump': { steps: [
+    { id: 'en', ask: (s, db, e, X) => { const o = me(s, e, X).energy; return o.length >= 3 && s.players[opp(e)].bench.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: 0, max: 3, prompt: 'Puoi rimescolare 3 Energie nel mazzo per fare 120 danni a un Pokémon in panchina' } : null; },
+      check: picks => picks.length && picks.length !== 3 ? 'Scegli 3 Energie, oppure nessuna' : null },
+    { when: (s, e) => (e.vars.en || []).length === 3, ...pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon in panchina colpisci? (120 danni)' }) },
+    { do: (s, db, e, X, log) => { const en = e.vars.en || []; if (en.length !== 3) return; const sl = me(s, e, X), P = s.players[e.player]; en.forEach(i => X.take(sl.energy, i)); P.deck.push(...en); X.shuffle(s, P.deck); log.push(`${reveal(s, db, X, en)} rimescolate nel mazzo`); } },
+    hitChosen('t', 120)] },
+  "Ethan's Ho-Oh ex|Shining Feathers": { steps: [{ do: (s, db, e, X, log) => X.refs(s, e.player).forEach(r => { const sl = X.slot(s, r); if (sl.damage) X.heal(s, db, sl, 50, log); }) }] },
+  'Applin|Tumbling Attack': { damage: (s, db, e, X, log) => { const h = X.coin(s); log.push(`Moneta: ${h ? 'testa, +20' : 'croce'}`); return h ? 30 : 10; } },
+  'Dipplin|Do the Wave': { damage: (s, db, e) => 20 * s.players[e.player].bench.length },
+  'Chien-Pao|Icicle Loop': { steps: [{ id: 'en', ask: (s, db, e, X) => { const o = me(s, e, X).energy; return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: 1, max: 1, prompt: 'Quale Energia torna in mano?' } : null; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; X.take(me(s, e, X).energy, i); s.players[e.player].hand.push(i); log.push(`${X.nm(s, db, i)} torna in mano`); } }] },
+  'Raging Bolt ex|Burst Roar': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.hand.length; P.discard.push(...P.hand.splice(0)); log.push(`${P.name} scarta la mano (${n})`); } }, drawN(6)] },
+  'Raging Bolt ex|Bellowing Thunder': { manual: true, steps: [
+    { id: 'en', ask: (s, db, e, X) => { const o = X.refs(s, e.player).flatMap(r => X.slot(s, r).energy).filter(i => X.card(s, db, i).subtypes.includes('Basic'));
+      return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: o.length, prompt: 'Quante Energie base scarti dai tuoi Pokémon? (70 danni ciascuna)' } : null; } },
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], en = e.vars.en || [];
+      for (const i of en) for (const r of X.refs(s, e.player)) { const sl = X.slot(s, r); if (sl.energy.includes(i)) { X.take(sl.energy, i); P.discard.push(i); } }
+      log.push(`${P.name} scarta ${en.length} Energie base`); X.hit(s, db, e, s.players[opp(e)].active, 70 * en.length, log); } }] },
+  'Koraidon ex|Orichalcum Fang': { damage: (s, db, e, X, log) => { const k = s.players[e.player].koOn === s.turn - 1; if (k) log.push('Un tuo Pokémon è andato KO nel turno scorso: +120'); return k ? 170 : 50; } },
+  'Koraidon ex|Impact Blow': { steps: [lockNext('lock', { name: 'Impact Blow' })] },
+  'Annihilape|Impact Blow': { steps: [lockNext('lock', { name: 'Impact Blow' })] },
+  'Passimian|Coordinated Throwing': { damage: (s, db, e, X) => 20 * X.refs(s, e.player).filter(r => isBasic(X.top(s, db, X.slot(s, r)))).length },
+  'Chikorita|Growl': { steps: [onDefending((fx, s, t, log) => { fx.weak = { on: s.turn + 1, amount: 20 }; log.push(`Nel prossimo turno gli attacchi di ${t.name} fanno 20 danni in meno`); })] },
+  'Mega Froslass ex|Resentful Refrain': { damage: (s, db, e) => 50 * s.players[opp(e)].hand.length },
+  'Mega Froslass ex|Absolute Snow': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a) X.setCond(s, db, a, 'asleep', log, true); } }] },
+  'Solrock|Cosmic Beam': { noWR: true, damage: (s, db, e, X, log) => { const ok = s.players[e.player].bench.some(b => X.top(s, db, b).name === 'Lunatone'); if (!ok) log.push('Lunatone non è in panchina: l’attacco non fa nulla'); return ok ? 70 : 0; } },
+  'Slowpoke|Dangle Tail': { steps: [pickCards('get', { zone: 'discard', filter: isPokemon, min: 1, max: 1, prompt: 'Quale Pokémon prendi dagli scarti?' }), toHand('get', 'discard')] },
+  'Kyurem|Trifrost': { steps: [allEnergy('discard'),
+    { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(3, o.length), max: 3, prompt: 'Scegli 3 Pokémon dell’avversario (110 danni a ciascuno)' } : null; } },
+    { do: (s, db, e, X, log) => (e.vars.t || []).map(r => X.slot(s, r)).forEach(sl => X.hit(s, db, e, sl, 110, log)) }] },
+  'Zeraora|Thunder Raid': { steps: [allEnergy('discard'), pickSlots('t', { side: 'opp', where: 'bench', filter: c => c.subtypes.includes('ex'), prompt: 'Quale Pokémon ex in panchina colpisci? (210 danni)' }), hitChosen('t', 210)] },
+  'Annihilape|Ghostly Blow': { steps: [pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Su quale Pokémon in panchina metti 5 segnalini?' }),
+    { do: (s, db, e, X, log) => { const r = (e.vars.t || [])[0]; if (r) counters(s, db, X, X.slot(s, r), 5, log); } }] },
+  'Hydrapple ex|Syrup Storm': { damage: (s, db, e, X) => 30 + 30 * inPlay(s, e.player).reduce((n, sl) => n + energyCount(s, db, X, sl, 'Grass'), 0) },
+  'Celebi|Traverse Time': { steps: [...search('get', c => (c.supertype === 'Pokemon' && c.types.includes('Grass')) || (c.supertype === 'Trainer' && c.subtypes.includes('Stadium')), 3, 'Cerca fino a 3 tra Pokémon Erba e Stadi'), shuffleDeck()] },
+  'Hariyama|Wild Press': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); sl.damage += 70; log.push(`${X.top(s, db, sl).name} si fa anche 70 danni`); } }] },
+  'Mega Skarmory ex|Sonic Ripper': { steps: [allEnergy('deck'), pickSlots('t', { side: 'opp', prompt: 'Quale Pokémon dell’avversario colpisci? (220 danni)' }), hitChosen('t', 220)] },
+  'Fan Rotom|Assault Landing': { damage: (s, db, e, X, log) => { if (!s.stadium) log.push('Non c’è uno Stadio in gioco: l’attacco non fa nulla'); return s.stadium ? 70 : 0; } },
+});
 
 export const AUTO_POKEMON = new Set([...Object.keys(ABILITIES), ...Object.keys(ATTACKS)].map(k => k.split('|')[0]));
