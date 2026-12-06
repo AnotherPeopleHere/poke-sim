@@ -28,6 +28,8 @@ function legal(s, db, a) {
 function printed(c, a) {
   const base = parseInt(a.damage, 10) || 0, fx = ATTACKS[`${c.name}|${a.name}`];
   if (fx && fx.damage) return Math.max(base, 60);
+  if (/×/.test(a.damage)) return base * 4;          // “for each…”: usually several times the printed number
+  if (/\+/.test(a.damage)) return base + 40;
   return base || (a.text ? 10 : 0);
 }
 const bestPrinted = c => isPokemon(c) ? Math.max(0, ...c.attacks.map(a => printed(c, a))) : 0;
@@ -40,7 +42,16 @@ function futureForms(s, db, p, c) {
   for (const e of [...out]) for (const f of all) if (isEvolution(f) && f.evolvesFrom === e.name && !out.some(x => x.name === f.name)) out.push(f);
   return out;
 }
-const potential = (s, db, p, c) => Math.max(bestPrinted(c), ...futureForms(s, db, p, c).map(bestPrinted));
+// the Energy types of the bot's whole deck (its own list, which it knows): an attack that needs a type it does not play
+// will never be used, so no Energy goes to it
+function deckTypes(s, db, p) {
+  const P = s.players[p], all = [...P.hand, ...P.deck, ...P.prizes, ...P.discard, ...[P.active, ...P.bench].filter(Boolean).flatMap(sl => sl.energy)];
+  const t = new Set(); for (const i of all) { const c = card(s, db, i); if (isEnergy(c)) for (const x of energyProvides(c)) t.add(x); }
+  return t;
+}
+const feasible = (types, cost) => types.has('Any') || cost.every(x => x === 'Colorless' || x === 'Free' || types.has(x));
+const bestUsable = (types, c) => isPokemon(c) ? Math.max(0, ...c.attacks.filter(a => feasible(types, a.cost)).map(a => printed(c, a))) : 0;
+const potential = (s, db, p, c) => { const T = deckTypes(s, db, p); return Math.max(bestUsable(T, c), ...futureForms(s, db, p, c).map(f => bestUsable(T, f))); };
 
 /* ---------- damage, estimated without knowing the coins ---------- */
 // attRef attacks defRef with the attack atk: both are moved to the Active Spot in a copy of the game if needed
@@ -75,12 +86,14 @@ function bestAttack(s, db, p, attRef, defRef) {
 // how much an Energy (iid) on this Pokémon helps: an attack it makes possible now, or one it brings closer (also of its evolutions)
 function energyGain(s, db, p, ref, iid) {
   const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
-  const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])];
+  const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])], T = deckTypes(s, db, p);
   for (const [f, w, now] of forms) for (const atk of (now ? attacksOf(s, db, sl) : f.attacks)) {
+    if (!feasible(T, atk.cost)) continue;
     const cost = now ? attackCost(s, db, sl, atk) : atk.cost, d = printed(f, atk), have = sl.energy.filter(i => i !== iid);
     const before = canPay(s, db, have, cost, sl), after = canPay(s, db, [...have, iid], cost, sl);
     if (!before && after) sc = Math.max(sc, d * w * (ref.includes('active') ? 1.5 : 1) + 20);
-    else if (!after && cost.length > have.length && (cost.includes(energyProvides(en)[0]) || cost.includes('Colorless'))) sc = Math.max(sc, d * w * 0.3 + 1);
+    // closer to an attack: better on the Pokémon that already has Energy (one attacker at a time) and on the Active
+    else if (!after && cost.length > have.length && (cost.includes(energyProvides(en)[0]) || cost.includes('Colorless'))) sc = Math.max(sc, d * w * 0.3 + 1 + have.length * 15 + (ref.includes('active') ? 15 : 0));
   }
   return sc;
 }
@@ -242,7 +255,10 @@ function turn(s, db, p, mem) {
   if (candy) for (const i of handOf(c => isStage2(c))) { const mid = db.byName(card(s, db, i).evolvesFrom); if (!mid) continue;
     for (const r of byEnergy) { if (top(s, db, slotOf(s, r)).name !== mid.evolvesFrom) continue; const a = once(`rc:${i}:${r}`, { type: 'rareCandy', candy, card: i, target: r }); if (a) return a; } }
   // 4. Items that search or draw (not the ones kept for the right moment)
-  for (const i of handOf(c => trainerKind(c) === 'Item' && EFFECTS[c.name] && !GUST.has(c.name) && !SWITCH.has(c.name) && !HEAL.test(c.name) && !KEEP.has(c.name))) {
+  // Energy Switch only to make the Active attack this turn (one Energy short, and a basic Energy on the Bench)
+  const switchHelps = () => myAct && oppAct && !bestAttack(s, db, p, myAct, oppAct) && P.bench.some(b => b.energy.some(i => isBasicEnergy(card(s, db, i))))
+    && attacksOf(s, db, P.active).some(x => attackCost(s, db, P.active, x).filter(t => t !== 'Free').length === P.active.energy.length + 1);
+  for (const i of handOf(c => trainerKind(c) === 'Item' && EFFECTS[c.name] && !GUST.has(c.name) && !SWITCH.has(c.name) && !HEAL.test(c.name) && !KEEP.has(c.name) && (c.name !== 'Energy Switch' || switchHelps()))) {
     if (card(s, db, i).name === 'Rare Candy') continue;
     const a = once(`i:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
   for (const i of handOf(c => KEEP.has(c.name) && EFFECTS[c.name])) { const a = once(`k:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }   // these say by themselves when they can be played
@@ -286,8 +302,8 @@ function turn(s, db, p, mem) {
   function supScore(c) { const base = DRAW_SUP[c.name] ?? 5; if (c.name === "Professor's Research" && P.hand.length > 5) return 4; if (c.name === 'Iono' && O.hand.length > P.hand.length + 2) return base + 2; return base; }
   function energyMove() {
     const energies = handOf(c => isEnergy(c)); if (!energies.length) return null;
-    // the Active cannot attack but a Benched Pokémon can: the Energy goes on the Active to pay for the retreat
-    if (myAct && oppAct && !P.used.retreat && !bestAttack(s, db, p, myAct, oppAct) && retreatCost(s, db, P.active) === P.active.energy.length + 1
+    // the Active cannot attack but a Benched Pokémon can: the Energy goes on the Active to pay for the retreat (also over two turns)
+    if (myAct && oppAct && !P.used.retreat && !bestAttack(s, db, p, myAct, oppAct) && retreatCost(s, db, P.active) > P.active.energy.length && !handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher').length
       && P.bench.some((_, k) => bestAttack(s, db, p, `${p}:bench:${k}`, oppAct))) {
       const cheap = [...energies].sort((a, b) => want(s, db, p, a) - want(s, db, p, b))[0];
       const a = once(`enr:${cheap}`, { type: 'attachEnergy', card: cheap, target: myAct }); if (a) return a; }
@@ -296,7 +312,7 @@ function turn(s, db, p, mem) {
     for (const i of energies) { const en = card(s, db, i); if (seen.has(en.name)) continue; seen.add(en.name);
       for (const r of refsOf(s, p)) { const sc = energyGain(s, db, p, r, i); if (!best || sc > best.sc) best = { i, r, sc }; } }
     if (!best) return null;
-    if (best.sc <= 0) { const r = rankOwn(s, db, p, refsOf(s, p))[0]; best = { i: energies[0], r }; }
+    if (best.sc <= 0) { const r = refsOf(s, p).sort((a, b) => potential(s, db, p, top(s, db, slotOf(s, b))) - potential(s, db, p, top(s, db, slotOf(s, a))))[0]; best = { i: energies[0], r }; }
     return once(`en:${best.i}:${best.r}`, { type: 'attachEnergy', card: best.i, target: best.r });
   }
   function gust() {
