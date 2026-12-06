@@ -125,6 +125,12 @@ function want(s, db, p, iid) {
 }
 const ownerOfCard = (s, iid) => { for (const p of [0, 1]) { const P = s.players[p]; if ([...P.hand, ...P.deck, ...P.discard, ...P.prizes, ...P.lost].includes(iid) || [P.active, ...P.bench].some(sl => sl && (sl.cards.includes(iid) || sl.energy.includes(iid) || sl.tools.includes(iid)))) return p; } return null; };
 
+// a deck whose Pokémon attach Energy from the discard pile (Abilities or attacks): discarding basic Energy helps it
+function fromDiscard(s, db, p) {
+  const P = s.players[p], all = [...P.hand, ...P.deck, ...P.prizes, ...P.discard, ...[P.active, ...P.bench].filter(Boolean).flatMap(sl => sl.cards)];
+  return all.some(i => { const c = card(s, db, i); return isPokemon(c) && [...c.abilities, ...c.attacks].some(x => /discard pile/i.test(x.text || '') && /Energy/.test(x.text || '') && /attach/i.test(x.text || '')); });
+}
+
 /* ---------- answering a choice of a card effect ---------- */
 const LOSE = /scart|in fondo|in cima al mazzo|rimett|rimescol|Lost/i;
 function choose(s, db, p, mem) {
@@ -170,8 +176,9 @@ function choose(s, db, p, mem) {
   const boost = /danni|\+\d/i.test(q.prompt || '');
   // Energy (or Tools) on its own Pokémon, to move or to discard: from the least useful Pokémon
   const attachedOwn = i => { const h = holderOf(s, i); return h && +h[0] === p ? h : null; };
+  const cheap = lose && /scart/i.test(q.prompt || '') && fromDiscard(s, db, p);   // Energy it gets back from the discard pile anyway
   const util = i => { const h = attachedOwn(i); if (h) return -slotValue(s, db, p, h) / 100;
-    const own = ownerOfCard(s, i) === p, v = want(s, db, own ? p : other(p), i); return (own ? 1 : -1) * (lose && !boost ? -1 : 1) * v; };
+    const own = ownerOfCard(s, i) === p, v = want(s, db, own ? p : other(p), i) - (own && cheap && isBasicEnergy(card(s, db, i)) ? 5 : 0); return (own ? 1 : -1) * (lose && !boost ? -1 : 1) * v; };
   const ranked = [...q.options].sort((a, b) => util(b) - util(a));
   const good = ranked.filter(i => util(i) > 0).length;
   const n = boost ? q.max : Math.min(q.max, Math.max(q.min, good));   // what is worth taking (own cards to keep, the opponent's to remove), at least the minimum
