@@ -415,3 +415,17 @@ body{position:relative;isolation:isolate}
 .st-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .st-top .st-bug{color:var(--muted);font-size:13px;font-weight:600}
 .st-top .st-bug:hover{color:var(--fg)}
+
+/* against the bot */
+.vs-mid .seg.mode{flex-direction:column;width:100%;max-width:190px}
+.vs-mid .seg.mode button{white-space:normal;padding:8px 10px;line-height:1.2}
+@media (max-width:640px){
+  .vs-mid{flex-wrap:wrap;gap:10px}
+  .vs-mid .seg.mode{flex:1 1 100%;max-width:none;display:grid;grid-template-columns:1fr 1fr}
+}
+.btn.botbusy{opacity:1;cursor:default;display:inline-flex;align-items:center;gap:8px}
+.botbusy .dots{display:inline-flex;gap:3px}
+.botbusy .dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:botdot 1s infinite ease-in-out}
+.botbusy .dots i:nth-child(2){animation-delay:.15s}.botbusy .dots i:nth-child(3){animation-delay:.3s}
+@keyframes botdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.botbusy .dots i{animation:none;opacity:.7}}

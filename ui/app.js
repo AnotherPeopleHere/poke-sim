@@ -1,5 +1,6 @@
-// The table: draws the game (state from the engine) and turns taps into actions. Both sides are played by you:
-// the hand shown at the bottom is the one of the player whose turn it is (you can look at the other one too).
+// The table: draws the game (state from the engine) and turns taps into actions. Both sides are played by you
+// (the hand shown at the bottom is the one of the player whose turn it is, you can look at the other one too),
+// or the other side is played by the bot (src/bot.js): its hand and deck stay hidden, its moves appear one at a time.
 // Every action goes through Game.try(): if it breaks a rule nothing changes and the reason is shown.
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
 import { parseList, validateDeck } from '../src/deck.js';
@@ -8,11 +9,12 @@ import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError
 import { PRESETS } from './presets.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
+import { botMove, botNeeds } from '../src/bot.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SAVE = 'pokesim.game';
-const NAMES = ['Blu', 'Rosso'];
+const NAMES = ['Blu', 'Rosso'], BOT_NAMES = ['Tu', 'Bot'], MODE = 'pokesim.mode';
 const nameOf = p => (G && S().players[p].name) || NAMES[p];
 const TYPE_IT = { Grass: 'Erba', Fire: 'Fuoco', Water: 'Acqua', Lightning: 'Lampo', Psychic: 'Psico', Fighting: 'Lotta', Darkness: 'Oscurità', Metal: 'Metallo', Dragon: 'Drago', Colorless: 'Incolore', Fairy: 'Folletto' };
 const SUB_IT = { Basic: 'Base', 'Stage 1': 'Fase 1', 'Stage 2': 'Fase 2', Supporter: 'Aiuto', Item: 'Strumento', Stadium: 'Stadio', 'Pokémon Tool': 'Oggetto Pokémon', Special: 'speciale', 'ACE SPEC': 'ACE SPEC' };
@@ -55,6 +57,7 @@ function save() { try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJS
 
 /* every action goes through here */
 function act(a, { keepSheet = false, quiet = false } = {}) {
+  if (botTurn()) { toast('Aspetta: sta giocando il bot', true); return false; }
   const r = G.try(a);
   if (!r.ok) { toast(r.error, true); return false; }
   save();
@@ -65,6 +68,49 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
   if (S().pending && S().pending.type === 'choice') choiceSheet();
   else if (S().pending && S().pending.type === 'promote' && !keepSheet) promoteSheet();
   return true;
+}
+
+/* ---------- the bot ----------
+   meta.bot is the side it plays (1, Rosso). It moves only at the end of the line: while you look back at the game it
+   waits, and a move of yours from an earlier point opens a new branch from which it goes on. */
+const isBot = p => meta.bot != null && p === meta.bot;
+// a position where the bot was the one to move: ◀ and ▶ jump over them, so one tap takes back your whole move
+const botsMove = () => S().phase === 'play' && botNeeds(S(), meta.bot) && !(S().pending && S().pending.type === 'promote' && S().pending.players.includes(1 - meta.bot));
+const atEnd = () => !G.line().future.length;
+// the bot has to move now (and you cannot)
+const botTurn = () => !!G && meta.bot != null && S().phase === 'play' && atEnd() && botNeeds(S(), meta.bot)
+  && !(S().pending && S().pending.type === 'promote' && S().pending.players.includes(1 - meta.bot));
+let botMem = {}, botTimer = 0;
+function scheduleBot() {
+  clearTimeout(botTimer);
+  if (!botTurn()) return;
+  const q = S().pending;
+  botTimer = setTimeout(botStep, q ? 450 : S().current === meta.bot && !botMem.at ? 900 : 750);
+}
+function botStep() {
+  if (!botTurn()) return;
+  if (botMem.at !== G.cursor) botMem = {};          // a new position (your move, or a step back): it starts thinking again
+  const s = S(); let m = botMove(s, db, meta.bot, botMem), r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
+  if (!r.ok) {                                      // never stuck: whatever happens, the turn goes on
+    console.warn('bot', m, r.error);
+    if (!s.pending && s.current === meta.bot) r = G.try({ type: 'endTurn', player: meta.bot });
+    if (!r.ok) return toast('Il bot non sa cosa fare: continua tu per lui, oppure segnala il problema', true);
+  }
+  botMem.at = G.cursor;
+  save();
+  if (ui.sheet && !['log', 'promote'].includes(ui.sheet)) closeSheet();
+  const line = r.log.filter(l => !/^Turno \d+$/.test(l)).pop();
+  if (line && !(r.log.some(l => /^Turno \d+$/.test(l)) && S().current !== meta.bot)) toast(line);
+  render();
+  if (ui.sheet === 'log') logSheet();
+  const q = S().pending;
+  if (q && q.type === 'choice' && !isBot(q.player)) choiceSheet();
+  else if (q && q.type === 'promote' && q.players.some(p => !isBot(p))) promoteSheet();
+}
+// before “Pronti”: the bot prepares its side (Active and Bench face down, like on a real table) on its own
+function botSetup() {
+  const mem = {};
+  for (let k = 0; k < 20 && S().phase === 'setup'; k++) { const m = botMove(S(), db, meta.bot, mem); if (!m) break; const r = G.try(m); if (!r.ok) break; }
 }
 
 /* ---------- the start: choose the two decks ---------- */
@@ -196,7 +242,7 @@ function renderStart() {
   const card = p => {
     const d = pickedDeck(p), prob = problemsOf(d);
     return `<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
-      <span class="vs-who">${p ? 'Rosso · avversario' : 'Blu · il tuo mazzo'}</span>
+      <span class="vs-who">${p ? (ui.mode === 'bot' ? 'Rosso · lo gioca il bot' : 'Rosso · avversario') : 'Blu · il tuo mazzo'}</span>
       <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
       ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>`;
@@ -214,9 +260,9 @@ function renderStart() {
        <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button></span><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
+    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
-    <div class="vs-row">${card(0)}<div class="vs-mid"><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
+    <div class="vs-row">${card(0)}<div class="vs-mid"><div class="seg mode" role="group" aria-label="Chi gioca l’avversario">${[['two', 'Gioco entrambi i lati'], ['bot', 'Contro il bot']].map(([k, l]) => `<button type="button" data-do="mode" data-mode="${k}" aria-pressed="${ui.mode === k}">${l}</button>`).join('')}</div><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
       <div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div>
       ${list}</section></div>`;
@@ -245,14 +291,20 @@ function report() {
   window.Segnala.open({ app: 'sim', version: 'app ' + ((v.match(/v=(\d+)/) || [])[1] || '?'), page: () => 'poke-sim/' + (G ? '(partita)' : '(scelta dei mazzi)'),
     game: () => G ? { ...G.toJSON(), meta } : null,
     log: () => G ? G.line().past.slice(-40).map(id => G.nodes[id].log.join(' · ')).filter(Boolean) : [],
-    extra: () => G ? { turn: S().turn, phase: S().phase, current: S().current, decks: meta.decks, pending: S().pending ? { kind: S().pending.kind, type: S().pending.type } : null } : { decks: [0, 1].map(p => { const d = pickedDeck(p); return d && d.name; }) } });
+    extra: () => G ? { turn: S().turn, phase: S().phase, current: S().current, decks: meta.decks, bot: meta.bot ?? null, pending: S().pending ? { kind: S().pending.kind, type: S().pending.type } : null } : { decks: [0, 1].map(p => { const d = pickedDeck(p); return d && d.name; }) } });
 }
 function newGame() {
   const d = [0, 1].map(pickedDeck);
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
-  meta = { decks: d.map(x => x.name), setupSide: 0 };
-  G = new Game(db, { decks: d.map(x => x.cards), names: NAMES, seed });
+  const vsBot = ui.mode === 'bot';
+  meta = { decks: d.map(x => x.name), setupSide: 0, ...(vsBot ? { bot: 1 } : {}) };
+  G = new Game(db, { decks: d.map(x => x.cards), names: vsBot ? BOT_NAMES : NAMES, seed });
+  botMem = {};
   act({ type: 'start' }, { quiet: true });
+  if (vsBot && S().coinWinner === meta.bot) {   // the bot won the coin flip: it chooses (to go second, to attack first)
+    const m = botMove(S(), db, meta.bot, {}); if (m && m.type === 'chooseFirst') G.do(m); save(); render();
+    return toast(`Il bot ha vinto la moneta: inizia ${S().players[S().first].name}`);
+  }
   const L = G.nodes[G.cursor].log, mull = L.filter(l => /mulligan/.test(l)).length;
   if (mull) toast(`${mull} mulligan: le mani mostrate sono nel registro`);
   firstSheet();
@@ -304,7 +356,7 @@ function pilesDesk(s, p) {
 function mid(s) {
   if (s.phase === 'setup') { const sd = meta.setupSide || 0, P = s.players[sd];
     const extra = Math.max(0, s.players[1 - sd].mulligans - P.mulligans) - P.drawnExtra;
-    return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
+    return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd || meta.bot != null ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
       <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>+${extra} ${extra === 1 ? 'carta' : 'carte'} (mulligan avv.)</button>` : ''}
       <button type="button" class="btn small" data-do="whoFirst">Inizia: ${esc(s.players[s.first].name)}</button></div></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
@@ -339,12 +391,14 @@ function handOverlap(n) {
   return Math.max(desk ? 12 : 6, Math.min(ov, w - 22));
 }
 // the hand at the bottom is always the one of the side you are playing now
-const shownHand = s => s.phase === 'setup' ? (meta.setupSide || 0) : s.current;
+const shownHand = s => meta.bot != null ? 1 - meta.bot : s.phase === 'setup' ? (meta.setupSide || 0) : s.current;
 function render() {
   if (!G) return renderStart();
   const s = S(), hp = shownHand(s), H = s.players[hp].hand, line = G.line(), atEnd = !line.future.length;
   const idx = line.past.length - 1, total = line.all.length - 1;
-  const main = s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
+  const main = meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
+    : botTurn() ? `<button type="button" class="btn p botbusy" disabled><span class="dots"><i></i><i></i><i></i></span> Gioca il bot</button>`
+    : s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
     : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
@@ -367,6 +421,7 @@ function render() {
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
   fit(); fitStadium();
+  if (meta.bot != null) scheduleBot();
   const lp = $('.logpanel');
   if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
 }
@@ -488,6 +543,7 @@ function slotSheet(ref) {
 // deck, discard pile, Lost Zone, prizes, hand of the other player
 function zoneSheet(p, zone) {
   const s = S(), P = s.players[p];
+  if (isBot(p) && ['hand', 'deck', 'prizes'].includes(zone)) return toast(`${zone === 'hand' ? `La mano del bot è nascosta (${P.hand.length} carte)` : zone === 'deck' ? `Il mazzo del bot è coperto (${P.deck.length} carte)` : `I premi del bot sono coperti (${P.prizes.length} rimasti)`}`);
   if (zone === 'hand') { if (p === shownHand(s)) return closeSheet(); return listSheet(p, 'hand', { title: `Mano di ${esc(P.name)}` }); }
   if (zone === 'deck') {
     return openSheet(`<div class="sh"><b>Mazzo di ${esc(P.name)}</b><small>${P.deck.length} carte</small></div>
@@ -526,19 +582,20 @@ function pileCardSheet(p, zone, iid) {
 }
 function firstSheet() {
   const s = S(); if (s.phase !== 'setup') return;
+  if (isBot(s.coinWinner)) return toast(`La moneta l’ha vinta il bot e ha scelto: inizia ${s.players[s.first].name}`);
   openSheet(`<div class="sh"><b>Chi inizia?</b><small>la moneta l’ha vinta ${esc(s.players[s.coinWinner].name)}, che sceglie</small></div>
     <p class="calc">Chi inizia non può attaccare né giocare carte Aiuto nel primo turno, ma pesca e gioca per primo.</p>
     <div class="acts">${[0, 1].map(p => B(`Inizia ${esc(s.players[p].name)}`, { type: 'chooseFirst', player: p }, s.first === p ? 'p' : '')).join('')}</div>`, 'first');
 }
 function promoteSheet() {
-  const s = S(); if (!s.pending) return;
-  const html = s.pending.players.map(p => `<div class="sh"><b>${esc(s.players[p].name)}: scegli il nuovo Pokémon attivo</b></div><div class="list">${s.players[p].bench.map((b, i) =>
+  const s = S(); if (!s.pending || s.pending.players.every(isBot)) return;
+  const html = s.pending.players.filter(p => !isBot(p)).map(p => `<div class="sh"><b>${esc(s.players[p].name)}: scegli il nuovo Pokémon attivo</b></div><div class="list">${s.players[p].bench.map((b, i) =>
     `<div class="li">${img(top(b), '')}<div class="n"><b>${esc(top(b).name)}</b><small>${Math.max(0, hpOf(s, db, b) - b.damage)} PS rimasti</small></div><div class="bs">${B('Promuovi', { type: 'promote', player: p, bench: i }, 'p small')}</div></div>`).join('')}</div>`).join('');
   openSheet(html, 'promote');
 }
 // a choice asked by an automatic effect: the possible cards or Pokémon, pick and confirm
 function choiceSheet() {
-  const s = S(), q = s.pending; if (!q || q.type !== 'choice') return;
+  const s = S(), q = s.pending; if (!q || q.type !== 'choice' || isBot(q.player)) return;
   if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; }
   if (q.kind === 'spread' && !Array.isArray(ui.spread)) ui.spread = [];
   const card = C(q.card), n = q.kind === 'spread' ? ui.spread.length : ui.picks.size, ok = q.kind === 'spread' ? n === q.total : n >= q.min && n <= q.max;
@@ -727,9 +784,13 @@ document.addEventListener('click', e => {
   if (k === 'whoFirst') return firstSheet();
   if (k === 'setupBack') { meta.setupSide = 0; save(); return render(); }
   if (k === 'ready') return act({ type: 'ready' });
+  if (k === 'readyBot') { if (!S().players[1 - meta.bot].active) return toast('Prima scegli il tuo Pokémon attivo', true);
+    if (!atEnd()) G.toEnd();
+    const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
+  if (k === 'mode') { ui.mode = d.dataset.mode; try { localStorage.setItem(MODE, ui.mode); } catch (_) { } return renderStart(); }
   if (k === 'end') return act({ type: 'endTurn' });
-  if (k === 'back') { G.back(); save(); return afterLog(); }
-  if (k === 'fwd') { G.forward(); save(); return afterLog(); }
+  if (k === 'back') { G.back(); if (meta.bot != null) while (G.line().past.length > 1 && botsMove()) G.back(); save(); return afterLog(); }
+  if (k === 'fwd') { G.forward(); if (meta.bot != null) while (G.line().future.length && botsMove()) G.forward(); save(); return afterLog(); }
   if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
@@ -765,6 +826,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
     A.arch.length ? { kind: 'arch', id: (A.arch[1] || A.arch[0]).id } : { kind: 'preset', id: PRESETS[1].id }];
   ui.tab = A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset';
   ui.side = 0;
+  try { ui.mode = localStorage.getItem(MODE) === 'bot' ? 'bot' : 'two'; } catch (_) { ui.mode = 'two'; }
   fromReport(A);
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
