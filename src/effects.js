@@ -22,7 +22,8 @@ function pickCards(id, { zone, filter = () => true, min = 0, max = 1, prompt, wh
   return { id, ask: (s, db, e, X) => {
     const p = who === 'opp' ? 1 - e.player : e.player, P = s.players[p];
     const pool = from ? from(s, db, e, X) : P[zone];
-    return { kind: 'cards', player: e.player, owner: p, zone, options: pool.filter(i => filter(X.card(s, db, i), s, db, e)), min, max, prompt };
+    const options = pool.filter(i => filter(X.card(s, db, i), s, db, e));
+    return { kind: 'cards', player: e.player, owner: p, zone, options, min: Math.min(min, options.length), max, prompt };   // fewer cards than asked: all of them
   } };
 }
 // choose Pokémon in play

@@ -199,3 +199,14 @@ test('Adventure Lantern è uno Strumento: cerca un’Energia Fuoco base e una La
   assert.ok(names(s, opts(s)).every(n => n === 'Lightning Energy')); s = choose(s, [opts(s)[0]]);
   assert.ok(hand(s, 0, 'Fire Energy') && hand(s, 0, 'Lightning Energy'));
 });
+
+test('una ricerca con meno carte di quelle richieste le prende tutte (Explorer’s Guidance con 1 carta nel mazzo)', () => {
+  let s = ready(deckOf([['Budew', 4], ["Explorer's Guidance", 2]]));
+  const eg = give(s, 0, "Explorer's Guidance"), P = s.players[0]; P.discard.push(...P.deck.splice(1));   // one card left in the deck
+  s = A(s, { type: 'playTrainer', card: eg }).state;
+  assert.equal(s.pending.min, 1);
+  const only = opts(s)[0];
+  s = choose(s, [only]);
+  assert.ok(s.players[0].hand.includes(only));
+  assert.equal(s.players[0].deck.length, 0);
+});
