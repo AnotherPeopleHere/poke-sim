@@ -57,8 +57,8 @@ const handIntoDeck = (who = 'self') => ({ do: (s, db, e, X, log) => {
 const switchIn = (id, who = 'self') => ({ do: (s, db, e, X, log) => {
   const ref = (e.vars[id] || [])[0]; if (!ref) return;
   const p = who === 'opp' ? 1 - e.player : e.player, P = s.players[p], i = +ref.split(':')[2], to = P.bench[i], act = P.active;
-  if (act) { act.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; P.bench[i] = act; } else P.bench.splice(i, 1);
-  P.active = to;
+  if (act) { act.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; X.clearFx(act); P.bench[i] = act; } else P.bench.splice(i, 1);
+  P.active = to; to.cameOn = s.turn;
   log.push(`${P.name}: ${X.top(s, db, to).name} diventa il Pokémon attivo${act ? ` al posto di ${X.top(s, db, act).name}` : ''}`);
 } });
 const coin = id => ({ do: (s, db, e, X, log) => { const h = X.coin(s); e.vars[id] = h; log.push(`Moneta: ${h ? 'testa' : 'croce'}`); } });
@@ -223,6 +223,54 @@ export const EFFECTS = {
     can: (s, db, p, X) => s.players[p].hand.some(i => { const c = X.card(s, db, i); return isPokemon(c) && !ruleBox(c); }) ? null : 'Non hai in mano Pokémon senza Regola',
     steps: [{ id: 'd', ask: (s, db, e, X) => pickCards('d', { zone: 'hand', filter: c => isPokemon(c) && !ruleBox(c), max: 2, prompt: 'Scarta fino a 2 Pokémon senza Regola: peschi 3 carte per ognuno' }).ask(s, db, e, X) },
       discardFromHand('d'), drawN((s, e) => 3 * (e.vars.d || []).length)] },
+  "Xerosic's Machinations": {
+    can: (s, db, p) => s.players[1 - p].hand.length > 3 ? null : 'L’avversario ha già 3 carte o meno in mano',
+    steps: [{ id: 'd', ask: (s, db, e) => { const o = 1 - e.player, O = s.players[o], n = O.hand.length - 3;
+      return n > 0 ? { kind: 'cards', player: o, owner: o, zone: 'hand', options: [...O.hand], min: n, max: n, prompt: `${O.name}: scarta ${n} ${n === 1 ? 'carta' : 'carte'} dalla mano (ne restano 3)` } : null; } },
+      { do: (s, db, e, X, log) => { const O = s.players[1 - e.player], d = e.vars.d || []; d.forEach(i => { X.take(O.hand, i); O.discard.push(i); }); log.push(`${O.name} scarta ${reveal(s, db, X, d)}`); } }] },
+  "Team Rocket's Ariana": { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], all = X.refs(s, e.player).every(r => /^Team Rocket's /.test(X.top(s, db, X.slot(s, r)).name));
+    const k = X.draw(s, e.player, Math.max(0, (all ? 8 : 5) - P.hand.length)); log.push(`${P.name} pesca ${k} ${k === 1 ? 'carta' : 'carte'} (fino a ${all ? 8 : 5})`); } }] },
+  "Team Rocket's Giovanni": {
+    can: (s, db, p, X) => { const P = s.players[p], tr = sl => /^Team Rocket's /.test(X.top(s, db, sl).name); return P.active && tr(P.active) && P.bench.some(tr) ? null : 'Servono un Pokémon del Team Rocket attivo e uno in panchina'; },
+    steps: [pickSlots('m', { where: 'bench', filter: c => /^Team Rocket's /.test(c.name), prompt: 'Quale Pokémon del Team Rocket in panchina diventa attivo?' }), switchIn('m'),
+      { ...pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon della panchina avversaria diventa attivo?' }), when: (s, e) => s.players[1 - e.player].bench.length }, switchIn('t', 'opp')] },
+  "Team Rocket's Archer": {
+    can: (s, db, p) => s.players[p].koTROn === s.turn - 1 ? null : 'Si usa solo se un tuo Pokémon del Team Rocket è andato KO nell’ultimo turno dell’avversario',
+    steps: [handIntoDeck('self'), handIntoDeck('opp'), drawN(5, 'self'), drawN(3, 'opp')] },
+  "Team Rocket's Proton": { steps: [...search('get', c => isBasic(c) && /^Team Rocket's /.test(c.name), 3, 'Cerca fino a 3 Pokémon Base del Team Rocket'), shuffleDeck()] },
+  "Gladion's Final Battle": {
+    can: (s, db, p) => s.players[p].hand.length === 1 ? null : 'Si usa solo se è l’ultima carta della tua mano',
+    steps: [{ do: (s, db, e, X, log) => { s.players[e.player].gladionOn = s.turn; log.push('In questo turno i tuoi Pokémon senza Regola fanno 80 danni in più al Pokémon attivo avversario'); } }] },
+  'Eri': { steps: [
+    { do: (s, db, e, X, log) => { const O = s.players[1 - e.player]; log.push(`${O.name} mostra la mano: ${reveal(s, db, X, O.hand) || 'vuota'}`); } },
+    pickCards('d', { zone: 'hand', who: 'opp', filter: c => trainerKind(c) === 'Item', max: 2, prompt: 'Scarta fino a 2 carte Strumento dalla mano dell’avversario' }),
+    { do: (s, db, e, X, log) => { const O = s.players[1 - e.player], d = e.vars.d || []; d.forEach(i => { X.take(O.hand, i); O.discard.push(i); }); if (d.length) log.push(`${O.name} scarta ${reveal(s, db, X, d)}`); } }] },
+  'Tasty Rice Ball': {
+    can: (s, db, p) => s.players[p].active && s.players[p].active.damage ? null : 'Il tuo Pokémon attivo non ha danni',
+    steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.discard.filter(i => i !== e.card && X.nm(s, db, i) === 'Tasty Rice Ball').length; X.heal(s, db, P.active, 30 + 30 * n, log); } }] },
+  "Explorer's Guidance": { steps: [
+    pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 6), min: 2, max: 2, prompt: 'Le prime 6 carte: 2 vanno in mano, le altre negli scarti' }),
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], six = P.deck.slice(0, 6), get = e.vars.get || [];
+      six.forEach(i => X.take(P.deck, i)); P.hand.push(...get); const d = six.filter(i => !get.includes(i)); P.discard.push(...d);
+      log.push(`${P.name} prende 2 carte e scarta ${reveal(s, db, X, d) || 'niente'}`); } }] },
+  "Colress's Tenacity": { steps: [...search('st', c => trainerKind(c) === 'Stadium', 1, 'Cerca uno Stadio'), ...search('en', isEnergy, 1, 'Cerca un’Energia'), shuffleDeck()] },
+  'Roto-Stick': { steps: [pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 4), filter: c => trainerKind(c) === 'Supporter', max: 4, prompt: 'Le prime 4 carte: prendi le carte Aiuto che vuoi' }), toHand('get', 'deck'), shuffleDeck()] },
+  'Miracle Headset': {
+    can: (s, db, p, X) => s.players[p].discard.some(i => trainerKind(X.card(s, db, i)) === 'Supporter') ? null : 'Negli scarti non ci sono carte Aiuto',
+    steps: [pickCards('get', { zone: 'discard', filter: c => trainerKind(c) === 'Supporter', min: 1, max: 2, prompt: 'Fino a 2 carte Aiuto dagli scarti' }), toHand('get', 'discard')] },
+  'Hassel': {
+    can: (s, db, p) => s.players[p].koOn === s.turn - 1 ? null : 'Si usa solo se un tuo Pokémon è andato KO nell’ultimo turno dell’avversario',
+    steps: [pickCards('get', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 8), max: 3, prompt: 'Le prime 8 carte: fino a 3 vanno in mano' }), toHand('get', 'deck'), shuffleDeck()] },
+  "Janine's Secret Art": {
+    can: (s, db, p, X) => X.refs(s, p).some(r => X.top(s, db, X.slot(s, r)).types.includes('Darkness')) ? null : 'Non hai Pokémon Oscurità in gioco',
+    steps: [pickSlots('to', { filter: c => c.types.includes('Darkness'), max: 2, prompt: 'Fino a 2 tuoi Pokémon Oscurità: ognuno riceve un’Energia Oscurità base dal mazzo' }),
+      { id: 'en', ask: (s, db, e, X) => pickCards('en', { zone: 'deck', filter: basicEnergyOf('Darkness'), max: (e.vars.to || []).length, prompt: 'Le Energie Oscurità base (una per Pokémon, nell’ordine scelto)' }).ask(s, db, e, X) },
+      { do: (s, db, e, X, log) => { const P = s.players[e.player], en = e.vars.en || [], refs = e.vars.to || [];
+        en.forEach((i, k) => { const sl = X.slot(s, refs[k]); X.take(P.deck, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`);
+          if (sl === P.active) X.setCond(s, db, sl, 'poisoned', log); }); } }, shuffleDeck()] },
+  "Larry's Skill": { steps: [
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.hand.length; P.discard.push(...P.hand.splice(0)); log.push(`${P.name} scarta la mano (${n})`); } },
+    ...search('pk', isPokemon, 1, 'Cerca un Pokémon'), ...search('su', c => trainerKind(c) === 'Supporter', 1, 'Cerca una carta Aiuto'), ...search('en', isBasicEnergy, 1, 'Cerca un’Energia base'), shuffleDeck()] },
   'Premium Power Pro': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; P.proBoostN = P.proBoostOn === s.turn ? (P.proBoostN || 1) + 1 : 1; P.proBoostOn = s.turn;
     log.push(`In questo turno gli attacchi dei Pokémon Lotta di ${P.name} fanno ${30 * P.proBoostN} danni in più al Pokémon attivo`); } }] },
 };

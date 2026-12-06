@@ -10,11 +10,11 @@
 // e.ref is the Pokémon that uses the Ability / attacks ("0:active", "1:bench:2").
 
 import { isPokemon, isBasic, isEvolution, isBasicEnergy, energyProvides } from './cards.js';
-import { ruleBox, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, drawN, switchIn, coin, search } from './effects.js';
+import { ruleBox, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, drawN, switchIn, coin, search, toBench } from './effects.js';
 
 const me = (s, e, X) => X.slot(s, e.ref);
 // the attacks that copy other attacks cannot copy each other
-const COPY = new Set(['Night Joker', 'Seek Inspiration']);
+const COPY = new Set(['Night Joker', 'Seek Inspiration', 'Gemstone Mimicry']);
 const opp = e => 1 - e.player;
 const energyCount = (s, db, X, slot, type) => slot.energy.filter(i => energyProvides(X.card(s, db, i)).includes(type)).length;
 const inPlay = (s, p) => [s.players[p].active, ...s.players[p].bench].filter(Boolean);
@@ -27,6 +27,7 @@ const counters = (s, db, X, slot, n, log, who) => {
   const e = s.effect, by = e ? e.player : null, foe = by != null && X.ownerOf(s, slot) !== by;
   if (foe && X.countersBlocked(s, db, slot, by)) return log.push(`${X.top(s, db, slot).name} è protetto da Battle Cage`);
   if (foe && e.kind === 'attack' && X.shielded(s, db, slot)) return log.push(`${X.top(s, db, slot).name} è protetto dagli effetti degli attacchi`);
+  if (foe && e.kind === 'ability' && X.ownAbility(s, db, slot, "Hide 'n' Sneak")) return log.push(`${X.top(s, db, slot).name} è protetto dagli effetti delle Abilità (Hide 'n' Sneak)`);
   slot.damage += n * 10; log.push(`${n} ${n === 1 ? 'segnalino' : 'segnalini'} danno su ${X.top(s, db, slot).name}${who ? ` di ${who}` : ''}`); };
 const lockNext = (field, extra = {}) => ({ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {}))[field] = { on: s.turn + 2, ...extra }; } });
 
@@ -52,6 +53,12 @@ const energyToBench = () => [
   { when: (s, e) => (e.vars.en || []).length, ...pickSlots('to', { where: 'bench', prompt: 'Su quale Pokémon della panchina?' }) },
   { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const sl = me(s, e, X), to = X.slot(s, e.vars.to[0]); X.take(sl.energy, i); to.energy.push(i); log.push(`${X.nm(s, db, i)} passa a ${X.top(s, db, to).name}`); } }];
 const coinShield = [coin('h'), { do: (s, db, e, X, log) => { if (!e.vars.h) return; const sl = me(s, e, X); (sl.fx || (sl.fx = {})).shieldOn = s.turn + 1; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} è protetto da danni ed effetti degli attacchi`); } }];
+// how many Pokémon with Hide 'n' Sneak are in the discard pile
+const sneakers = (s, db, e, X) => s.players[e.player].discard.filter(i => X.card(s, db, i).abilities?.some(a => a.name === "Hide 'n' Sneak")).length;
+const drawOne = n => ({ steps: [drawN(n)] });
+const callForFamily = { steps: [...toBench('get', isBasic, 2, 'Cerca fino a 2 Pokémon Base da mettere in panchina'), shuffleDeck()] };
+const coinPlus = (base, more) => ({ damage: (s, db, e, X, log) => { const h = X.coin(s); log.push(`Moneta: ${h ? `testa, +${more}` : 'croce'}`); return h ? base + more : base; } });
+const anyCard = { steps: [...search('get', () => true, 1, 'Puoi cercare una carta qualsiasi'), shuffleDeck()] };
 const noAttackNext = { do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } };
 
 export const ABILITIES = {
@@ -113,6 +120,26 @@ export const ABILITIES = {
   'Psyduck|Damp': { passive: true },
   'Meganium|Wild Growth': { passive: true },
   'Dipplin|Festival Lead': { passive: true },
+  'Goldeen|Festival Lead': { passive: true },
+  'Seaking|Festival Lead': { passive: true },
+  "Poltchageist|Hide 'n' Sneak": { passive: true },
+  "Shuppet|Hide 'n' Sneak": { passive: true },
+  "Banette|Hide 'n' Sneak": { passive: true },
+  "Sinistcha|Hide 'n' Sneak": { passive: true },
+  'Poltchageist|Storehouse Hideaway': { passive: true },
+  "Team Rocket's Articuno|Repelling Veil": { passive: true },
+  'Crustle|Mysterious Rock Inn': { passive: true },
+  'Rabsca|Spherical Shield': { passive: true },
+  'Yveltal|Life-Locked': { passive: true },
+  'Toxtricity|Sinister Surge': { once: 'self',
+    can: (s, db, p, X) => s.players[p].bench.some(b => X.top(s, db, b).types.includes('Darkness')) ? null : 'Non hai Pokémon Oscurità in panchina',
+    steps: [pickCards('en', { zone: 'deck', filter: basicEnergyOf('Darkness'), max: 1, prompt: 'Cerca un’Energia Oscurità base' }),
+      { when: (s, e) => (e.vars.en || []).length, ...pickSlots('to', { where: 'bench', filter: c => c.types.includes('Darkness'), prompt: 'A quale Pokémon Oscurità in panchina? (riceve 2 segnalini danno)' }) },
+      { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const P = s.players[e.player], to = X.slot(s, e.vars.to[0]); X.take(P.deck, i); to.energy.push(i); to.damage += 20;
+        log.push(`${X.nm(s, db, i)} a ${X.top(s, db, to).name}, che riceve 2 segnalini danno`); } }, shuffleDeck()] },
+  'Thwackey|Boom Boom Groove': { once: 'self',
+    can: (s, db, p, X) => s.players[p].active && X.ownAbility(s, db, s.players[p].active, 'Festival Lead') ? null : 'Il tuo Pokémon attivo deve avere l’Abilità Festival Lead',
+    steps: anyCard.steps },
   'Kyurem|Plasma Bane': { passive: true },
   'Annihilape|Durable Body': { passive: true },
   'Genesect|ACE Nullifier': { passive: true },
@@ -276,6 +303,65 @@ Object.assign(ATTACKS, {
   'Celebi|Traverse Time': { steps: [...search('get', c => (c.supertype === 'Pokemon' && c.types.includes('Grass')) || (c.supertype === 'Trainer' && c.subtypes.includes('Stadium')), 3, 'Cerca fino a 3 tra Pokémon Erba e Stadi'), shuffleDeck()] },
   'Hariyama|Wild Press': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); sl.damage += 70; log.push(`${X.top(s, db, sl).name} si fa anche 70 danni`); } }] },
   'Mega Skarmory ex|Sonic Ripper': { steps: [allEnergy('deck'), pickSlots('t', { side: 'opp', prompt: 'Quale Pokémon dell’avversario colpisci? (220 danni)' }), hitChosen('t', 220)] },
+  'Drilbur|Call for Family': callForFamily,
+  'Toxel|Call for Family': callForFamily,
+  'Yveltal|Clutch': { steps: [onDefending((fx, s, t, log) => { fx.noRetreatOn = s.turn + 1; log.push(`Nel prossimo turno ${t.name} non può ritirarsi`); })] },
+  'Dhelmise|Bind Down': { steps: [onDefending((fx, s, t, log) => { fx.noRetreatOn = s.turn + 1; log.push(`Nel prossimo turno ${t.name} non può ritirarsi`); })] },
+  'Poltchageist|Furtive Drop': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a) counters(s, db, X, a, 1, log); } }] },
+  'Mega Starmie ex|Jetting Blow': { steps: [pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon in panchina colpisci? (50 danni)' }), hitChosen('t', 50)] },
+  'Mega Starmie ex|Nebula Beam': { noWR: true, ignoreEffects: true },
+  "Team Rocket's Articuno|Dark Frost": { damage: (s, db, e, X) => 60 + (me(s, e, X).energy.some(i => X.nm(s, db, i) === "Team Rocket's Energy") ? 60 : 0) },
+  "Team Rocket's Mimikyu|Gemstone Mimicry": { steps: [
+    { id: 'atk', ask: (s, db, e, X) => { const a = s.players[opp(e)].active, c = a && X.top(s, db, a); if (!c || !c.subtypes.includes('Tera')) return null;
+      const l = c.attacks.filter(x => !COPY.has(x.name)); return l.length ? { kind: 'option', player: e.player, options: l.map(x => x.name), labels: l.map(x => `${x.name}${x.damage ? ' · ' + x.damage : ''}${x.text ? ' — ' + x.text : ''}`), min: 1, max: 1, prompt: `Quale attacco di ${c.name} usi?` } : null; } },
+    { do: (s, db, e, X, log) => { const n = (e.vars.atk || [])[0]; if (!n) return log.push('Il Pokémon attivo dell’avversario non è un Pokémon Tera: l’attacco non fa nulla'); X.useAttackOf(s, db, e, X.top(s, db, s.players[opp(e)].active), n, log); } }] },
+  'Banette|Puppet Pull': anyCard,
+  'Greninja ex|Shinobi Blade': anyCard,
+  'Azurill|Bouncy-Bounce Charge': { steps: [pickCards('en', { zone: 'deck', filter: c => c.supertype === 'Energy', max: 1, prompt: 'Cerca un’Energia da assegnare a un Pokémon in panchina' }),
+    { when: (s, e) => (e.vars.en || []).length && s.players[e.player].bench.length, ...pickSlots('to', { where: 'bench', prompt: 'A quale Pokémon in panchina?' }) },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0], r = (e.vars.to || [])[0]; if (!i || !r) return; const sl = X.slot(s, r); X.take(s.players[e.player].deck, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); } }, shuffleDeck()] },
+  'Riolu|Quick Attack': coinPlus(10, 20),
+  'Goldeen|Whirlpool': { steps: [coin('h'),
+    { when: (s, e) => e.vars.h, id: 'en', ask: (s, db, e, X) => { const a = s.players[opp(e)].active; return a && a.energy.length && !X.shielded(s, db, a) ? { kind: 'cards', player: e.player, owner: opp(e), zone: 'attached', options: [...a.energy], min: 1, max: 1, prompt: 'Quale Energia scarti dal Pokémon attivo avversario?' } : null; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const O = s.players[opp(e)]; X.take(O.active.energy, i); O.discard.push(i); log.push(`${X.nm(s, db, i)} viene scartata`); } }] },
+  'Seaking|Rapid Draw': drawOne(2),
+  'Dwebble|Ascension': { steps: [pickCards('evo', { zone: 'deck', filter: (c, s, db, e) => c.evolvesFrom === 'Dwebble', max: 1, prompt: 'Cerca un Pokémon che si evolve da Dwebble' }),
+    { do: (s, db, e, X, log) => { const i = (e.vars.evo || [])[0]; if (!i) return; const sl = me(s, e, X); X.take(s.players[e.player].deck, i); sl.cards.push(i); sl.evolvedTurn = s.turn; X.clearFx(sl); log.push(`Dwebble si evolve in ${X.nm(s, db, i)}`); } }, shuffleDeck()] },
+  'Crustle|Superb Scissors': { ignoreEffects: true },
+  'Sinistcha|Matcha Spin': { steps: [{ do: (s, db, e, X, log) => { const n = sneakers(s, db, e, X); if (n < 6) return log.push(`Negli scarti ci sono ${n} Pokémon con Hide 'n' Sneak (ne servono 6): l’attacco non fa nulla`);
+    X.refs(s, opp(e)).forEach(r => counters(s, db, X, X.slot(s, r), 4, log)); } }] },
+  'Sinistcha|Cursed Drop': { steps: [spread('c', 4, (s, db, e, X) => X.refs(s, opp(e)), 'Distribuisci 4 segnalini danno sui Pokémon dell’avversario'),
+    { do: (s, db, e, X, log) => { const cnt = {}; (e.vars.c || []).forEach(r => cnt[r] = (cnt[r] || 0) + 1); Object.entries(cnt).forEach(([r, n]) => counters(s, db, X, X.slot(s, r), n, log)); } }] },
+  'Dhelmise|Vengeful Anchor': { damage: (s, db, e, X, log) => { const ok = sneakers(s, db, e, X) >= 4; if (ok) log.push("4 o più Pokémon con Hide 'n' Sneak negli scarti: +140"); return ok ? 170 : 30; } },
+  'Mega Lopunny ex|Gale Thrust': { damage: (s, db, e, X, log) => { const ok = me(s, e, X).cameOn === s.turn; if (ok) log.push('È passato dalla panchina al posto attivo in questo turno: +170'); return ok ? 230 : 60; } },
+  'Mega Lopunny ex|Spiky Hopper': { ignoreEffects: true },
+  'Froakie|Collect': drawOne(1),
+  'Torchic|Collect': drawOne(1),
+  'Rellor|Collect': drawOne(1),
+  'Frogadier|Summoning Jutsu': { steps: [...search('get', isPokemon, 3, 'Cerca fino a 3 Pokémon'), shuffleDeck()] },
+  'Greninja ex|Mirage Barrage': { steps: [
+    { id: 'en', ask: (s, db, e, X) => { const o = me(s, e, X).energy, n = Math.min(2, o.length); return n ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: n, max: n, prompt: 'Quali 2 Energie scarta Greninja ex?' } : null; } },
+    { do: (s, db, e, X, log) => { const sl = me(s, e, X), P = s.players[e.player], d = e.vars.en || []; d.forEach(i => { X.take(sl.energy, i); P.discard.push(i); }); log.push(`Greninja ex scarta ${reveal(s, db, X, d) || 'niente'}`); } },
+    { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(2, o.length), max: 2, prompt: 'Scegli 2 Pokémon dell’avversario (120 danni a ciascuno)' } : null; } },
+    { do: (s, db, e, X, log) => (e.vars.t || []).map(r => X.slot(s, r)).forEach(sl => X.hit(s, db, e, sl, 120, log)) }] },
+  'Moltres|Fighting Wings': { damage: (s, db, e, X) => { const a = s.players[opp(e)].active; return a && X.top(s, db, a).subtypes.includes('ex') ? 110 : 20; } },
+  "Team Rocket's Murkrow|Deceit": { steps: [...search('get', c => c.supertype === 'Trainer' && c.subtypes.includes('Supporter'), 1, 'Cerca una carta Aiuto'), shuffleDeck()] },
+  "Team Rocket's Murkrow|Torment": { steps: [
+    { id: 'a', ask: (s, db, e, X) => { const a = s.players[opp(e)].active; if (!a || X.shielded(s, db, a)) return null; const c = X.top(s, db, a);
+      return c.attacks.length ? { kind: 'option', player: e.player, options: c.attacks.map(x => x.name), labels: c.attacks.map(x => x.name), min: 1, max: 1, prompt: `Quale attacco di ${c.name} non potrà usare nel prossimo turno?` } : null; } },
+    { do: (s, db, e, X, log) => { const n = (e.vars.a || [])[0], a = s.players[opp(e)].active; if (!n || !a) return; (a.fx || (a.fx = {})).lock = { name: n, on: s.turn + 1 }; log.push(`Nel prossimo turno ${X.top(s, db, a).name} non può usare ${n}`); } }] },
+  "Team Rocket's Honchkrow|Rocket Feathers": { manual: true, steps: [
+    pickCards('d', { zone: 'hand', filter: c => c.supertype === 'Trainer' && c.subtypes.includes('Supporter') && /Team Rocket/.test(c.name), max: 60, prompt: 'Quanti Aiuti del Team Rocket scarti dalla mano? (60 danni ciascuno)' }),
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], d = e.vars.d || []; d.forEach(i => { X.take(P.hand, i); P.discard.push(i); }); log.push(`${P.name} scarta ${d.length} Aiuti del Team Rocket`); X.hit(s, db, e, s.players[opp(e)].active, 60 * d.length, log); } }] },
+  "Team Rocket's Porygon|Hacking": { steps: [
+    pickCards('m', { zone: 'hand', min: 1, max: 1, prompt: 'Scarta una carta dalla mano' }),
+    { do: (s, db, e, X, log) => { const i = (e.vars.m || [])[0]; if (!i) return; const P = s.players[e.player]; X.take(P.hand, i); P.discard.push(i); log.push(`${P.name} scarta ${X.nm(s, db, i)}`); } },
+    { id: 'o', ask: (s, db, e) => { const o = opp(e), O = s.players[o]; return (e.vars.m || []).length && O.hand.length ? { kind: 'cards', player: o, owner: o, zone: 'hand', options: [...O.hand], min: 1, max: 1, prompt: `${O.name}: scarta una carta dalla mano` } : null; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.o || [])[0]; if (!i) return; const O = s.players[opp(e)]; X.take(O.hand, i); O.discard.push(i); log.push(`${O.name} scarta ${X.nm(s, db, i)}`); } }] },
+  "Team Rocket's Porygon2|R Command": { damage: (s, db, e, X) => 20 * s.players[e.player].discard.filter(i => { const c = X.card(s, db, i); return c.supertype === 'Trainer' && c.subtypes.includes('Supporter') && /Team Rocket/.test(c.name); }).length },
+  'Rellor|Slight Intrusion': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); sl.damage += 10; log.push(`${X.top(s, db, sl).name} si fa anche 10 danni`); } }] },
+  'Rabsca|Psychic': { damage: (s, db, e) => { const a = s.players[opp(e)].active; return 10 + 30 * (a ? a.energy.length : 0); } },
+  'Buneary|Charm': { steps: [onDefending((fx, s, t, log) => { fx.weak = { on: s.turn + 1, amount: 20 }; log.push(`Nel prossimo turno gli attacchi di ${t.name} fanno 20 danni in meno`); })] },
   'Fan Rotom|Assault Landing': { damage: (s, db, e, X, log) => { if (!s.stadium) log.push('Non c’è uno Stadio in gioco: l’attacco non fa nulla'); return s.stadium ? 70 : 0; } },
 });
 

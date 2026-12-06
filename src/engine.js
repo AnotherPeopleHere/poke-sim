@@ -75,6 +75,8 @@ export function abilitiesOn(s, db, slot) {
 const abilityBlockedBy = (s, db, slot) => abilitiesOn(s, db, slot) ? '' : stadiumName(s, db);
 // passive Abilities: is there a Pokémon with this name in play for player p, with its Abilities working?
 const passive = (s, db, p, name) => inPlayOf(s, p).some(sl => slotTop(s, db, sl).name === name && abilitiesOn(s, db, sl));
+// does this Pokémon have this Ability, working?
+const ownAbility = (s, db, slot, ability) => slotTop(s, db, slot).abilities.some(a => a.name === ability) && abilitiesOn(s, db, slot);
 // is there a Pokémon of player p in play with this Ability, working?
 const hasAbility = (s, db, p, ability) => p != null && inPlayOf(s, p).some(sl => slotTop(s, db, sl).abilities.some(a => a.name === ability) && abilitiesOn(s, db, sl));
 const hasRuleBox = c => c.subtypes.some(t => ['ex', 'V', 'VSTAR', 'VMAX', 'GX', 'MEGA', 'Radiant'].includes(t));
@@ -109,7 +111,12 @@ export function benchMax(s, db, p) {
 // Mist Energy (and Rocky Fighting Energy on a Fighting Pokémon): the effects of the opponent's attacks do nothing to it
 export function shieldedFromEffects(s, db, slot) {
   const n = energyNames(s, db, slot);
-  return (slot.fx || {}).shieldOn === s.turn || n.includes('Mist Energy') || (n.includes('Rocky Fighting Energy') && slotTop(s, db, slot).types.includes('Fighting'));
+  const t = slotTop(s, db, slot), p = ownerOf(s, slot), bench = p != null && s.players[p].active !== slot;
+  return (slot.fx || {}).shieldOn === s.turn || n.includes('Mist Energy') || (n.includes('Rocky Fighting Energy') && t.types.includes('Fighting'))
+    || ownAbility(s, db, slot, "Hide 'n' Sneak")   // Shuppet, Banette, Poltchageist, Sinistcha (also from Abilities)
+    || (bench && ownAbility(s, db, slot, 'Storehouse Hideaway'))
+    || (bench && hasAbility(s, db, p, 'Spherical Shield'))   // Rabsca: the Benched Pokémon
+    || (isBasic(t) && /^Team Rocket's /.test(t.name) && hasAbility(s, db, p, 'Repelling Veil'));
 }
 // Battle Cage: no damage counters on Benched Pokémon from the effects of the opponent's attacks and Abilities
 export function countersBlocked(s, db, slot, byPlayer) {
@@ -183,6 +190,8 @@ function setCond(s, db, slot, cond, log, fromOpponentAttack) {
 }
 // heal (Legendary Trench: twice as much)
 function heal(s, db, slot, n, log) {
+  const p = ownerOf(s, slot);
+  if (p != null && s.players[p].active === slot && hasAbility(s, db, other(p), 'Life-Locked')) { log.push(`${slotTop(s, db, slot).name} non può essere curato (Life-Locked)`); return 0; }
   const t = stadiumName(s, db) === 'Legendary Trench' ? 2 * n : n, h = Math.min(t, slot.damage); slot.damage -= h;
   log.push(`${slotTop(s, db, slot).name} cura ${h} danni${t !== n ? ' (Legendary Trench: il doppio)' : ''}`); return h;
 }
@@ -213,6 +222,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
     if (stadiumName(s, db) === 'Postwick' && /^Hop's /.test(a.name)) add(30, 'Postwick');
     if (a.types.includes('Lightning')) { const v = energyNames(s, db, attackerSlot).filter(n => n === 'Voltaic Lightning Energy').length; if (v) add(20 * v, 'Voltaic Lightning Energy'); }
     if (ap != null && s.players[ap].proBoostOn === s.turn && a.types.includes('Fighting')) add(30 * (s.players[ap].proBoostN || 1), 'Premium Power Pro');
+    if (ap != null && s.players[ap].gladionOn === s.turn && !hasRuleBox(a)) add(80, "Gladion's Final Battle");
     const bx = ap != null && s.players[ap].vsEx;   // Black Belt's Training, Kieran: more damage to the Active Pokémon ex (and V)
     if (bx && bx.on === s.turn) { if (d.subtypes.includes('ex')) add(bx.ex, bx.why); else if (d.subtypes.includes('V') && bx.v) add(bx.v, bx.why); }
   }
@@ -221,6 +231,11 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   const dfx = defenderSlot.fx || {};
   if (dmg > 0 && opts.attack && !opts.ignoreEffects && dfx.shieldOn === s.turn) return { dmg: 0, notes: ['protetto da tutti i danni e gli effetti degli attacchi'] };
   if (dmg > 0 && opts.attack && !opts.ignoreEffects && dfx.shieldBasicOn === s.turn && isBasic(a)) return { dmg: 0, notes: ['protetto dai danni dei Pokémon Base'] };
+  if (dmg > 0 && opts.attack && dp != null && dp !== ap) {
+    if (!active && ownAbility(s, db, defenderSlot, 'Storehouse Hideaway')) return { dmg: 0, notes: ['Storehouse Hideaway: nessun danno in panchina'] };
+    if (!active && hasAbility(s, db, dp, 'Spherical Shield')) return { dmg: 0, notes: ['Spherical Shield: nessun danno in panchina'] };
+    if (a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Mysterious Rock Inn')) return { dmg: 0, notes: ['Mysterious Rock Inn: nessun danno dai Pokémon ex'] };
+  }
   // Shaymin, Flower Curtain: no damage to the Benched Pokémon without a Rule Box
   if (dmg > 0 && opts.attack && !active && dp != null && dp !== ap && !hasRuleBox(d) && hasAbility(s, db, dp, 'Flower Curtain')) return { dmg: 0, notes: ['Flower Curtain: nessun danno in panchina'] };
   let weak = d.weakness;
@@ -281,7 +296,8 @@ function checkKOs(s, db, log) {
       P.discard.push(...slot.cards, ...slot.energy, ...slot.tools);
       if (zone === 'active') P.active = null; else P.bench.splice(P.bench.indexOf(slot), 1);
       P.koOn = s.turn;
-      if (slot.hitOn === s.turn && p !== s.current) P.koAttackOn = s.turn;   // by damage from an attack (Orichalcum Fang)   // for “if any of your Pokémon were Knocked Out during your opponent's last turn”
+      if (slot.hitOn === s.turn && p !== s.current) P.koAttackOn = s.turn;
+      if (/^Team Rocket's /.test(top.name)) P.koTROn = s.turn;   // by damage from an attack (Orichalcum Fang)   // for “if any of your Pokémon were Knocked Out during your opponent's last turn”
       const O = s.players[other(p)], n = Math.min(prizes, O.prizes.length);
       O.hand.push(...O.prizes.splice(0, n));
       log.push(`${top.name} di ${whoName(s, p)} va KO: ${whoName(s, other(p))} prende ${n} ${n === 1 ? 'premio' : 'premi'}`);
@@ -465,7 +481,7 @@ H.playTrainer = (s, db, a, log) => {
   if (fx && fx.can) { const w = fx.can(s, db, p, X); if (w) no(w); }
   if (kind === 'Supporter') {
     if (P.used.supporter) no('Hai già giocato una carta Aiuto in questo turno');
-    if (p === s.first && isFirstTurnOf(s, p)) no('Chi inizia non può giocare carte Aiuto nel primo turno');
+    if (p === s.first && isFirstTurnOf(s, p) && c.name !== "Team Rocket's Proton") no('Chi inizia non può giocare carte Aiuto nel primo turno');
     take(P.hand, a.card); P.discard.push(a.card); P.used.supporter = true; if (/Team Rocket/.test(c.name)) P.used.trSupporter = true;
     log.push(`${P.name} gioca ${c.name} (Aiuto)`);
   } else if (kind === 'Stadium') {
@@ -502,7 +518,7 @@ export const X = {
   canPay: (s, db, e, c) => canPay(s, db, e, c), passive: (s, db, p, n) => passive(s, db, p, n),
   bench: (s, db, p, iid, log) => toBenchSlot(s, db, p, iid, log), benchMax: (s, db, p) => benchMax(s, db, p), setCond: (s, db, sl, c, log, opp) => setCond(s, db, sl, c, log, opp),
   heal: (s, db, sl, n, log) => heal(s, db, sl, n, log), shielded: (s, db, sl) => shieldedFromEffects(s, db, sl), countersBlocked: (s, db, sl, by) => countersBlocked(s, db, sl, by),
-  energyOfType: (s, db, sl, t) => energyOfType(s, db, sl, t), hasAbility: (s, db, p, n) => hasAbility(s, db, p, n), isFirstTurnOf: (s, p) => isFirstTurnOf(s, p),
+  energyOfType: (s, db, sl, t) => energyOfType(s, db, sl, t), ownAbility: (s, db, sl, n) => ownAbility(s, db, sl, n), hasAbility: (s, db, p, n) => hasAbility(s, db, p, n), isFirstTurnOf: (s, p) => isFirstTurnOf(s, p),
   // attack damage from a step (attacks whose damage depends on a choice: “you may discard… to do more damage”)
   hit: (s, db, e, target, base, log, name) => { if (!target || base <= 0) return; const r = dealDamage(s, db, X.slot(s, e.ref), target, base, log, { attack: name || e.name.split('|')[1] });
     log.push(`${r.dmg} danni a ${slotTop(s, db, target).name}${r.notes.length ? ` (${r.notes.join(', ')})` : ''}`); }, stadiumName: (s, db) => stadiumName(s, db), evolveChecks: (s, p, sl, what, into, db) => evolveChecks(s, p, sl, what, into, db),
@@ -570,7 +586,7 @@ H.retreat = (s, db, a, log) => {
   if (pay.length < cost && !a.free) no(`Per ritirarti servono ${cost} Energie (ne hai scelte ${pay.length})`);
   for (const e of pay) { take(act.energy, e); P.discard.push(e); }
   clearFx(act);
-  P.bench[a.bench] = act; P.active = to; P.used.retreat = true;
+  P.bench[a.bench] = act; P.active = to; to.cameOn = s.turn; P.used.retreat = true;
   log.push(`${P.name} ritira ${slotTop(s, db, act).name}${pay.length ? ` (scarta ${pay.map(e => nm(s, db, e)).join(', ')})` : ''}: attivo ${slotTop(s, db, to).name}`);
 };
 
@@ -580,7 +596,7 @@ H.switch = (s, db, a, log) => {
   const P = s.players[a.player], act = P.active, to = P.bench[a.bench];
   if (!to) no('Scegli un Pokémon della panchina');
   if (act) { clearFx(act); P.bench[a.bench] = act; } else P.bench.splice(a.bench, 1);
-  P.active = to;
+  P.active = to; to.cameOn = s.turn;
   log.push(`${P.name}: ${slotTop(s, db, to).name} diventa il Pokémon attivo${act ? ` al posto di ${slotTop(s, db, act).name}` : ''}`);
 };
 
@@ -589,7 +605,7 @@ H.promote = (s, db, a, log) => {
   if (!s.pending || s.pending.type !== 'promote' || !s.pending.players.includes(a.player)) no('Non c’è un Pokémon da sostituire');
   const P = s.players[a.player], to = P.bench[a.bench];
   if (!to) no('Scegli un Pokémon della panchina');
-  P.bench.splice(a.bench, 1); P.active = to;
+  P.bench.splice(a.bench, 1); P.active = to; to.cameOn = s.turn;
   s.pending.players = s.pending.players.filter(p => p !== a.player); if (!s.pending.players.length) s.pending = null;
   log.push(`${P.name} promuove ${slotTop(s, db, to).name} a Pokémon attivo`);
 };
