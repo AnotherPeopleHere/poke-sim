@@ -83,6 +83,12 @@ function copyBest(s, db, p, attRef, defRef, only = null) {
       if (!best || sc > best.sc) best = { sc, e, ref: r, atk: a.name }; } });
   return best;
 }
+// a deck that attacks with Night Joker (N's Zoroark ex): what it knows from its own list (the guide of the deck:
+// Zorua first on the Bench, one N's Zekrom as the attack to copy, the Energy on Zoroark, Trade never discards the key pieces)
+const copier = c => isPokemon(c) && c.attacks.some(a => COPY_N.has(a.name));
+const copySource = c => isPokemon(c) && /^N's /.test(c.name) && !copier(c) && c.attacks.some(a => printed(c, a) >= 150);
+const copyDeck = (s, db, p) => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(copier);
+const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s, r)))).length;
 // the best attack this Pokémon could use now against a target (ready = it has the Energy for it)
 function bestAttack(s, db, p, attRef, defRef) {
   const sl = slotOf(s, attRef); if (!sl) return null;
@@ -99,6 +105,8 @@ function bestAttack(s, db, p, attRef, defRef) {
 // how much an Energy (iid) on this Pokémon helps: an attack it makes possible now, or one it brings closer (also of its evolutions)
 function energyGain(s, db, p, ref, iid) {
   const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
+  if (copySource(t) && copyDeck(s, db, p) && ref.includes('bench')) return 0;   // N's Zekrom lends its attack: it needs no Energy
+  const lead = copier(t) && copyDeck(s, db, p) ? 25 : 0;   // the Energy goes on N's Zoroark ex, the attacker of the deck
   const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])], T = deckTypes(s, db, p);
   for (const [f, w, now] of forms) for (const atk of (now ? attacksOf(s, db, sl) : f.attacks)) {
     if (!feasible(T, atk.cost)) continue;
@@ -108,7 +116,7 @@ function energyGain(s, db, p, ref, iid) {
     // closer to an attack: better on the Pokémon that already has Energy (one attacker at a time) and on the Active
     else if (!after && cost.length > have.length && (cost.includes(energyProvides(en)[0]) || cost.includes('Colorless'))) sc = Math.max(sc, d * w * 0.3 + 1 + have.length * 15 + (ref.includes('active') ? 15 : 0));
   }
-  return sc;
+  return sc ? sc + lead : 0;
 }
 // how useful a Pokémon in play is to the bot (to take Energy away from the least useful one)
 const slotValue = (s, db, p, ref) => { const sl = slotOf(s, ref); return potential(s, db, p, top(s, db, sl)) + (ref.includes('active') ? 20 : 0) + sl.energy.length * 10; };
@@ -121,6 +129,11 @@ const fromHandBench = (s, db, p, c) => c.abilities.some(ab => (ABILITIES[`${c.na
 function want(s, db, p, iid) {
   const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
   if (!c) return 0;
+  if (copyDeck(s, db, p)) {
+    if (copySource(c)) return inPlayOf(s, db, p, copySource) ? 7.5 : 10;   // N's Zekrom: the damage of the deck
+    if (c.name === 'Night Stretcher') return 7.5;
+    if (/Poffin|Nest Ball/.test(c.name) && inPlayOf(s, db, p, x => copier(x) || futureForms(s, db, p, x).some(copier)) >= 3) return 1;   // the board is there: the first card to Trade away
+  }
   if (isPokemon(c)) {
     // a thin board loses to one knock out: Basics first while there are few Pokémon in play
     if (isBasic(c) || fromHandBench(s, db, p, c)) return (P.bench.length >= benchMax(s, db, p) ? 2 : P.bench.length < 2 ? 9.5 : P.bench.length < 3 ? 7 : 6) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
@@ -286,7 +299,10 @@ function turn(s, db, p, mem) {
       const a = once(`ab:${sl.cards[0]}:${ab.name}:${tried.abRound || 0}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
   // 2. Basic Pokémon on the Bench
   // a second copy of a Pokémon ex already in play waits in the hand when the Bench is filling up (room for the attackers, fewer prizes exposed)
-  const spare = c => P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name);
+  const cd = copyDeck(s, db, p), noSource = cd && !inPlayOf(s, db, p, copySource);
+  const spare = c => (P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name))
+    // Night Joker decks: the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities
+    || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier));
   for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
   // 2b. Pokémon that go onto the Bench from the hand with their own Ability (Talonflame ex)
   for (const i of P.hand) { const c = card(s, db, i); if (!isPokemon(c) || P.bench.length >= benchMax(s, db, p)) continue;
