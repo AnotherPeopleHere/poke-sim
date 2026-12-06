@@ -1,0 +1,351 @@
+// The bot: plays one side of the game by itself. Level 1 (rules of thumb) with a little look-ahead on the attacks.
+// It never peeks: it decides only with what a real player on its side would know (its own hand, the board, the discard
+// piles, the cards an effect lets it look at, the list of its own deck). The engine is used only to ask whether a move
+// is allowed; the damage of an attack is estimated on a copy of the game with a DIFFERENT random generator, so it does not
+// know in advance how a coin will land.
+//
+//   botMove(state, db, p, mem) → the next action for player p, or null when it has nothing to do now
+// mem is a small object kept between calls (what it already tried in this turn, its plan): pass the same one every time.
+import { apply, RuleError, X, attacksOf, attackCost, canAttack, canPay, damageAgainst, hpOf, retreatCost, benchMax } from './engine.js';
+import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
+import { EFFECTS, STADIUM_USES } from './effects.js';
+import { ABILITIES, ATTACKS } from './pokemon.js';
+
+const other = p => 1 - p;
+const card = (s, db, iid) => db.get(s.instances[iid]);
+const top = (s, db, slot) => card(s, db, slot.cards[slot.cards.length - 1]);
+const refsOf = (s, p) => [...(s.players[p].active ? [`${p}:active`] : []), ...s.players[p].bench.map((_, i) => `${p}:bench:${i}`)];
+const slotOf = (s, ref) => { const [p, z, i] = ref.split(':'); return z === 'active' ? s.players[+p].active : s.players[+p].bench[+i]; };
+const left = (s, db, slot) => Math.max(0, hpOf(s, db, slot) - slot.damage);
+
+// would the engine accept this action now? (the result is not looked at: only yes or no)
+function legal(s, db, a) {
+  try { apply(s, a, db); return true; } catch (e) { if (e instanceof RuleError) return false; return false; }
+}
+
+/* ---------- what the bot knows about cards ---------- */
+// the printed damage of an attack (with a rough value for the ones that depend on something)
+function printed(c, a) {
+  const base = parseInt(a.damage, 10) || 0, fx = ATTACKS[`${c.name}|${a.name}`];
+  if (fx && fx.damage) return Math.max(base, 60);
+  return base || (a.text ? 10 : 0);
+}
+const bestPrinted = c => isPokemon(c) ? Math.max(0, ...c.attacks.map(a => printed(c, a))) : 0;
+// the cards of its own deck that the bot knows it has (the list of the deck: hand + deck + prizes, not their order)
+const ownCards = (s, db, p) => { const P = s.players[p]; return [...P.hand, ...P.deck, ...P.prizes].map(i => card(s, db, i)); };
+// what a Pokémon in play can become (its evolutions in the deck list)
+function futureForms(s, db, p, c) {
+  const all = ownCards(s, db, p), out = [];
+  for (const e of all) if (isEvolution(e) && e.evolvesFrom === c.name && !out.some(x => x.name === e.name)) out.push(e);
+  for (const e of [...out]) for (const f of all) if (isEvolution(f) && f.evolvesFrom === e.name && !out.some(x => x.name === f.name)) out.push(f);
+  return out;
+}
+const potential = (s, db, p, c) => Math.max(bestPrinted(c), ...futureForms(s, db, p, c).map(bestPrinted));
+
+/* ---------- damage, estimated without knowing the coins ---------- */
+// attRef attacks defRef with the attack atk: both are moved to the Active Spot in a copy of the game if needed
+function estimate(s, db, p, attRef, defRef, atk, srcName) {
+  const c = structuredClone(s); c.rng = 0x5eed ^ (s.turn * 7919);   // a different generator: no peeking at the real coins
+  const P = c.players[p], O = c.players[other(p)];
+  const swap = (Q, ref) => { if (!ref.includes('bench')) return; const i = +ref.split(':')[2], b = Q.bench[i]; Q.bench[i] = Q.active; Q.active = b; if (!Q.bench[i]) Q.bench.splice(i, 1); };
+  swap(P, attRef); swap(O, defRef);
+  if (!P.active || !O.active) return { dmg: 0, ko: false, prizes: 0 };
+  const name = srcName || top(c, db, P.active).name, key = `${name}|${atk.name}`, fx = ATTACKS[key];
+  let base = parseInt(atk.damage, 10) || 0;
+  if (fx && fx.manual) base = 0;
+  else if (fx && fx.damage) { try { base = fx.damage(c, db, { kind: 'attack', name: key, player: p, ref: `${p}:active`, card: P.active.cards[P.active.cards.length - 1], i: 0, vars: {} }, X, []); } catch (e) { base = parseInt(atk.damage, 10) || 0; } }
+  const flags = fx ? { ignoreEffects: fx.ignoreEffects, noWR: fx.noWR, noWeak: fx.noWeak, noRes: fx.noRes } : {};
+  const dmg = base > 0 ? damageAgainst(c, db, P.active, O.active, base, { attack: atk.name, ...flags }).dmg : 0;
+  const hp = left(c, db, O.active);
+  return { dmg, ko: dmg > 0 && dmg >= hp, prizes: prizeValue(top(c, db, O.active)) + (fx && fx.extraPrize ? 1 : 0), hp };
+}
+// the best attack this Pokémon could use now against a target (ready = it has the Energy for it)
+function bestAttack(s, db, p, attRef, defRef) {
+  const sl = slotOf(s, attRef); if (!sl) return null;
+  let best = null;
+  for (const atk of attacksOf(s, db, sl)) {
+    if (!canAttack(s, db, sl, atk)) continue;
+    const e = estimate(s, db, p, attRef, defRef, atk);
+    const score = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg;
+    if (!best || score > best.score) best = { atk, score, ...e };
+  }
+  return best;
+}
+
+// how much an Energy (iid) on this Pokémon helps: an attack it makes possible now, or one it brings closer (also of its evolutions)
+function energyGain(s, db, p, ref, iid) {
+  const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
+  const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])];
+  for (const [f, w, now] of forms) for (const atk of (now ? attacksOf(s, db, sl) : f.attacks)) {
+    const cost = now ? attackCost(s, db, sl, atk) : atk.cost, d = printed(f, atk), have = sl.energy.filter(i => i !== iid);
+    const before = canPay(s, db, have, cost, sl), after = canPay(s, db, [...have, iid], cost, sl);
+    if (!before && after) sc = Math.max(sc, d * w * (ref.includes('active') ? 1.5 : 1) + 20);
+    else if (!after && cost.length > have.length && (cost.includes(energyProvides(en)[0]) || cost.includes('Colorless'))) sc = Math.max(sc, d * w * 0.3 + 1);
+  }
+  return sc;
+}
+// how useful a Pokémon in play is to the bot (to take Energy away from the least useful one)
+const slotValue = (s, db, p, ref) => { const sl = slotOf(s, ref); return potential(s, db, p, top(s, db, sl)) + (ref.includes('active') ? 20 : 0) + sl.energy.length * 10; };
+const holderOf = (s, iid) => { for (const p of [0, 1]) for (const r of refsOf(s, p)) if (slotOf(s, r).energy.includes(iid) || slotOf(s, r).tools.includes(iid)) return r; return null; };
+
+/* ---------- how much the bot wants a card (for searches, discards, picks) ---------- */
+function want(s, db, p, iid) {
+  const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
+  if (!c) return 0;
+  if (isPokemon(c)) {
+    if (isBasic(c)) return (P.bench.length < benchMax(s, db, p) ? 6 : 2) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
+    if (mine.some(m => m.name === c.evolvesFrom)) return 8 + bestPrinted(c) / 150;
+    const inHand = P.hand.map(i => card(s, db, i));
+    if (inHand.some(h => h.name === c.evolvesFrom)) return 5;
+    if (isStage2(c) && inHand.some(h => h.name === 'Rare Candy') && mine.some(m => (db.byName(c.evolvesFrom) || {}).evolvesFrom === m.name)) return 8;
+    return 3;
+  }
+  if (isEnergy(c)) {
+    const t = energyProvides(c)[0];
+    const needed = mine.concat(mine.flatMap(m => futureForms(s, db, p, m))).some(m => m.attacks.some(a => a.cost.includes(t)));
+    return isBasicEnergy(c) ? (needed ? 6 : 3) : 4.5;
+  }
+  if (isTrainer(c)) { const k = trainerKind(c); return k === 'Supporter' ? 6 : k === 'Item' ? 5 : k === 'Pokémon Tool' ? 3.5 : 3; }
+  return 1;
+}
+const ownerOfCard = (s, iid) => { for (const p of [0, 1]) { const P = s.players[p]; if ([...P.hand, ...P.deck, ...P.discard, ...P.prizes, ...P.lost].includes(iid) || [P.active, ...P.bench].some(sl => sl && (sl.cards.includes(iid) || sl.energy.includes(iid) || sl.tools.includes(iid)))) return p; } return null; };
+
+/* ---------- answering a choice of a card effect ---------- */
+const LOSE = /scart|in fondo|in cima al mazzo|rimett|rimescol|Lost/i;
+function choose(s, db, p, mem) {
+  const q = s.pending, P = s.players[p];
+  const tryPicks = picks => legal(s, db, { type: 'choose', picks }) ? { type: 'choose', picks } : null;
+  if (q.kind === 'option') {
+    const opts = q.options;
+    if (opts.includes('si')) return tryPicks(['si']) || tryPicks(['no']);
+    if (opts.includes('boost')) return tryPicks(['boost']) || tryPicks([opts[0]]);
+    // the names of attacks: the one that does the most damage
+    const src = s.effect ? card(s, db, s.effect.card) : null;
+    const dmgOf = n => { for (const c of [src, ...refsOf(s, 0).concat(refsOf(s, 1)).map(r => top(s, db, slotOf(s, r)))]) { const a = c && c.attacks.find(x => x.name === n); if (a) return parseInt(a.damage, 10) || 0; } return 0; };
+    const sorted = [...opts].sort((a, b) => dmgOf(b) - dmgOf(a));
+    for (const o of sorted) { const r = tryPicks([o]); if (r) return r; }
+    return null;
+  }
+  if (q.kind === 'number') { for (const o of [...q.options].sort((a, b) => +b - +a)) { const r = tryPicks([o]); if (r) return r; } return null; }
+  if (q.kind === 'spread') {
+    // damage counters (or Energy) to share: knock out what can be knocked out, the rest on the most valuable target
+    const opp = q.options.filter(r => +r[0] !== p), picks = [];
+    if (opp.length) {
+      const t = opp.map(r => ({ r, hp: left(s, db, slotOf(s, r)), v: prizeValue(top(s, db, slotOf(s, r))) })).sort((a, b) => a.hp - b.hp || b.v - a.v);
+      const unit = 10; let n = q.total;
+      for (const x of t) { const need = Math.ceil(x.hp / unit); if (need <= n) { for (let k = 0; k < need; k++) picks.push(x.r); n -= need; } }
+      const rest = t.slice().sort((a, b) => b.v - a.v || a.hp - b.hp)[0];
+      while (picks.length < q.total) picks.push(rest.r);
+    } else { const best = rankOwn(s, db, p, q.options, q.prompt)[0]; while (picks.length < q.total) picks.push(best); }
+    return tryPicks(picks) || tryPicks(Array(q.total).fill(q.options[0]));
+  }
+  if (q.kind === 'slots') {
+    const opp = q.owner !== p;
+    const ranked = opp ? rankOpp(s, db, p, q.options, mem) : rankOwn(s, db, p, q.options, q.prompt);
+    // “you may switch your Active”: only if the new one does better than the one there now
+    if (!opp && q.min === 0 && /attivo|scambi/i.test(q.prompt || '') && s.players[p].active && s.players[other(p)].active) {
+      const oa = `${other(p)}:active`, now = bestAttack(s, db, p, `${p}:active`, oa), nb = bestAttack(s, db, p, ranked[0], oa);
+      if (!nb || (now && nb.score <= now.score + 20)) return tryPicks([]) || tryPicks(ranked.slice(0, 1)); }
+    const n = Math.max(q.min, opp || LOSE.test(q.prompt || '') ? q.max : Math.min(q.max, Math.max(1, q.min)));
+    for (let k = Math.min(n, ranked.length); k >= q.min; k--) { const r = tryPicks(ranked.slice(0, k)); if (r) return r; }
+    return tryPicks(q.options.slice(0, q.min));
+  }
+  // cards
+  const lose = LOSE.test(q.prompt || '') && !/dagli scarti/i.test(q.prompt || '') && !['deck', 'discard'].includes(q.zone);
+  const boost = /danni|\+\d/i.test(q.prompt || '');
+  // Energy (or Tools) on its own Pokémon, to move or to discard: from the least useful Pokémon
+  const attachedOwn = i => { const h = holderOf(s, i); return h && +h[0] === p ? h : null; };
+  const util = i => { const h = attachedOwn(i); if (h) return -slotValue(s, db, p, h) / 100;
+    const own = ownerOfCard(s, i) === p, v = want(s, db, own ? p : other(p), i); return (own ? 1 : -1) * (lose && !boost ? -1 : 1) * v; };
+  const ranked = [...q.options].sort((a, b) => util(b) - util(a));
+  const good = ranked.filter(i => util(i) > 0).length;
+  const n = boost ? q.max : Math.min(q.max, Math.max(q.min, good));   // what is worth taking (own cards to keep, the opponent's to remove), at least the minimum
+  for (let k = n; k >= q.min; k--) { const r = tryPicks(ranked.slice(0, k)); if (r) return r; }
+  for (let k = q.min; k <= q.max; k++) { const r = tryPicks(ranked.slice(0, k)); if (r) return r; }
+  // a check that wants a particular combination (different types…): try a few
+  for (let a = 0; a < ranked.length; a++) for (let b = a + 1; b < ranked.length; b++) { const r = tryPicks([ranked[a], ranked[b]].slice(0, Math.max(q.min, 1))); if (r) return r; }
+  return null;
+}
+// own Pokémon for an effect: the one that should be Active, get Energy, be healed…
+function rankOwn(s, db, p, refs, prompt = '') {
+  const O = s.players[other(p)], oa = O.active ? `${other(p)}:active` : null;
+  const score = r => { const sl = slotOf(s, r), t = top(s, db, sl);
+    if (/attivo|attiva/i.test(prompt)) { const b = oa ? bestAttack(s, db, p, r, oa) : null; return (b ? b.score + 100 : 0) + potential(s, db, p, t) / 4 + left(s, db, sl) / 50 - retreatCost(s, db, sl) * 5; }
+    if (/cur|PS|segnalini/i.test(prompt)) return sl.damage + potential(s, db, p, t) / 10;
+    if (/Energi|sposti|assegn|^A quale|^Su quale/i.test(prompt) && s.pending && s.effect) {   // an Energy that moves here: where it helps the most
+      const en = Object.values(s.effect.vars).flat().find(x => typeof x === 'string' && s.instances[x] && isEnergy(card(s, db, x)));
+      if (en) return energyGain(s, db, p, r, en) + potential(s, db, p, t) / 20; }
+    return potential(s, db, p, t) + (r.includes('active') ? 15 : 0) + sl.energy.length * 5; };
+  return [...refs].sort((a, b) => score(b) - score(a));
+}
+// the opponent's Pokémon to target: what the bot can knock out, the most prize cards, the most damaged
+function rankOpp(s, db, p, refs, mem) {
+  const my = s.players[p].active ? `${p}:active` : null, plan = mem && mem.plan && mem.plan.gust;
+  const score = r => { if (r === plan) return 1e6; const sl = slotOf(s, r), t = top(s, db, sl), b = my ? bestAttack(s, db, p, my, r) : null;
+    return (b && b.ko ? 1000 + b.prizes * 200 : 0) + prizeValue(t) * 60 + (potential(s, db, other(p), t) / 3) + sl.energy.length * 15 - left(s, db, sl) / 5; };
+  return [...refs].sort((a, b) => score(b) - score(a));
+}
+
+/* ---------- setup ---------- */
+function setup(s, db, p, mem) {
+  const P = s.players[p];
+  if (!mem.firstChosen && s.coinWinner === p) { mem.firstChosen = true; const a = { type: 'chooseFirst', player: other(p) }; if (legal(s, db, a)) return a; }   // the winner of the coin flip goes second (Supporter and attack in the first turn)
+  const extra = Math.max(0, s.players[other(p)].mulligans - P.mulligans) - P.drawnExtra;
+  if (extra > 0) return { type: 'mulliganDraw', player: p, n: extra };
+  const basics = P.hand.filter(i => isBasic(card(s, db, i)) || card(s, db, i).abilities.some(x => x.name === 'Explosiveness'));
+  if (!P.active) {
+    // the starter: something that can retreat easily and is not the main attacker (it would be the first one hit)
+    const sc = i => { const c = card(s, db, i); return -(c.retreat || 0) * 10 - potential(s, db, p, c) / 5 - (prizeValue(c) - 1) * 40 + (c.abilities.length ? 5 : 0) + (c.attacks.some(a => a.cost.length <= 1 && printed(c, a) > 0) ? 10 : 0); };
+    const best = basics.filter(i => isBasic(card(s, db, i))).sort((a, b) => sc(b) - sc(a))[0] || basics[0];
+    return best ? { type: 'setActive', player: p, card: best } : null;
+  }
+  for (const i of basics) { if (!isBasic(card(s, db, i)) || P.bench.length >= benchMax(s, db, p)) continue; const a = { type: 'bench', player: p, card: i }; if (legal(s, db, a)) return a; }
+  return null;
+}
+
+/* ---------- its own turn ---------- */
+const GUST = new Set(["Boss's Orders", 'Prime Catcher', 'Pokémon Catcher', 'Counter Catcher', 'Cyrano']);
+// Abilities that change the Active Pokémon: only when the bot wants another Pokémon there (see retreatMove)
+const SWITCH_AB = new Set(['Subjugating Chains', 'Sky Transport']);
+const SWITCH = new Set(['Switch', 'Escape Rope', 'Switch Cart', 'Prime Catcher', 'Surfer', 'Scramble Switch']);
+const HEAL = /Potion|Cook|Rosa|Heal|Hyper Potion|Super Potion|Penny|Cheren|Pokémon Center Lady|Lana/;
+const KEEP = new Set(['Unfair Stamp', 'Counter Gain', 'Hero\'s Cape', 'Lost Vacuum', 'Tool Scrapper', 'Enhanced Hammer', 'Crushing Hammer', 'Super Rod', 'Night Stretcher', 'Energy Retrieval', 'Pal Pad', 'Brilliant Blender']);
+// Stadiums whose use only rearranges the deck: no help to the bot (it would lose a good card)
+const NO_STADIUM_USE = new Set(['Academy at Night']);
+const DRAW_SUP = { "Professor's Research": 9, "Lillie's Determination": 8, Iono: 7, Arven: 8, 'Carmine': 7, 'Crispin': 7, "Dawn": 7, 'Judge': 6, 'Colress\'s Tenacity': 7, 'Brock\'s Scouting': 6, 'Hilda': 7, "Team Rocket's Petrel": 6 };
+
+function turn(s, db, p, mem) {
+  const P = s.players[p], O = s.players[other(p)], tried = mem.tried;
+  // with few cards left in the deck, nothing that would leave it almost empty (only the number of cards is looked at: it is public)
+  const thin = a => { if (P.deck.length > 12 || !['ability', 'playTrainer', 'useStadium'].includes(a.type)) return false;
+    try { const n = apply(s, a, db).state.players[p].deck.length; return n < P.deck.length && n < 4; } catch (e) { return false; } };
+  const once = (key, a) => { if (tried[key]) return null; tried[key] = 1; return legal(s, db, a) && !thin(a) ? a : null; };
+  const handOf = f => P.hand.filter(i => f(card(s, db, i), i));
+  const myAct = P.active ? `${p}:active` : null, oppAct = O.active ? `${other(p)}:active` : null;
+
+  if (s.attacked) {
+    if (s.again && P.active && P.active.cards[0] === s.again) { const b = oppAct && bestAttack(s, db, p, myAct, oppAct); if (b) { const a = once('again', { type: 'attack', name: b.atk.name, damage: dmg0(b.atk) }); if (a) return a; } }
+    return { type: 'endTurn', player: p };
+  }
+  if (++mem.count > 90) return attackOrEnd();
+
+  // 1. Abilities that help (search, draw, Energy): once each
+  for (const r of refsOf(s, p)) { const sl = slotOf(s, r), t = top(s, db, sl);
+    for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (!fx || fx.passive || fx.selfKO || fx.trigger === 'fromHand' || SWITCH_AB.has(ab.name)) continue;
+      const a = once(`ab:${sl.cards[0]}:${ab.name}:${tried.abRound || 0}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
+  // 2. Basic Pokémon on the Bench
+  for (const i of handOf(c => isBasic(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
+  // 3. evolve (Rare Candy too): the Pokémon with the most Energy first
+  const byEnergy = refsOf(s, p).sort((a, b) => slotOf(s, b).energy.length - slotOf(s, a).energy.length);
+  for (const i of handOf(c => isEvolution(c))) for (const r of byEnergy) { if (top(s, db, slotOf(s, r)).name !== card(s, db, i).evolvesFrom) continue; const a = once(`e:${i}:${r}`, { type: 'evolve', card: i, target: r }); if (a) return a; }
+  const candy = handOf(c => c.name === 'Rare Candy')[0];
+  if (candy) for (const i of handOf(c => isStage2(c))) { const mid = db.byName(card(s, db, i).evolvesFrom); if (!mid) continue;
+    for (const r of byEnergy) { if (top(s, db, slotOf(s, r)).name !== mid.evolvesFrom) continue; const a = once(`rc:${i}:${r}`, { type: 'rareCandy', candy, card: i, target: r }); if (a) return a; } }
+  // 4. Items that search or draw (not the ones kept for the right moment)
+  for (const i of handOf(c => trainerKind(c) === 'Item' && EFFECTS[c.name] && !GUST.has(c.name) && !SWITCH.has(c.name) && !HEAL.test(c.name) && !KEEP.has(c.name))) {
+    if (card(s, db, i).name === 'Rare Candy') continue;
+    const a = once(`i:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+  for (const i of handOf(c => KEEP.has(c.name) && EFFECTS[c.name])) { const a = once(`k:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }   // these say by themselves when they can be played
+  // 5. a draw Supporter first if there is no Energy to attach yet
+  const supNow = !P.used.supporter && !handOf(c => isEnergy(c)).length && !P.used.energy;
+  if (supNow) { const a = drawSupporter(); if (a) return a; }
+  // 6. Pokémon Tools on the Pokémon that will use them
+  for (const i of handOf(c => trainerKind(c) === 'Pokémon Tool')) {
+    const r = rankOwn(s, db, p, refsOf(s, p).filter(x => !slotOf(s, x).tools.length))[0]; if (!r) break;
+    const a = once(`t:${i}:${r}`, { type: 'playTrainer', card: i, target: r }); if (a) return a; }
+  // 7. a Stadium, if there is none or it is the opponent's
+  if (!s.stadium || s.stadium.owner !== p) for (const i of handOf(c => trainerKind(c) === 'Stadium')) { const a = once(`st:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+  if (s.stadium && STADIUM_USES[card(s, db, s.stadium.card).name] && !NO_STADIUM_USE.has(card(s, db, s.stadium.card).name)) { const a = once('useStadium', { type: 'useStadium' }); if (a) return a; }
+  // 8. Energy from the hand
+  if (!P.used.energy) { const a = energyMove(); if (a) return a; }
+  // 9. knock out a Benched Pokémon with a gust (Boss's Orders…), if that is better than hitting the Active
+  { const a = gust(); if (a) return a; }
+  // 10. a Supporter that draws or searches
+  if (!P.used.supporter) { const a = drawSupporter(); if (a) return a; }
+  // after drawing: new cards may be played (abilities again only if something changed)
+  // 11. the right Pokémon in the Active Spot
+  { const a = retreatMove(); if (a) return a; }
+  return attackOrEnd();
+
+  function dmg0(atk) { return /[+×x]/.test(atk.damage) && !(ATTACKS[`${top(s, db, P.active).name}|${atk.name}`]) ? parseInt(atk.damage, 10) || 0 : undefined; }
+  function attackOrEnd() {
+    if (myAct && oppAct) {
+      const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
+        .map(x => ({ ...x, score: (x.e.ko ? 1000 + x.e.prizes * 200 : 0) + x.e.dmg + 1 }))
+        .sort((a, b) => b.score - a.score);
+      for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
+    }
+    return { type: 'endTurn', player: p };
+  }
+  function drawSupporter() {
+    const sups = handOf(c => trainerKind(c) === 'Supporter' && EFFECTS[c.name] && !GUST.has(c.name) && !HEAL.test(c.name))
+      .sort((a, b) => supScore(card(s, db, b)) - supScore(card(s, db, a)));
+    for (const i of sups) { const a = once(`s:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+    return null;
+  }
+  function supScore(c) { const base = DRAW_SUP[c.name] ?? 5; if (c.name === "Professor's Research" && P.hand.length > 5) return 4; if (c.name === 'Iono' && O.hand.length > P.hand.length + 2) return base + 2; return base; }
+  function energyMove() {
+    const energies = handOf(c => isEnergy(c)); if (!energies.length) return null;
+    // the Active cannot attack but a Benched Pokémon can: the Energy goes on the Active to pay for the retreat
+    if (myAct && oppAct && !P.used.retreat && !bestAttack(s, db, p, myAct, oppAct) && retreatCost(s, db, P.active) === P.active.energy.length + 1
+      && P.bench.some((_, k) => bestAttack(s, db, p, `${p}:bench:${k}`, oppAct))) {
+      const cheap = [...energies].sort((a, b) => want(s, db, p, a) - want(s, db, p, b))[0];
+      const a = once(`enr:${cheap}`, { type: 'attachEnergy', card: cheap, target: myAct }); if (a) return a; }
+    let best = null;
+    const seen = new Set();
+    for (const i of energies) { const en = card(s, db, i); if (seen.has(en.name)) continue; seen.add(en.name);
+      for (const r of refsOf(s, p)) { const sc = energyGain(s, db, p, r, i); if (!best || sc > best.sc) best = { i, r, sc }; } }
+    if (!best) return null;
+    if (best.sc <= 0) { const r = rankOwn(s, db, p, refsOf(s, p))[0]; best = { i: energies[0], r }; }
+    return once(`en:${best.i}:${best.r}`, { type: 'attachEnergy', card: best.i, target: best.r });
+  }
+  function gust() {
+    if (!myAct || !O.bench.length) return null;
+    const now = oppAct ? bestAttack(s, db, p, myAct, oppAct) : null, nowScore = now && now.ko ? now.prizes : 0;
+    let target = null, val = nowScore;
+    O.bench.forEach((_, k) => { const r = `${other(p)}:bench:${k}`, b = bestAttack(s, db, p, myAct, r); if (b && b.ko && b.prizes > val) { val = b.prizes; target = r; } });
+    if (!target) return null;
+    const cards = handOf(c => GUST.has(c.name) && (trainerKind(c) !== 'Supporter' || !P.used.supporter));
+    for (const i of cards) { mem.plan.gust = target; const a = once(`g:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+    return null;
+  }
+  function retreatMove() {
+    if (!myAct || !oppAct || !P.bench.length) return null;
+    const now = bestAttack(s, db, p, myAct, oppAct), nowSc = now ? now.score : 0;
+    let best = null;
+    P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b = bestAttack(s, db, p, r, oppAct); if (b && b.score > nowSc + 20 && (!best || b.score > best.b.score)) best = { k, r, b }; });
+    if (!best) return null;
+    mem.plan.active = best.r;
+    for (const r of refsOf(s, p)) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) if (SWITCH_AB.has(ab.name)) { const a = once(`swab:${r}:${ab.name}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
+    for (const i of handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher')) { const a = once(`sw:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+    const cost = retreatCost(s, db, P.active);
+    if (P.used.retreat || cost > P.active.energy.length || cost > 2) return null;
+    // pay with the Energy the Active needs the least (special Energy last)
+    const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
+    return once(`rt:${best.k}`, { type: 'retreat', bench: best.k, energies: pay });
+  }
+}
+
+/* ---------- the entry point ---------- */
+// is there something the bot (player p) has to do now?
+export function botNeeds(s, p) {
+  if (s.phase === 'over' || s.phase === 'new') return false;
+  if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
+  if (s.phase === 'setup') return true;
+  return s.current === p;
+}
+export function botMove(s, db, p, mem = {}) {
+  if (mem.turn !== s.turn || mem.phase !== s.phase) { mem.turn = s.turn; mem.phase = s.phase; mem.tried = {}; mem.count = 0; mem.plan = {}; }
+  mem.tried = mem.tried || {}; mem.plan = mem.plan || {}; mem.count = mem.count || 0;
+  if (s.phase === 'over' || s.phase === 'new') return null;
+  const q = s.pending;
+  if (q && q.type === 'promote') {
+    if (!q.players.includes(p)) return null;
+    const best = rankOwn(s, db, p, s.players[p].bench.map((_, k) => `${p}:bench:${k}`), 'attivo')[0];
+    return { type: 'promote', player: p, bench: +best.split(':')[2] };
+  }
+  if (q && q.type === 'choice') return q.player === p ? choose(s, db, p, mem) : null;
+  if (s.phase === 'setup') return setup(s, db, p, mem);
+  if (s.current !== p) return null;
+  return turn(s, db, p, mem);
+}
