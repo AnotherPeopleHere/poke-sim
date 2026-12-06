@@ -342,7 +342,7 @@ function slotHtml(s, ref, big) {
   const slot = ref && slotOf(s, ref);
   if (!slot) return `<div class="slot${big ? ' big empty' : ''}"></div>`;
   const t = top(slot), c = slot.cond, conds = [c.rot && { asleep: 'Sonno', confused: 'Confuso', paralyzed: 'Paralisi' }[c.rot], c.poisoned && 'Veleno', c.burned && 'Brucia'].filter(Boolean);
-  return `<button type="button" class="slot${big ? ' big' : ''}" data-ref="${ref}" aria-label="${esc(t.name)}">${img(t)}
+  return `<button type="button" class="slot${big ? ' big' : ''}" data-ref="${ref}" data-k="s${slot.cards[0]}" aria-label="${esc(t.name)}">${img(t)}
     ${slot.damage ? `<span class="dmg">${slot.damage}</span>` : ''}${slot.tools.map(i => toolTab(C(i))).join('')}
     ${conds.length ? `<span class="conds">${conds.map(x => `<span>${x}</span>`).join('')}</span>` : ''}
     ${slot.energy.length ? `<span class="en">${slot.energy.map(e => energyIcon(C(e))).join('')}</span>` : ''}</button>`;
@@ -417,8 +417,72 @@ function handOverlap(n) {
 }
 // the hand at the bottom is always the one of the side you are playing now
 const shownHand = s => meta.bot != null ? 1 - meta.bot : s.phase === 'setup' ? (meta.setupSide || 0) : s.current;
+/* ---------- moves you can see ----------
+   Before the table is drawn again, where every card was; after, each card glides from there to where it is now: drawn
+   cards come out of the deck, played ones go to the Bench, to a Pokémon or to the discard pile, a hand shuffled into
+   the deck flies into it, the Active and the Bench swap places. Hidden cards travel face down. */
+const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function locOf(s, iid) {
+  for (const p of [0, 1]) { const P = s.players[p];
+    for (const [z, k] of [['hand', 'h'], ['deck', 'd'], ['discard', 'x'], ['prizes', 'p'], ['lost', 'l']]) if (P[z].includes(iid)) return { p, z, k: k + p };
+    for (const sl of [P.active, ...P.bench]) if (sl && (sl.cards.includes(iid) || sl.energy.includes(iid) || sl.tools.includes(iid))) return { p, z: 'slot', k: 's' + sl.cards[0], base: sl.cards[0], top: sl.cards[sl.cards.length - 1] === iid }; }
+  return null;
+}
+const visibleEl = sel => [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+function snapshot() {
+  if (!G || !motion() || !document.querySelector('.table')) return null;
+  const rects = new Map(); document.querySelectorAll('.table [data-k], .table [data-zone]').forEach(e => { const r = e.getBoundingClientRect(); if (r.width) rects.set(e.dataset.k || 'z' + e.dataset.zone, r); });
+  return { s: S(), rects, shown: shownHand(S()) };
+}
+// where a card is drawn on the table (its own picture, its Pokémon, its pile)
+function rectOf(info, rects, loc, iid) {
+  if (!loc) return null;
+  const get = k => rects ? rects.get(k) : (visibleEl(k[0] === 'z' ? `[data-zone="${k.slice(1)}"]` : `[data-k="${k}"]`) || null)?.getBoundingClientRect();
+  if (loc.z === 'slot') return get('s' + loc.base);
+  if (loc.z === 'hand') return (loc.p === info.shown && get('h' + iid)) || get(`z${loc.p}:hand`);
+  if (loc.z === 'lost') return get(`z${loc.p}:discard`);
+  return get(`z${loc.p}:${loc.z}`);
+}
+const PUBLIC = (loc, shown) => loc && (loc.z === 'slot' || loc.z === 'discard' || loc.z === 'lost' || (loc.z === 'hand' && loc.p === shown && meta.bot !== loc.p));
+function ghost(fromR, toR, faceUp, iid, delay) {
+  const g = document.createElement('div'); g.className = 'ghost'; g.innerHTML = faceUp ? img(C(iid), '') : '<span class="back"><i></i></span>';
+  const w = Math.max(28, Math.min(fromR.width, 90)), h = w / .716;
+  Object.assign(g.style, { left: fromR.left + fromR.width / 2 - w / 2 + 'px', top: fromR.top + fromR.height / 2 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+  document.body.appendChild(g);
+  const dx = toR.left + toR.width / 2 - (fromR.left + fromR.width / 2), dy = toR.top + toR.height / 2 - (fromR.top + fromR.height / 2), sc = Math.max(.35, Math.min(1.4, toR.width / w));
+  g.animate([{ transform: 'none', opacity: .95 }, { transform: `translate(${dx}px,${dy}px) scale(${sc})`, opacity: .9, offset: .85 }, { transform: `translate(${dx}px,${dy}px) scale(${sc})`, opacity: 0 }],
+    { duration: 420, delay, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' }).onfinish = () => g.remove();
+}
+function animateFrom(before) {
+  if (!before) return;
+  const s = S(), info = { shown: shownHand(s) }, moved = new Set();
+  // the cards and Pokémon still on the table: from their old place
+  document.querySelectorAll('.table [data-k]').forEach(el => {
+    const k = el.dataset.k, o = before.rects.get(k), r = el.getBoundingClientRect(); if (!r.width) return;
+    if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx) + Math.abs(dy) > 3) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' }); return; }
+    // new on the table: from where the card was (the deck for a drawn card, the hand for a Pokémon put into play)
+    const iid = k.slice(1), from = rectOf(before, before.rects, locOf(before.s, iid), iid); moved.add(iid);
+    if (from) { const dx = from.left + from.width / 2 - (r.left + r.width / 2), dy = from.top + from.height / 2 - (r.top + r.height / 2), sc = Math.max(.3, Math.min(1.5, from.width / r.width));
+      el.animate([{ transform: `translate(${dx}px,${dy}px) scale(${sc})`, opacity: .4 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 40 * Math.min(moved.size, 8), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); }
+    else el.animate([{ transform: 'scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260 });
+  });
+  // the other cards that changed place: a card flying from the old place to the new one
+  let n = 0; const grew = new Set();
+  for (const iid of Object.keys(s.instances)) {
+    if (moved.has(iid)) continue;
+    const a = locOf(before.s, iid), b = locOf(s, iid); if (!a || !b || a.k === b.k) continue;
+    if (b.z === 'slot' && b.top && a.z === 'slot') continue;            // the Pokémon itself moved: done above
+    if (b.z === 'hand' && b.p === info.shown && document.querySelector(`.table [data-k="h${iid}"]`)) continue;
+    const from = rectOf(before, before.rects, a, iid), to = rectOf(info, null, b, iid); if (!from || !to || n > 14) continue;
+    ghost(from, to, PUBLIC(a, before.shown) || PUBLIC(b, info.shown), iid, 45 * n++);
+    if (b.z === 'deck') grew.add(b.p);
+  }
+  // a deck that got cards back is shuffled
+  for (const p of grew) { const d = visibleEl(`.table [data-zone="${p}:deck"]`); if (d) setTimeout(() => d.animate([{ transform: 'none' }, { transform: 'translateX(-3px) rotate(-2deg)' }, { transform: 'translateX(3px) rotate(2deg)' }, { transform: 'none' }], { duration: 320, iterations: 2 }), 420 + 45 * n); }
+}
 function render() {
   if (!G) return renderStart();
+  const before = snapshot();
   const s = S(), hp = shownHand(s), H = s.players[hp].hand, line = G.line(), atEnd = !line.future.length;
   const idx = line.past.length - 1, total = line.all.length - 1;
   const main = meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
@@ -439,13 +503,14 @@ function render() {
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
     <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me)">La tua mano</b>' : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
-      <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
+      <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}" data-k="h${iid}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
       <button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva" ${atEnd ? 'disabled' : ''}>▶</button>
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
   fit(); fitStadium();
+  if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
   if (meta.bot != null) scheduleBot();
   const lp = $('.logpanel');
   if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
