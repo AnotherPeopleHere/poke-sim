@@ -31,6 +31,7 @@ function printed(c, a) {
   if (/×/.test(a.damage)) return base * 4;          // “for each…”: usually several times the printed number (Storm Emerald too)
   if (fx && fx.damage) return Math.max(base, 60);          // “for each…”: usually several times the printed number
   if (/\+/.test(a.damage)) return base + 40;
+  if (/Benched N's Pokémon's attacks/i.test(a.text || '')) return 200;   // Night Joker: the attack of a Benched N's Pokémon (N's Zekrom, 250)
   if (/search your deck/i.test(a.text || '')) return base + 50;   // it also finds the cards the bot needs (Talonflame ex, Talon Hunt)
   return base || (a.text ? 10 : 0);
 }
@@ -58,6 +59,7 @@ const potential = (s, db, p, c) => { const T = deckTypes(s, db, p); return Math.
 /* ---------- damage, estimated without knowing the coins ---------- */
 // attRef attacks defRef with the attack atk: both are moved to the Active Spot in a copy of the game if needed
 function estimate(s, db, p, attRef, defRef, atk, srcName) {
+  if (!srcName && COPY_N.has(atk.name)) { const c = copyBest(s, db, p, attRef, defRef); return c ? c.e : { dmg: 0, ko: false, prizes: 0 }; }
   const c = structuredClone(s); c.rng = 0x5eed ^ (s.turn * 7919);   // a different generator: no peeking at the real coins
   const P = c.players[p], O = c.players[other(p)];
   const swap = (Q, ref) => { if (!ref.includes('bench')) return; const i = +ref.split(':')[2], b = Q.bench[i]; Q.bench[i] = Q.active; Q.active = b; if (!Q.bench[i]) Q.bench.splice(i, 1); };
@@ -71,6 +73,15 @@ function estimate(s, db, p, attRef, defRef, atk, srcName) {
   const dmg = base > 0 ? damageAgainst(c, db, P.active, O.active, base, { attack: atk.name, ...flags }).dmg : 0;
   const hp = left(c, db, O.active);
   return { dmg, ko: dmg > 0 && dmg >= hp, prizes: prizeValue(top(c, db, O.active)) + (fx && fx.extraPrize ? 1 : 0), hp };
+}
+// N's Zoroark ex, Night Joker: the best attack of a Benched N's Pokémon (its Energy is not needed)
+const COPY_N = new Set(['Night Joker']);
+function copyBest(s, db, p, attRef, defRef, only = null) {
+  let best = null;
+  refsOf(s, p).filter(r => r.includes('bench') && r !== attRef && (!only || r === only)).forEach(r => { const c = top(s, db, slotOf(s, r)); if (!/^N's /.test(c.name)) return;
+    for (const a of c.attacks) { if (COPY_N.has(a.name)) continue; const e = estimate(s, db, p, attRef, defRef, a, c.name), sc = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg;
+      if (!best || sc > best.sc) best = { sc, e, ref: r, atk: a.name }; } });
+  return best;
 }
 // the best attack this Pokémon could use now against a target (ready = it has the Energy for it)
 function bestAttack(s, db, p, attRef, defRef) {
@@ -117,6 +128,8 @@ function want(s, db, p, iid) {
     const inHand = P.hand.map(i => card(s, db, i));
     if (inHand.some(h => h.name === c.evolvesFrom)) return 5;
     if (isStage2(c) && inHand.some(h => h.name === 'Rare Candy') && mine.some(m => (db.byName(c.evolvesFrom) || {}).evolvesFrom === m.name)) return 8;
+    // its Pokémon is not in play yet but is in the deck (N's Zoroark ex before N's Zorua): the attacker of the deck, kept
+    if (ownCards(s, db, p).some(o => o.name === c.evolvesFrom)) return 4 + bestPrinted(c) / 100;
     return 3;
   }
   if (isEnergy(c)) {
@@ -144,6 +157,11 @@ function choose(s, db, p, mem) {
     const opts = q.options;
     if (opts.includes('si')) return tryPicks(['si']) || tryPicks(['no']);
     if (opts.includes('boost')) return tryPicks(['boost']) || tryPicks([opts[0]]);
+    // the attack of another Pokémon (Night Joker): the one that does the most against the Active
+    const cm = /^Quale attacco di (.+) usi\?$/.exec(q.prompt || ''), act = P.active ? `${p}:active` : null, oa = s.players[other(p)].active ? `${other(p)}:active` : null;
+    if (cm && act && oa) { const c = db.byName(cm[1]);
+      if (c) { const sc = n => { const a = c.attacks.find(x => x.name === n); if (!a) return -1; const e = estimate(s, db, p, act, oa, a, c.name); return (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg; };
+        for (const o of [...opts].sort((a, b) => sc(b) - sc(a))) { const r = tryPicks([o]); if (r) return r; } } }
     // the names of attacks: the one that does the most damage
     const src = s.effect ? card(s, db, s.effect.card) : null;
     const dmgOf = n => { for (const c of [src, ...refsOf(s, 0).concat(refsOf(s, 1)).map(r => top(s, db, slotOf(s, r)))]) { const a = c && c.attacks.find(x => x.name === n); if (a) return parseInt(a.damage, 10) || 0; } return 0; };
@@ -161,12 +179,16 @@ function choose(s, db, p, mem) {
       for (const x of t) { const need = Math.ceil(x.hp / unit); if (need <= n) { for (let k = 0; k < need; k++) picks.push(x.r); n -= need; } }
       const rest = t.slice().sort((a, b) => b.v - a.v || a.hp - b.hp)[0];
       while (picks.length < q.total) picks.push(rest.r);
-    } else { const best = rankOwn(s, db, p, q.options, q.prompt)[0]; while (picks.length < q.total) picks.push(best); }
+    } else { const best = rankOwn(s, db, p, q.options, q.prompt, mem)[0]; while (picks.length < q.total) picks.push(best); }
     return tryPicks(picks) || tryPicks(Array(q.total).fill(q.options[0]));
+  }
+  if (q.kind === 'slots' && /usi un attacco/i.test(q.prompt || '') && P.active && s.players[other(p)].active) {
+    const sc = r => { const b = copyBest(s, db, p, `${p}:active`, `${other(p)}:active`, r); return b ? b.sc : -1; };
+    for (const r of [...q.options].sort((a, b) => sc(b) - sc(a))) { const x = tryPicks([r]); if (x) return x; }
   }
   if (q.kind === 'slots') {
     const opp = q.owner !== p;
-    const ranked = opp ? rankOpp(s, db, p, q.options, mem) : rankOwn(s, db, p, q.options, q.prompt);
+    const ranked = opp ? rankOpp(s, db, p, q.options, mem) : rankOwn(s, db, p, q.options, q.prompt, mem);
     // “you may switch your Active”: only if the new one does better than the one there now
     if (!opp && q.min === 0 && /attivo|scambi/i.test(q.prompt || '') && s.players[p].active && s.players[other(p)].active) {
       const oa = `${other(p)}:active`, now = bestAttack(s, db, p, `${p}:active`, oa), nb = bestAttack(s, db, p, ranked[0], oa);
@@ -193,9 +215,10 @@ function choose(s, db, p, mem) {
   return null;
 }
 // own Pokémon for an effect: the one that should be Active, get Energy, be healed…
-function rankOwn(s, db, p, refs, prompt = '') {
-  const O = s.players[other(p)], oa = O.active ? `${other(p)}:active` : null;
-  const score = r => { const sl = slotOf(s, r), t = top(s, db, sl);
+function rankOwn(s, db, p, refs, prompt = '', mem = null) {
+  const O = s.players[other(p)], oa = O.active ? `${other(p)}:active` : null, plan = /attivo|attiva/i.test(prompt) && mem && mem.plan && mem.plan.active;
+  const to = /sposti/i.test(prompt) && mem && mem.plan && mem.plan.energyTo;
+  const score = r => { if (r === plan || r === to) return 1e6; const sl = slotOf(s, r), t = top(s, db, sl);
     if (/attivo|attiva/i.test(prompt)) { const b = oa ? bestAttack(s, db, p, r, oa) : null; return (b ? b.score + 100 : 0) + potential(s, db, p, t) / 4 + left(s, db, sl) / 50 - retreatCost(s, db, sl) * 5; }
     if (/cur|PS|segnalini/i.test(prompt)) return sl.damage + potential(s, db, p, t) / 10;
     if (/Energi|sposti|assegn|^A quale|^Su quale/i.test(prompt) && s.pending && s.effect) {   // an Energy that moves here: where it helps the most
@@ -238,6 +261,8 @@ const HEAL = /Potion|Cook|Rosa|Heal|Hyper Potion|Super Potion|Penny|Cheren|Poké
 const KEEP = new Set(['Unfair Stamp', 'Counter Gain', 'Hero\'s Cape', 'Lost Vacuum', 'Tool Scrapper', 'Enhanced Hammer', 'Crushing Hammer', 'Super Rod', 'Night Stretcher', 'Energy Retrieval', 'Pal Pad', 'Brilliant Blender']);
 // Stadiums whose use only rearranges the deck: no help to the bot (it would lose a good card)
 const NO_STADIUM_USE = new Set(['Academy at Night']);
+// Supporters that put the hand back into the deck: the cards that can still be played go first
+const RESET = new Set(["Lillie's Determination", 'Judge', 'Iono', 'Unfair Stamp', 'Harlequin', "Professor's Research", 'Marnie', 'Cynthia', 'N', 'Reset Stamp', "Team Rocket's Petrel"]);
 const DRAW_SUP = { "Professor's Research": 9, "Lillie's Determination": 8, Iono: 7, Arven: 8, 'Carmine': 7, 'Crispin': 7, "Dawn": 7, 'Judge': 6, 'Colress\'s Tenacity': 7, 'Brock\'s Scouting': 6, 'Hilda': 7, "Team Rocket's Petrel": 6 };
 
 function turn(s, db, p, mem) {
@@ -275,8 +300,14 @@ function turn(s, db, p, mem) {
     for (const r of byEnergy) { if (top(s, db, slotOf(s, r)).name !== mid.evolvesFrom) continue; const a = once(`rc:${i}:${r}`, { type: 'rareCandy', candy, card: i, target: r }); if (a) return a; } }
   // 4. Items that search or draw (not the ones kept for the right moment)
   // Energy Switch only to make the Active attack this turn (one Energy short, and a basic Energy on the Bench)
-  const switchHelps = () => myAct && oppAct && !bestAttack(s, db, p, myAct, oppAct) && P.bench.some(b => b.energy.some(i => isBasicEnergy(card(s, db, i))))
-    && attacksOf(s, db, P.active).some(x => attackCost(s, db, P.active, x).filter(t => t !== 'Free').length === P.active.energy.length + 1);
+  const switchHelps = () => { if (!(myAct && oppAct && !bestAttack(s, db, p, myAct, oppAct) && P.bench.some(b => b.energy.some(i => isBasicEnergy(card(s, db, i)))))) return false;
+    if (attacksOf(s, db, P.active).some(x => attackCost(s, db, P.active, x).filter(t => t !== 'Free').length === P.active.energy.length + 1)) return true;
+    // stuck: one Energy more pays the retreat to the Pokémon that draws from the Active Spot (Mega Kangaskhan ex)
+    if (!P.used.retreat && engineAt() >= 0 && retreatCost(s, db, P.active) === P.active.energy.length + 1 && retreatCost(s, db, P.active) <= 2
+      && !P.bench.some((_, k) => bestAttack(s, db, p, `${p}:bench:${k}`, oppAct))) { mem.plan.energyTo = myAct; return true; }
+    return false; };
+  const engineAt = () => P.bench.findIndex(sl => { const t = top(s, db, sl); return t.abilities.some(ab => { const fx = ABILITIES[`${t.name}|${ab.name}`] || {};
+    return fx.active && !fx.passive && (P.abGroup || {})[fx.group || ab.name] !== s.turn; }); });
   for (const i of handOf(c => trainerKind(c) === 'Item' && EFFECTS[c.name] && !GUST.has(c.name) && !SWITCH.has(c.name) && !HEAL.test(c.name) && !KEEP.has(c.name) && (c.name !== 'Energy Switch' || switchHelps()))) {
     if (card(s, db, i).name === 'Rare Candy') continue;
     const a = once(`i:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
@@ -368,11 +399,24 @@ function turn(s, db, p, mem) {
     for (const i of cards) { mem.plan.gust = target; const a = once(`g:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
     return null;
   }
+  // nothing can attack: a Benched Pokémon that draws from the Active Spot (Mega Kangaskhan ex, Run Errand) goes there,
+  // with a Switch or a cheap retreat, so the turns are not lost waiting for the missing Energy
+  function engineMove() {
+    const k = engineAt();
+    if (k < 0 || attacksOf(s, db, P.active).some(x => canAttack(s, db, P.active, x))) return null;
+    mem.plan.active = `${p}:bench:${k}`;
+    for (const i of handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher')) { const a = once(`swe:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+    const cost = retreatCost(s, db, P.active);
+    if (P.used.retreat || cost > P.active.energy.length || cost > 2) return null;   // better two Energy than turns without drawing
+    const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
+    return once(`rte:${k}`, { type: 'retreat', bench: k, energies: pay });
+  }
   function retreatMove() {
     if (!myAct || !oppAct || !P.bench.length) return null;
     const now = bestAttack(s, db, p, myAct, oppAct), nowSc = now ? now.score : 0;
     let best = null;
     P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b = bestAttack(s, db, p, r, oppAct); if (b && b.score > (now ? nowSc + 20 : 0) && (!best || b.score > best.b.score)) best = { k, r, b }; });
+    if (!best && !now) return engineMove();
     if (!best) return null;
     mem.plan.active = best.r;
     for (const r of refsOf(s, p)) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) if (SWITCH_AB.has(ab.name)) { const a = once(`swab:${r}:${ab.name}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
@@ -412,7 +456,9 @@ function candidates(s, db, p) {
   if (P.active) for (const atk of attacksOf(s, db, P.active)) add({ type: 'attack', name: atk.name, damage: dmgOf(s, db, P.active, atk) });
   if (s.stadium) add({ type: 'useStadium' });
   add({ type: 'endTurn', player: p });
-  return out.filter(a => legal(s, db, a));
+  const ok = out.filter(a => legal(s, db, a));
+  if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
+  return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }
 function determinize(s, p, seed, keep = new Set()) {
   const t = structuredClone(s); let r = seed >>> 0 || 1;
