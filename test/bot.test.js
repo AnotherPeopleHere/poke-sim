@@ -7,19 +7,19 @@ import { Game } from '../src/game.js';
 import { botMove } from '../src/bot.js';
 
 // a whole game with the bot on both sides: every move it makes is legal and the game ends
-function play(a, b, seed) {
+function play(a, b, seed, opts = {}) {
   const g = new Game(db, { decks: [a, b], names: ['A', 'B'], seed }), mem = [{}, {}];
   g.do({ type: 'start' });
   let steps = 0;
   while (g.state.phase === 'setup' && steps++ < 60) {
     const p = [0, 1].find(p => botMove(structuredClone(g.state), db, p, structuredClone(mem[p])));
     if (p == null) { g.do({ type: 'ready' }); continue; }
-    const m = botMove(g.state, db, p, mem[p]);
+    const m = botMove(g.state, db, p, mem[p], opts);
     const r = g.try(m); assert.ok(r.ok, `rifiutata ${JSON.stringify(m)}: ${r.error}`);
   }
   while (g.state.phase === 'play' && steps++ < 5000) {
     const s = g.state, p = s.pending ? (s.pending.type === 'choice' ? s.pending.player : s.pending.players[0]) : s.current;
-    const m = botMove(s, db, p, mem[p]); assert.ok(m, 'nessuna mossa');
+    const m = botMove(s, db, p, mem[p], opts); assert.ok(m, 'nessuna mossa');
     const r = g.try(m); assert.ok(r.ok, `turno ${s.turn}: rifiutata ${JSON.stringify(m)}: ${r.error}`);
   }
   return g.state;
@@ -38,7 +38,7 @@ const META = new URL('../../poke-report/data/arch_lists.json', import.meta.url);
 test('bot contro bot con i mazzi del meta', { skip: !existsSync(META) && 'arch_lists.json non trovato' }, () => {
   const decks = JSON.parse(readFileSync(META)).decks.map(d => parseList(d.list, db).cards).filter(c => c.length === 60);
   for (let g = 0; g < 24; g++) {
-    const s = play(decks[(g * 7) % decks.length], decks[(g * 13 + 3) % decks.length], 500 + g);
+    const s = play(decks[(g * 7) % decks.length], decks[(g * 13 + 3) % decks.length], 500 + g, g % 3 ? { level: 1 } : {});
     assert.equal(s.phase, 'over', `partita ${g}: turno ${s.turn}`);
   }
 });

@@ -10,6 +10,7 @@ import { apply, RuleError, X, attacksOf, attackCost, canAttack, canPay, damageAg
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
 import { EFFECTS, STADIUM_USES } from './effects.js';
 import { ABILITIES, ATTACKS } from './pokemon.js';
+import * as R from './rng.js';
 
 const other = p => 1 - p;
 const card = (s, db, iid) => db.get(s.instances[iid]);
@@ -106,7 +107,8 @@ function want(s, db, p, iid) {
   const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
   if (!c) return 0;
   if (isPokemon(c)) {
-    if (isBasic(c)) return (P.bench.length < benchMax(s, db, p) ? 6 : 2) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
+    // a thin board loses to one knock out: Basics first while there are few Pokémon in play
+    if (isBasic(c)) return (P.bench.length >= benchMax(s, db, p) ? 2 : P.bench.length < 2 ? 9.5 : P.bench.length < 3 ? 7 : 6) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
     if (mine.some(m => m.name === c.evolvesFrom)) return 8 + bestPrinted(c) / 150;
     const inHand = P.hand.map(i => card(s, db, i));
     if (inHand.some(h => h.name === c.evolvesFrom)) return 5;
@@ -296,12 +298,36 @@ function turn(s, db, p, mem) {
   function drawSupporter() {
     const sups = handOf(c => trainerKind(c) === 'Supporter' && EFFECTS[c.name] && !GUST.has(c.name) && !HEAL.test(c.name))
       .sort((a, b) => supScore(card(s, db, b)) - supScore(card(s, db, a)));
-    for (const i of sups) { const a = once(`s:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+    for (const i of sups) { if (supScore(card(s, db, i)) < 3) continue; const a = once(`s:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
     return null;
   }
-  function supScore(c) { const base = DRAW_SUP[c.name] ?? 5; if (c.name === "Professor's Research" && P.hand.length > 5) return 4; if (c.name === 'Iono' && O.hand.length > P.hand.length + 2) return base + 2; return base; }
+  // the cards it gains, minus what the opponent gains (Judge, Iono, Unfair Stamp-like Supporters change both hands)
+  function supScore(c) {
+    const base = DRAW_SUP[c.name] ?? 5, h = P.hand.length - 1;
+    if (c.name === "Professor's Research") return h > 5 ? 4 : base;
+    if (c.name === 'Judge') return base + ((4 - h) - (4 - O.hand.length) * 0.8) / 2;
+    if (c.name === 'Iono') return base + ((P.prizes.length - h) - (O.prizes.length - O.hand.length) * 0.8) / 2;
+    if (c.name === "Lillie's Determination") return base + ((P.prizes.length === 6 ? 8 : 6) - h > 2 ? 0 : -4);
+    return base;
+  }
   function energyMove() {
     const energies = handOf(c => isEnergy(c)); if (!energies.length) return null;
+    // an attack this turn: the Energy on the Active, or on a Benched Pokémon that then takes its place
+    if (myAct && oppAct && !bestAttack(s, db, p, myAct, oppAct)) {
+      const kinds = [...new Map(energies.map(i => [card(s, db, i).name, i])).values()];
+      const after = a => { try { return apply(s, a, db).state; } catch (e) { return null; } };
+      const canSwitch = t => !t.players[p].used.retreat && retreatCost(t, db, t.players[p].active) <= t.players[p].active.energy.length
+        || handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher').length > 0;
+      let best = null;
+      const consider = (i, target, ready) => { const t = after({ type: 'attachEnergy', card: i, target }); if (!t) return;
+        for (const r of ready(t)) { const b = bestAttack(t, db, p, r, oppAct); if (b && (!best || b.score > best.score)) best = { score: b.score, i, target }; } };
+      for (const i of kinds) {
+        consider(i, myAct, () => [myAct]);
+        P.bench.forEach((_, k) => consider(i, `${p}:bench:${k}`, t => canSwitch(t) ? [`${p}:bench:${k}`] : []));
+        consider(i, myAct, t => canSwitch(t) ? t.players[p].bench.map((_, k) => `${p}:bench:${k}`) : []);
+      }
+      if (best) { const a = once(`enp:${best.i}:${best.target}`, { type: 'attachEnergy', card: best.i, target: best.target }); if (a) return a; }
+    }
     // the Active cannot attack but a Benched Pokémon can: the Energy goes on the Active to pay for the retreat (also over two turns)
     if (myAct && oppAct && !P.used.retreat && !bestAttack(s, db, p, myAct, oppAct) && retreatCost(s, db, P.active) > P.active.energy.length && !handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher').length
       && P.bench.some((_, k) => bestAttack(s, db, p, `${p}:bench:${k}`, oppAct))) {
@@ -329,17 +355,125 @@ function turn(s, db, p, mem) {
     if (!myAct || !oppAct || !P.bench.length) return null;
     const now = bestAttack(s, db, p, myAct, oppAct), nowSc = now ? now.score : 0;
     let best = null;
-    P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b = bestAttack(s, db, p, r, oppAct); if (b && b.score > nowSc + 20 && (!best || b.score > best.b.score)) best = { k, r, b }; });
+    P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b = bestAttack(s, db, p, r, oppAct); if (b && b.score > (now ? nowSc + 20 : 0) && (!best || b.score > best.b.score)) best = { k, r, b }; });
     if (!best) return null;
     mem.plan.active = best.r;
     for (const r of refsOf(s, p)) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) if (SWITCH_AB.has(ab.name)) { const a = once(`swab:${r}:${ab.name}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
     for (const i of handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher')) { const a = once(`sw:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
     const cost = retreatCost(s, db, P.active);
-    if (P.used.retreat || cost > P.active.energy.length || cost > 2) return null;
+    // a high cost only for a knock out, or when the Active cannot attack at all
+    if (P.used.retreat || cost > P.active.energy.length || (cost > 2 && !best.b.ko && now)) return null;
     // pay with the Energy the Active needs the least (special Energy last)
     const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
     return once(`rt:${best.k}`, { type: 'retreat', bench: best.k, energies: pay });
   }
+}
+
+/* ---------- level 2: trying the moves before making one ----------
+   On its own turn the bot tries each move it could make in copies of the game, plays the rest of the turn there with the
+   rules above, and keeps the move that leads to the best position. In the copies the cards it cannot see are dealt at
+   random (the opponent's hand, deck and prizes mixed together, its own deck and prizes mixed together), and the coins
+   follow another seed: what it chooses never depends on hidden cards. */
+const dmgOf = (s, db, sl, atk) => /[+×x]/.test(atk.damage) && !ATTACKS[`${top(s, db, sl).name}|${atk.name}`] ? parseInt(atk.damage, 10) || 0 : undefined;
+function candidates(s, db, p) {
+  const P = s.players[p], out = [], seen = new Set(), add = a => { const k = JSON.stringify(a); if (!seen.has(k)) { seen.add(k); out.push(a); } };
+  const refs = refsOf(s, p), byName = new Map(); for (const i of P.hand) { const n = card(s, db, i).name; if (!byName.has(n)) byName.set(n, i); }
+  for (const i of byName.values()) { const c = card(s, db, i);
+    if (isBasic(c)) add({ type: 'bench', card: i });
+    if (isEvolution(c)) for (const r of refs) if (top(s, db, slotOf(s, r)).name === c.evolvesFrom) add({ type: 'evolve', card: i, target: r });
+    if (isEnergy(c) && !P.used.energy) for (const r of refs) add({ type: 'attachEnergy', card: i, target: r });
+    if (trainerKind(c) === 'Pokémon Tool') for (const r of refs) { if (!slotOf(s, r).tools.length) add({ type: 'playTrainer', card: i, target: r }); }
+    else if (isTrainer(c) && c.name !== 'Rare Candy') add({ type: 'playTrainer', card: i });
+    if (c.name === 'Rare Candy') for (const j of P.hand) { const st = card(s, db, j); if (!isStage2(st)) continue; const mid = db.byName(st.evolvesFrom);
+      for (const r of refs) if (mid && top(s, db, slotOf(s, r)).name === mid.evolvesFrom) add({ type: 'rareCandy', candy: i, card: j, target: r }); }
+  }
+  for (const r of refs) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (fx && !fx.passive && !fx.selfKO) add({ type: 'ability', target: r, name: ab.name }); } }
+  if (P.active && !P.used.retreat) { const cost = retreatCost(s, db, P.active);
+    if (cost <= P.active.energy.length) { const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
+      P.bench.forEach((_, k) => add({ type: 'retreat', bench: k, energies: pay })); } }
+  if (P.active) for (const atk of attacksOf(s, db, P.active)) add({ type: 'attack', name: atk.name, damage: dmgOf(s, db, P.active, atk) });
+  if (s.stadium) add({ type: 'useStadium' });
+  add({ type: 'endTurn', player: p });
+  return out.filter(a => legal(s, db, a));
+}
+function determinize(s, p, seed, keep = new Set()) {
+  const t = structuredClone(s); let r = seed >>> 0 || 1;
+  const rnd = n => { const x = R.next(r); r = x.seed; return Math.floor(x.value * n); };
+  // the cards are sorted before dealing: the result depends only on which cards are hidden, never on where they really are
+  const mix = all => { const iids = all.filter(i => !keep.has(i)), ids = iids.map(i => t.instances[i]).sort(); for (let k = ids.length - 1; k > 0; k--) { const j = rnd(k + 1); [ids[k], ids[j]] = [ids[j], ids[k]]; } iids.forEach((i, n) => { t.instances[i] = ids[n]; }); };
+  const O = t.players[other(p)], P = t.players[p];
+  mix([...O.hand, ...O.deck, ...O.prizes]); mix([...P.deck, ...P.prizes]);
+  t.rng = r;
+  return t;
+}
+// the rest of the turn with the rules of level 1 (the opponent answers its own choices the same way)
+function rollout(t, db, p) {
+  const mem = [{}, {}];
+  for (let k = 0; k < 120 && t.phase === 'play'; k++) {
+    const q = t.pending, who = q ? (q.type === 'choice' ? q.player : q.players.includes(p) ? p : q.players[0]) : t.current;
+    if (!q && t.current !== p) break;
+    const m = botMove(t, db, who, mem[who], { level: 1 }); if (!m) break;
+    try { t = apply(t, m, db).state; } catch (e) { if (q) break; try { t = apply(t, { type: 'endTurn', player: p }, db).state; } catch (_) { break; } }
+  }
+  return t;
+}
+// how good a position is for p, looking only at what is public (the board, the counts of cards)
+function evaluate(t, db, p) {
+  if (t.phase === 'over') return t.winner === p ? 1e5 : t.winner == null ? 0 : -1e5;
+  const o = other(p), P = t.players[p], O = t.players[o], T = deckTypes(t, db, p);
+  let v = (O.prizes.length - P.prizes.length) * 160;
+  const side = (q, sign) => { for (const r of refsOf(t, q)) { const sl = slotOf(t, r), c = top(t, db, sl), hp = hpOf(t, db, sl) || 1, pv = prizeValue(c);
+      v += sign * (14 + sl.energy.length * 14 + (isEvolution(c) ? 25 : 0) + sl.tools.length * 6 + (q === p ? bestUsable(T, c) / 25 : 0) - Math.min(1, sl.damage / hp) * pv * 55); } };
+  side(p, 1); side(o, -1);
+  const pa = P.active ? `${p}:active` : null, oa = O.active ? `${o}:active` : null;
+  if (pa && oa) {
+    const mine = bestAttack(t, db, p, pa, oa); if (mine) v += mine.ko ? 50 + mine.prizes * 60 : mine.dmg / 6;
+    const theirs = bestAttack(t, db, o, oa, pa); if (theirs && theirs.ko) v -= 30 + theirs.prizes * 55;
+  }
+  v += Math.min(P.hand.length, 8) * 5;
+  if (P.deck.length < 6) v -= (6 - P.deck.length) * 40;
+  if (!P.bench.length) v -= 60;
+  return v;
+}
+function search(s, db, p, mem, opts) {
+  const m1 = structuredClone(mem), fallback = turn(s, db, p, m1);   // what level 1 would do (with its notes for the turn)
+  const keep = a => { if (a === fallback) Object.assign(mem, m1); return a; };
+  if (++mem.searched > (opts.maxSteps || 30)) return keep(fallback);
+  const cands = candidates(s, db, p);
+  if (fallback && !cands.some(a => JSON.stringify(a) === JSON.stringify(fallback))) cands.push(fallback);
+  if (cands.length < 2) return keep(fallback || cands[0]);
+  return keep(bestOf(s, db, p, mem, opts, cands, fallback));
+}
+// the move with the best average position after the rest of the turn; level 1's move first, then the others while there
+// is time (opts.budget, in milliseconds: on a slow phone it looks at fewer moves, it never stops the page for long)
+function bestOf(s, db, p, mem, opts, cands, fallback, visible = new Set()) {
+  const K = opts.samples || 2, same = a => fallback && JSON.stringify(a) === JSON.stringify(fallback);
+  const t0 = typeof performance !== 'undefined' ? performance.now() : 0, now = () => (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+  cands = [...cands].sort((a, b) => same(b) - same(a) || (b.type === 'attack') - (a.type === 'attack'));
+  let best = null;
+  for (const a of cands) {
+    if (best && opts.budget && now() > opts.budget) break;
+    let sum = 0;
+    for (let k = 0; k < K; k++) {
+      const t0 = determinize(s, p, (s.turn * 1009 + k * 7919 + (mem.searched || 0) * 31) ^ 0x51ed, visible);
+      let t; try { t = apply(t0, a, db).state; } catch (e) { sum = -Infinity; break; }
+      sum += evaluate(rollout(t, db, p), db, p);
+    }
+    const sc = sum / K + (same(a) ? 3 : 0);   // a tie goes to the move of level 1
+    if (!best || sc > best.sc) best = { a: same(a) ? fallback : a, sc };
+  }
+  return best.a;
+}
+// a choice of one card or one Pokémon during its own turn (what to take with a search, which Pokémon to target):
+// each option tried the same way. The cards shown by the choice stay what they are in the copies.
+function searchChoice(s, db, p, mem, opts) {
+  const q = s.pending, fallback = choose(s, db, p, mem);
+  if (!fallback || q.max !== 1 || !['cards', 'slots'].includes(q.kind) || q.options.length < 2 || q.options.length > 12) return fallback;
+  if (++mem.searched > (opts.maxSteps || 30)) return fallback;
+  const cands = [...new Map(q.options.map(o => [q.kind === 'cards' ? card(s, db, o).name : o, o])).values()].map(o => ({ type: 'choose', picks: [o] }));
+  if (q.min === 0) cands.push({ type: 'choose', picks: [] });
+  const ok = cands.filter(a => legal(s, db, a)); if (ok.length < 2) return fallback;
+  return bestOf(s, db, p, mem, opts, ok, fallback, new Set(q.kind === 'cards' ? q.options : []));
 }
 
 /* ---------- the entry point ---------- */
@@ -350,8 +484,9 @@ export function botNeeds(s, p) {
   if (s.phase === 'setup') return true;
   return s.current === p;
 }
-export function botMove(s, db, p, mem = {}) {
-  if (mem.turn !== s.turn || mem.phase !== s.phase) { mem.turn = s.turn; mem.phase = s.phase; mem.tried = {}; mem.count = 0; mem.plan = {}; }
+// opts.level: 1 = the rules of thumb only, 2 (default) = it also tries its moves in copies of the game
+export function botMove(s, db, p, mem = {}, opts = {}) {
+  if (mem.turn !== s.turn || mem.phase !== s.phase) { mem.turn = s.turn; mem.phase = s.phase; mem.tried = {}; mem.count = 0; mem.plan = {}; mem.searched = 0; }
   mem.tried = mem.tried || {}; mem.plan = mem.plan || {}; mem.count = mem.count || 0;
   if (s.phase === 'over' || s.phase === 'new') return null;
   const q = s.pending;
@@ -360,8 +495,9 @@ export function botMove(s, db, p, mem = {}) {
     const best = rankOwn(s, db, p, s.players[p].bench.map((_, k) => `${p}:bench:${k}`), 'attivo')[0];
     return { type: 'promote', player: p, bench: +best.split(':')[2] };
   }
-  if (q && q.type === 'choice') return q.player === p ? choose(s, db, p, mem) : null;
+  if (q && q.type === 'choice') return q.player !== p ? null : (opts.level ?? 2) >= 2 && s.phase === 'play' && s.current === p && !s.attacked ? searchChoice(s, db, p, mem, opts) : choose(s, db, p, mem);
   if (s.phase === 'setup') return setup(s, db, p, mem);
   if (s.current !== p) return null;
+  if ((opts.level ?? 2) >= 2 && !s.attacked) return search(s, db, p, mem, opts);
   return turn(s, db, p, mem);
 }
