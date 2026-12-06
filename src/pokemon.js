@@ -16,7 +16,7 @@ const me = (s, e, X) => X.slot(s, e.ref);
 // the attacks that copy other attacks cannot copy each other
 const COPY = new Set(['Night Joker', 'Seek Inspiration', 'Gemstone Mimicry']);
 const opp = e => 1 - e.player;
-const energyCount = (s, db, X, slot, type) => slot.energy.filter(i => energyProvides(X.card(s, db, i)).includes(type)).length;
+const energyCount = (s, db, X, slot, type) => slot.energy.filter(i => X.provides(s, db, i, slot, type)).length;
 const inPlay = (s, p) => [s.players[p].active, ...s.players[p].bench].filter(Boolean);
 // choose a number (how many damage counters…)
 const pickNumber = (id, max, prompt) => ({ id, ask: (s, db, e, X) => { const m = max(s, db, e, X); return m > 0 ? { kind: 'number', player: e.player, options: Array.from({ length: m }, (_, i) => String(i + 1)), min: 1, max: 1, prompt } : null; } });
@@ -39,7 +39,7 @@ const onDefending = (fn) => ({ do: (s, db, e, X, log) => { const a = s.players[o
   if (X.shielded(s, db, a)) return log.push(`${X.top(s, db, a).name} è protetto dagli effetti degli attacchi`); fn(a.fx || (a.fx = {}), s, X.top(s, db, a), log); } });
 // a yes/no question
 const yesNo = (id, prompt, when) => ({ id, when, ask: (s, db, e) => ({ kind: 'option', player: e.player, options: ['si', 'no'], labels: ['Sì', 'No'], min: 1, max: 1, prompt }) });
-const metalOn = (s, db, e, X) => me(s, e, X).energy.filter(i => energyProvides(X.card(s, db, i)).includes('Metal'));
+const metalOn = (s, db, e, X) => me(s, e, X).energy.filter(i => X.provides(s, db, i, me(s, e, X), 'Metal'));
 const yes = (e, id) => (e.vars[id] || [])[0] === 'si';
 // discard / shuffle into the deck all the Energy of the attacking Pokémon
 const allEnergy = (where) => ({ do: (s, db, e, X, log) => { const sl = me(s, e, X), P = s.players[e.player], en = sl.energy.splice(0);
@@ -71,7 +71,7 @@ const coinOrNothing = base => (s, db, e, X, log) => { const h = X.coin(s); e.var
 const selfDmg = n => ({ do: (s, db, e, X, log) => { const sl = me(s, e, X); if (!sl) return; sl.damage += n; log.push(`${X.top(s, db, sl).name} si fa anche ${n} danni`); } });
 // discard n Energy (of a type) from this Pokémon, chosen by the player
 const discardOwn = (n, type) => [
-  { id: 'dE', ask: (s, db, e, X) => { const o = me(s, e, X).energy.filter(i => !type || energyProvides(X.card(s, db, i)).includes(type)), k = Math.min(n, o.length);
+  { id: 'dE', ask: (s, db, e, X) => { const o = me(s, e, X).energy.filter(i => !type || X.provides(s, db, i, me(s, e, X), type)), k = Math.min(n, o.length);
     return k ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: k, max: k, prompt: `Quale ${k === 1 ? 'Energia scarti' : k + ' Energie scarti'}${type ? ` (${type})` : ''} da ${X.top(s, db, me(s, e, X)).name}?` } : null; } },
   { do: (s, db, e, X, log) => { const sl = me(s, e, X), d = e.vars.dE || []; d.forEach(i => { X.take(sl.energy, i); s.players[e.player].discard.push(i); }); if (d.length) log.push(`${X.top(s, db, sl).name} scarta ${reveal(s, db, X, d)}`); } }];
 const heads = (s, X) => { let h = 0; while (X.coin(s)) h++; return h; };
@@ -544,7 +544,7 @@ Object.assign(ATTACKS, {
       X.hit(s, db, e, oppActive(s, e), 160 + 60 * d.length, log); } }] },
   'Greninja ex|Stealthy Slash': hitOne((s, db, e, X, sl) => 30 * counterCount(sl), 'Quale Pokémon dell’avversario colpisci? (30 danni per segnalino)'),
   'Mega Greninja ex|Ninja Spinner': { manual: true, steps: [
-    { id: 'w', ask: (s, db, e, X) => { const o = me(s, e, X).energy.filter(i => energyProvides(X.card(s, db, i)).includes('Water')); return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: 1, prompt: 'Puoi rimettere in mano un’Energia Acqua per fare 80 danni in più' } : null; } },
+    { id: 'w', ask: (s, db, e, X) => { const o = me(s, e, X).energy.filter(i => X.provides(s, db, i, me(s, e, X), 'Water')); return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: 1, prompt: 'Puoi rimettere in mano un’Energia Acqua per fare 80 danni in più' } : null; } },
     { do: (s, db, e, X, log) => { const i = (e.vars.w || [])[0]; if (i) { X.take(me(s, e, X).energy, i); s.players[e.player].hand.push(i); log.push(`${X.nm(s, db, i)} torna in mano: +80`); } X.hit(s, db, e, oppActive(s, e), i ? 200 : 120, log); } }] },
   'Igglybuff|Bouncy Circle': { damage: (s, db, e, X) => 30 * s.players[e.player].bench.filter(b => X.top(s, db, b).hp === 30).length },
   'Tyrogue|Pow-Pow Punching': { damage: (s, db, e, X, log) => { const h = heads(s, X); log.push(`Monete fino a croce: ${h} ${h === 1 ? 'testa' : 'teste'}`); return 10 + 30 * h; } },
@@ -556,7 +556,7 @@ Object.assign(ATTACKS, {
     { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(2, o.length), max: 2, prompt: 'Scegli 2 Pokémon dell’avversario (60 danni a ciascuno)' } : null; } },
     { do: (s, db, e, X, log) => (e.vars.t || []).map(r => X.slot(s, r)).forEach(sl => X.hit(s, db, e, sl, 60, log)) }] },
   'Mega Eelektross ex|Disaster Shock': { steps: [
-    { id: 'd', ask: (s, db, e, X) => { const o = me(s, e, X).energy.filter(i => energyProvides(X.card(s, db, i)).includes('Lightning')); return o.length >= 2 ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: 2, prompt: 'Puoi scartare 2 Energie Lampo per paralizzare il Pokémon attivo dell’avversario (scegline 2 o nessuna)' } : null; },
+    { id: 'd', ask: (s, db, e, X) => { const o = me(s, e, X).energy.filter(i => X.provides(s, db, i, me(s, e, X), 'Lightning')); return o.length >= 2 ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: 2, prompt: 'Puoi scartare 2 Energie Lampo per paralizzare il Pokémon attivo dell’avversario (scegline 2 o nessuna)' } : null; },
       check: picks => picks.length === 1 ? 'Scegli 2 Energie Lampo, oppure nessuna' : null },
     { do: (s, db, e, X, log) => { const d = e.vars.d || []; if (d.length < 2) return; const sl = me(s, e, X); d.forEach(i => { X.take(sl.energy, i); s.players[e.player].discard.push(i); }); log.push(`Scarta ${reveal(s, db, X, d)}`);
       const a = oppActive(s, e); if (a) X.setCond(s, db, a, 'paralyzed', log, true); } }] },
@@ -580,7 +580,7 @@ Object.assign(ATTACKS, {
   'Mega Malamar ex|Eerie Wave': { steps: [condOnDefending('confused')] },
   'Mega Charizard Y ex|Explosion Y': { manual: true, steps: [...discardOwn(3), pickSlots('t', { side: 'opp', prompt: 'Quale Pokémon dell’avversario colpisci? (280 danni)' }), hitChosen('t', 280)] },
   'Mega Charizard X ex|Inferno X': { manual: true, steps: [
-    { id: 'd', ask: (s, db, e, X) => { const o = inPlay(s, e.player).flatMap(sl => sl.energy.filter(i => energyProvides(X.card(s, db, i)).includes('Fire'))); return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: o.length, prompt: 'Quante Energie Fuoco scarti dai tuoi Pokémon? (90 danni ciascuna)' } : null; } },
+    { id: 'd', ask: (s, db, e, X) => { const o = inPlay(s, e.player).flatMap(sl => sl.energy.filter(i => X.provides(s, db, i, sl, 'Fire'))); return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: o.length, prompt: 'Quante Energie Fuoco scarti dai tuoi Pokémon? (90 danni ciascuna)' } : null; } },
     { do: (s, db, e, X, log) => { const d = e.vars.d || []; d.forEach(i => { const h = holding(s, X, i); X.take(h.list, i); s.players[e.player].discard.push(i); }); log.push(`Scarta ${d.length} Energie Fuoco`); X.hit(s, db, e, oppActive(s, e), 90 * d.length, log); } }] },
   'Ho-Oh|Flames of Revival': { steps: [
     { id: 'b', ask: (s, db, e, X) => { const room = X.benchMax(s, db, e.player) - s.players[e.player].bench.length; return room > 0 ? { kind: 'cards', player: e.player, owner: e.player, zone: 'discard', options: s.players[e.player].discard.filter(i => isBasic(X.card(s, db, i))), min: 0, max: Math.min(3, room), prompt: 'Fino a 3 Pokémon Base dagli scarti in panchina' } : null; } },
@@ -657,7 +657,7 @@ Object.assign(ATTACKS, {
   'Beldum|Iron Tackle': { steps: [selfDmg(10)] },
   'Duraludon|Duralubeam': { steps: discardOwn(2) },
   'Archaludon ex|Metal Defender': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); (sl.fx || (sl.fx = {})).noWeakOn = s.turn + 1; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} non ha Debolezza`); } }] },
-  'Heatran|Steel Burst': { damage: (s, db, e, X, log) => { const sl = me(s, e, X), m = sl.energy.filter(i => energyProvides(X.card(s, db, i)).includes('Metal'));
+  'Heatran|Steel Burst': { damage: (s, db, e, X, log) => { const sl = me(s, e, X), m = sl.energy.filter(i => X.provides(s, db, i, sl, 'Metal'));
     m.forEach(i => { X.take(sl.energy, i); s.players[e.player].discard.push(i); }); log.push(`Heatran scarta ${m.length} Energie Metallo`); return 50 * m.length; } },
   'Deino|Stomp Off': { steps: [millOpp(1)] },
   'Zweilous|Stomp Off': { steps: [millOpp(2)] },

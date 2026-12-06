@@ -252,3 +252,16 @@ test('Seek Inspiration: scarta la prima carta; se è un Pokémon senza Regola ne
   let c = structuredClone(s); setTop(c, 'Judge');
   c = atk(c, 'Seek Inspiration'); assert.equal(c.pending, null); assert.ok(find(c, 0, 'discard', 'Judge'));
 });
+
+test('Ninja Spinner: Neo Upper Energy su Mega Greninja ex (Fase 2) conta come Energia Acqua da riprendere in mano (+80)', () => {
+  let s = at(['Froakie', 'Mega Greninja ex', 'Neo Upper Energy'], [['Mega Kangaskhan ex', 4]], ['Froakie', 'Mega Kangaskhan ex']);
+  s = onTop(s, '0:active', 'Mega Greninja ex');
+  const neo = find(s, 0, 'deck', 'Neo Upper Energy') || find(s, 0, 'hand', 'Neo Upper Energy') || find(s, 0, 'prizes', 'Neo Upper Energy');
+  for (const z of ['deck', 'hand', 'prizes']) { const k = s.players[0][z].indexOf(neo); if (k >= 0) s.players[0][z].splice(k, 1); }
+  s.players[0].active.energy.push(neo);
+  s = A(s, { type: 'attack', name: 'Ninja Spinner' }).state;   // Neo Upper pays the two Water by itself
+  assert.deepEqual(opts(s), [neo]);
+  s = choose(s, [neo]);
+  assert.ok(s.players[0].hand.includes(neo));
+  assert.equal(s.players[1].active.damage, 200);
+});

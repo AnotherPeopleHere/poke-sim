@@ -554,6 +554,8 @@ H.playTrainer = (s, db, a, log) => {
 
 /* ---------- automatic card effects (effects.js): run the steps, stop at each choice, go on with H.choose ---------- */
 export const X = {
+  // an Energy attached to this Pokémon provides this type (also a Special Energy that provides it, like Neo Upper Energy on a Stage 2)
+  provides: (s, db, iid, slot, type) => unitsOf(s, db, iid, slot).some(u => u.includes(type) || u.includes('*')),
   card: (s, db, iid) => card(s, db, iid), nm: (s, db, iid) => nm(s, db, iid), take, draw: (s, p, n) => draw(s, p, n),
   shuffle: (s, arr) => R.shuffle(s, arr), coin: s => R.coin(s), refs, slot: (s, ref) => slotAt(s, ref).slot,
   top: (s, db, slot) => slotTop(s, db, slot), newSlot, clearFx, hpOf: (s, db, slot) => hpOf(s, db, slot), ownerOf,
