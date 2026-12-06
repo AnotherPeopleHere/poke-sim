@@ -215,12 +215,28 @@ function renderStart() {
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
     <header class="st-h"><div><a class="back-pr" href="../poke-report/">← Poke Report</a><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
-      ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume">↺ Riprendi la partita · ${esc((saved.meta.decks || []).join(' vs '))}</button>` : ''}</header>
+      ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
     <div class="vs-row">${card(0)}<div class="vs-mid"><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
       <div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div>
       ${list}</section></div>`;
   if (ui.fade) { ui.fade = false; window.fadeIn && window.fadeIn(document.querySelector('.picker .dgrid, .picker textarea')); }
+}
+// the saved game. A game saved with an older version of the simulator is opened as far as its moves still follow the
+// rules of now (the moves after are left out, with a message); one that cannot be opened at all is dropped, with a message
+function resume(draw) {
+  let sv = null; try { sv = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
+  if (!sv || !sv.game) { if (draw) { toast('Non c’è una partita da riprendere', true); renderStart(); } return; }
+  try {
+    const g = Game.fromJSON(db, sv.game); void g.state;
+    meta = sv.meta || { decks: ['', ''] }; G = g;
+    if (g.dropped) { save(); setTimeout(() => toast(`Il simulatore è stato aggiornato: la partita riprende da prima di ${g.dropped === 1 ? 'una mossa che' : g.dropped + ' mosse che'} con le regole nuove non ${g.dropped === 1 ? 'vale' : 'valgono'} più`), 300); }
+    if (draw) { render(); if (S().pending && S().pending.type === 'choice') choiceSheet(); }
+  } catch (e) {
+    console.warn('partita salvata non valida', e); G = null;
+    try { localStorage.removeItem(SAVE); } catch (_) { }
+    if (draw) { toast('Questa partita è stata salvata con una versione vecchia del simulatore e non si può riaprire', true); renderStart(); }
+  }
 }
 function newGame() {
   const d = [0, 1].map(pickedDeck);
@@ -695,7 +711,7 @@ document.addEventListener('click', e => {
   const d = t.closest('[data-do]'); if (!d) return;
   const k = d.dataset.do;
   if (k === 'new') return newGame();
-  if (k === 'resume') { const sv = JSON.parse(localStorage.getItem(SAVE)); meta = sv.meta; G = Game.fromJSON(db, sv.game); return render(); }
+  if (k === 'resume') return resume(true);
   if (k === 'setupNext') { if (!S().players[0].active) return toast('Prima scegli il tuo Pokémon attivo', true); meta.setupSide = 1; save(); closeSheet(); return render(); }
   if (k === 'whoFirst') return firstSheet();
   if (k === 'setupBack') { meta.setupSide = 0; save(); return render(); }
@@ -731,7 +747,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   try { const r = await fetch('../poke-report/data/cards.json'); if (r.ok) pool = await r.json(); } catch (e) { }
   if (!pool) pool = await (await fetch('data/cards.json')).json();
   db = createDb(pool);
-  try { const sv = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (sv && sv.game && location.hash === '#riprendi') { meta = sv.meta; G = Game.fromJSON(db, sv.game); } } catch (e) { }
+  if (location.hash === '#riprendi') resume(false);
   await loadArch();
   const A = allDecks();
   ui.pick = [A.mine.length ? { kind: 'pr', id: A.mine[0].id } : A.arch.length ? { kind: 'arch', id: A.arch[0].id } : { kind: 'preset', id: PRESETS[0].id },
@@ -742,5 +758,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
 })();
+
 // the hand and the board depend on the size of the screen (rotating the phone, resizing the window)
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (G) render(); }, 150); });

@@ -66,3 +66,19 @@ test('la riga del registro: mosse passate e future rispetto al cursore', () => {
   assert.equal(future.length, 1);
   assert.equal(past.at(-1), g.cursor);
 });
+
+test('una partita salvata con regole vecchie si riapre: le mosse non più valide (e le seguenti) restano fuori', () => {
+  const g = started(7);
+  g.do({ type: 'endTurn' });
+  const good = g.cursor, stateGood = g.state;
+  g.do({ type: 'endTurn' }); g.do({ type: 'endTurn' });
+  const json = JSON.parse(JSON.stringify(g));
+  json.nodes[good + 1].action = { type: 'attack', name: 'una mossa che con le regole nuove non vale più' };   // as if the rules had changed
+  const h = Game.fromJSON(db, json);
+  assert.equal(h.dropped, 2);
+  assert.equal(h.nodes.length, good + 1);
+  assert.equal(h.cursor, good);
+  assert.equal(h.nodes[good].next, null);
+  assert.deepEqual(h.state, stateGood);
+  assert.equal(Game.fromJSON(db, JSON.parse(JSON.stringify(g))).dropped, 0);
+});

@@ -64,5 +64,25 @@ export class Game {
   setNote(id, text) { this.nodes[id].note = String(text || ''); }
 
   toJSON() { return { v: 1, setup: this.setup, nodes: this.nodes, cursor: this.cursor }; }
-  static fromJSON(db, json) { return new Game(db, json.setup, json); }
+  static fromJSON(db, json) { const g = new Game(db, json.setup, json); g.dropped = g.repair(); return g; }
+
+  // a game saved with an older version of the simulator: the rules may have changed since (a card that is automatic
+  // now, a fixed rule), so some moves may not be possible any more. Those moves, and everything after them, are left out;
+  // the rest of the game is kept as it was. Returns how many moves were left out.
+  repair() {
+    const bad = new Set();
+    for (const n of this.nodes) {
+      if (n.parent == null) continue;
+      if (bad.has(n.parent)) { bad.add(n.id); continue; }
+      try { this.stateAt(n.id); } catch (e) { bad.add(n.id); }
+    }
+    if (!bad.size) return 0;
+    const keep = this.nodes.filter(n => !bad.has(n.id)), id = new Map(keep.map((n, i) => [n.id, i]));
+    let c = this.cursor; while (bad.has(c)) c = this.nodes[c].parent;
+    const cache = new Map([...this.cache].filter(([k]) => id.has(k)).map(([k, v]) => [id.get(k), v]));
+    this.nodes = keep.map(n => ({ ...n, id: id.get(n.id), parent: n.parent == null ? null : id.get(n.parent), next: id.has(n.next) ? id.get(n.next) : null }));
+    this.nodes.forEach(n => { if (n.next == null) { const k = this.children(n.id); if (k.length) n.next = k[k.length - 1]; } });
+    this.cursor = id.get(c); this.cache = cache;
+    return bad.size;
+  }
 }

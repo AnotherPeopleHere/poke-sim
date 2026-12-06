@@ -22,7 +22,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .start .sub{color:var(--muted);margin:0;max-width:520px}
 .back-pr{display:inline-block;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;margin-bottom:6px;padding:6px 0}
 .back-pr:hover{color:var(--fg)}
-.resume{flex:none}
+.resume{flex:0 1 auto;min-width:0;max-width:100%;min-height:48px;padding:6px 14px;flex-direction:column;align-items:flex-start;gap:1px;text-align:left}
+.resume b{font-weight:700}
+.resume small{color:var(--muted);font-weight:500;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){
+  .st-h > div{min-width:0}
+  .resume{width:100%}
+  /* the deck sources: all of them on screen at once (two per row), no sideways scrolling to find “Incolla lista” */
+  .pk-h .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+  .pk-h .seg:has(> button:nth-of-type(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pk-h .seg button{padding:8px 6px;white-space:normal;line-height:1.2}
+}
 .vs-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:stretch}
 .vs-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:16px 12px 12px;border-radius:18px;border:1px solid var(--line);
   background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--side) 22%,var(--panel)),var(--panel) 70%);overflow:hidden;transition:border-color .15s,transform .15s;min-width:0}
