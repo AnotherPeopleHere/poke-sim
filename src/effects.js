@@ -109,6 +109,11 @@ export const EFFECTS = {
   'Pokémon Catcher': { can: hasBench('opp'), steps: [coin('h'),
     { ...pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Testa: scegli il Pokémon in panchina dell’avversario' }), when: (s, e) => e.vars.h }, switchIn('t', 'opp')] },
   'Switch': { can: hasBench(), steps: [pickSlots('m', { where: 'bench', prompt: 'Scegli il Pokémon in panchina che diventa attivo' }), switchIn('m')] },
+  // AZ's Tranquility: switch, and if the Pokémon that went to the Bench is a Pokémon ex, heal 80 from it
+  "AZ's Tranquility": { can: hasBench(), steps: [pickSlots('m', { where: 'bench', prompt: 'Scegli il Pokémon in panchina che diventa attivo' }),
+    { do: (s, db, e) => { e.vars.was = s.players[e.player].active; } }, switchIn('m'),
+    { do: (s, db, e, X, log) => { const sl = e.vars.was; e.vars.was = null;
+      if (sl && sl.damage && isEx(X.top(s, db, sl)) && s.players[e.player].bench.includes(sl)) X.heal(s, db, sl, 80, log); } }] },
   'Buddy-Buddy Poffin': {
     can: (s, db, p, X) => s.players[p].bench.length < X.benchMax(s, db, p) ? null : 'La panchina è piena',
     steps: [...toBench('get', c => isBasic(c) && c.hp <= 70, 2, 'Cerca fino a 2 Pokémon Base con 70 PS o meno: vanno in panchina'), shuffleDeck()] },

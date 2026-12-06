@@ -164,6 +164,15 @@ test('Energy Switch, Switch, Jumbo Ice Cream e Wondrous Patch', () => {
   fails(s, { type: 'playTrainer', card: inHandOrGive(s, 'Wondrous Patch') }, /Pokémon Psico in panchina/);
 });
 
+test("AZ's Tranquility: scambia l'attivo e cura 80 se va in panchina un Pokémon ex", () => {
+  let s = ready(deckOf([['Budew', 4], ["AZ's Tranquility", 2], ['Fezandipiti ex', 1]]), deckOf([['Budew', 4]]), { active: ['Fezandipiti ex', 'Budew'], bench: [['Budew'], []] });
+  s.players[0].active.damage = 120;
+  s = playT(s, "AZ's Tranquility"); s = choose(s, ['0:bench:0']);
+  assert.equal(nameOf(s, s.players[0].active.cards[0]), 'Budew');
+  assert.equal(nameOf(s, s.players[0].bench[0].cards[0]), 'Fezandipiti ex');
+  assert.equal(s.players[0].bench[0].damage, 40);
+});
+
 test('le scelte di un effetto si annullano e si rifanno con il registro', async () => {
   const { Game } = await import('../src/game.js');
   const { list } = await import('./helpers.js');
