@@ -79,7 +79,19 @@ const toBench = (id, filter, max, prompt) => [
     ids.forEach(i => { X.take(P.deck, i); X.bench(s, db, e.player, i, log); }); } }];
 
 // the vocabulary is shared with the Pokémon (pokemon.js)
-export { ruleBox, isEx, stage1, typeOf, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, discardFromHand, drawN, handIntoDeck, switchIn, coin, search, toBench, intoDeck };
+// the Pokémon in play that holds this attached card (Energy or Tool), and its owner
+const holding = (s, X, iid) => { for (const p of [0, 1]) for (const r of X.refs(s, p)) { const sl = X.slot(s, r); if (sl.energy.includes(iid) || sl.tools.includes(iid)) return { sl, p, list: sl.energy.includes(iid) ? sl.energy : sl.tools }; } return null; };
+const isSpecialEnergy = c => c.supertype === 'Energy' && !isBasicEnergy(c);
+// discard attached cards (Energy or Tools, of any player) chosen in e.vars[id]
+const discardAttached = id => ({ do: (s, db, e, X, log) => { for (const i of e.vars[id] || []) { if (s.stadium && s.stadium.card === i) { X.discardStadium(s, db, log); continue; }
+  const h = holding(s, X, i); if (!h) continue; X.take(h.list, i); s.players[h.p].discard.push(i); log.push(`${X.nm(s, db, i)} di ${X.top(s, db, h.sl).name} viene scartato`); } } });
+// a player discards from the hand until n cards are left (the player chooses)
+const discardDownTo = (n, who) => [
+  { id: 'dd' + who, ask: (s, db, e) => { const p = who === 'opp' ? 1 - e.player : e.player, P = s.players[p], k = P.hand.length - n;
+    return k > 0 ? { kind: 'cards', player: p, owner: p, zone: 'hand', options: [...P.hand], min: k, max: k, prompt: `${P.name}: scarta ${k} ${k === 1 ? 'carta' : 'carte'} (ne restano ${n})` } : null; } },
+  { do: (s, db, e, X, log) => { const p = who === 'opp' ? 1 - e.player : e.player, P = s.players[p], d = e.vars['dd' + who] || []; d.forEach(i => { X.take(P.hand, i); P.discard.push(i); }); if (d.length) log.push(`${P.name} scarta ${reveal(s, db, X, d)}`); } }];
+
+export { holding, isSpecialEnergy, ruleBox, isEx, stage1, typeOf, basicEnergyOf, pickCards, pickSlots, reveal, toHand, shuffleDeck, discardFromHand, drawN, handIntoDeck, switchIn, coin, search, toBench, intoDeck };
 
 /* ---------- the cards ---------- */
 export const EFFECTS = {
@@ -271,6 +283,37 @@ export const EFFECTS = {
   "Larry's Skill": { steps: [
     { do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.hand.length; P.discard.push(...P.hand.splice(0)); log.push(`${P.name} scarta la mano (${n})`); } },
     ...search('pk', isPokemon, 1, 'Cerca un Pokémon'), ...search('su', c => trainerKind(c) === 'Supporter', 1, 'Cerca una carta Aiuto'), ...search('en', isBasicEnergy, 1, 'Cerca un’Energia base'), shuffleDeck()] },
+  "Ethan's Adventure": { steps: [...search('get', c => (isPokemon(c) && /^Ethan's /.test(c.name)) || basicEnergyOf('Fire')(c), 3, 'Fino a 3 tra Pokémon di Ethan ed Energie Fuoco base'), shuffleDeck()] },
+  'Energy Search': { steps: [...search('get', isBasicEnergy, 1, 'Cerca un’Energia base'), shuffleDeck()] },
+  'Blowtorch': {
+    can: (s, db, p, X) => !s.players[p].hand.some(i => basicEnergyOf('Fire')(X.card(s, db, i))) ? 'Devi scartare un’Energia Fuoco base dalla mano'
+      : s.stadium || X.refs(s, 1 - p).some(r => { const sl = X.slot(s, r); return sl.tools.length || sl.energy.some(i => isSpecialEnergy(X.card(s, db, i))); }) ? null : 'Non c’è niente da scartare',
+    steps: [pickCards('cost', { zone: 'hand', filter: basicEnergyOf('Fire'), min: 1, max: 1, prompt: 'Scarta un’Energia Fuoco base dalla mano' }), discardFromHand('cost'),
+      { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, 1 - e.player).flatMap(r => { const sl = X.slot(s, r); return [...sl.tools, ...sl.energy.filter(i => isSpecialEnergy(X.card(s, db, i)))]; });
+        return { kind: 'cards', player: e.player, owner: 1 - e.player, zone: 'attached', options: [...o, ...(s.stadium ? [s.stadium.card] : [])], min: 1, max: 1, prompt: 'Scarta un Oggetto Pokémon o un’Energia speciale dell’avversario, oppure lo Stadio' }; } },
+      discardAttached('t')] },
+  'Redeemable Ticket': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.prizes.length, pr = P.prizes.splice(0); X.shuffle(s, pr); P.deck.push(...pr);
+    P.prizes = P.deck.splice(0, n); log.push(`${P.name} mette ${n} premi in fondo al mazzo e prende ${P.prizes.length} nuovi premi dalla cima`); } }] },
+  'Strange Timepiece': {
+    can: (s, db, p, X) => X.refs(s, p).some(r => { const sl = X.slot(s, r); return sl.cards.length > 1 && X.top(s, db, sl).types.includes('Psychic'); }) ? null : 'Non hai Pokémon Psico evoluti',
+    steps: [pickSlots('t', { filter: (c, sl) => sl.cards.length > 1 && c.types.includes('Psychic'), prompt: 'Quale Pokémon Psico fai regredire?' }),
+      { id: 'n', ask: (s, db, e, X) => { const k = X.slot(s, e.vars.t[0]).cards.length - 1; return k > 1 ? { kind: 'number', player: e.player, options: Array.from({ length: k }, (_, i) => String(i + 1)), min: 1, max: 1, prompt: 'Quante carte Evoluzione rimetti in mano?' } : null; } },
+      { do: (s, db, e, X, log) => { const P = s.players[e.player], sl = X.slot(s, e.vars.t[0]), k = +((e.vars.n || [])[0] || 1), from = X.top(s, db, sl).name, back = sl.cards.splice(sl.cards.length - k, k);
+        P.hand.push(...back); X.clearFx(sl); sl.evolvedTurn = s.turn; log.push(`${from} regredisce in ${X.top(s, db, sl).name} (${reveal(s, db, X, back)} in mano)`); } }] },
+  'Enhanced Hammer': {
+    can: (s, db, p, X) => X.refs(s, 1 - p).some(r => X.slot(s, r).energy.some(i => isSpecialEnergy(X.card(s, db, i)))) ? null : 'L’avversario non ha Energie speciali',
+    steps: [{ id: 't', ask: (s, db, e, X) => ({ kind: 'cards', player: e.player, owner: 1 - e.player, zone: 'attached', options: X.refs(s, 1 - e.player).flatMap(r => X.slot(s, r).energy.filter(i => isSpecialEnergy(X.card(s, db, i)))), min: 1, max: 1, prompt: 'Quale Energia speciale scarti?' }) }, discardAttached('t')] },
+  "Zinnia's Trust": { can: hasBench(), steps: [pickSlots('m', { where: 'bench', prompt: 'Quale Pokémon della panchina diventa attivo?' }), switchIn('m'),
+    { id: 'en', ask: (s, db, e, X) => { const o = X.slot(s, e.vars.m[0]).energy; return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: 1, max: 1, prompt: 'Quale Energia sposti sul nuovo Pokémon attivo?' } : null; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const P = s.players[e.player]; X.take(X.slot(s, e.vars.m[0]).energy, i); P.active.energy.push(i); log.push(`${X.nm(s, db, i)} passa a ${X.top(s, db, P.active).name}`); } }] },
+  'Tool Scrapper': {
+    can: (s, db, p, X) => [0, 1].some(q => X.refs(s, q).some(r => X.slot(s, r).tools.length)) ? null : 'Non ci sono Oggetti Pokémon in gioco',
+    steps: [{ id: 't', ask: (s, db, e, X) => ({ kind: 'cards', player: e.player, owner: 1 - e.player, zone: 'attached', options: [0, 1].flatMap(q => X.refs(s, q).flatMap(r => X.slot(s, r).tools)), min: 1, max: 2, prompt: 'Fino a 2 Oggetti Pokémon da scartare (tuoi o dell’avversario)' }) }, discardAttached('t')] },
+  'Hand Trimmer': { steps: [...discardDownTo(5, 'opp'), ...discardDownTo(5, 'self')] },
+  'Canari': {
+    can: (s, db, p) => s.players[p].hand.length >= 2 ? null : 'Devi scartare un’altra carta dalla mano',
+    steps: [pickCards('cost', { zone: 'hand', min: 1, max: 1, prompt: 'Scarta un’altra carta dalla mano' }), discardFromHand('cost'),
+      ...search('get', c => isPokemon(c) && c.types.includes('Lightning'), 4, 'Cerca fino a 4 Pokémon Lampo'), shuffleDeck()] },
   'Premium Power Pro': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; P.proBoostN = P.proBoostOn === s.turn ? (P.proBoostN || 1) + 1 : 1; P.proBoostOn = s.turn;
     log.push(`In questo turno gli attacchi dei Pokémon Lotta di ${P.name} fanno ${30 * P.proBoostN} danni in più al Pokémon attivo`); } }] },
 };

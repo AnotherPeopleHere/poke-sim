@@ -508,13 +508,13 @@ function choiceSheet() {
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
         return `<div class="li">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS</small></span>
           <span class="bs spr-ctl"><button type="button" class="btn small" data-sp="-${r}" ${cnt(r) ? '' : 'disabled'}>−</button><b>${cnt(r)}</b><button type="button" class="btn small" data-sp="+${r}" ${n < q.total ? '' : 'disabled'}>+</button></span></div>`; }).join('')}</div>
-       <p class="calc">${n} di ${q.total} segnalini messi</p>`
+       <p class="calc">${n} di ${q.total} ${q.unit ? esc(q.unit) + ' assegnate' : 'segnalini messi'}</p>`
     : q.kind === 'slots'
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
         return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
     : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}${q.zone === 'attached' ? `<em>${esc(holder(i))}</em>` : ''}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
-  const range = q.kind === 'spread' ? `${q.total} segnalini` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? 'scegli un attacco' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
+  const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? 'scegli un attacco' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
   openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
     ${body}
     ${q.kind === 'number' || q.kind === 'option' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');
@@ -720,6 +720,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   ui.tab = A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset';
   ui.side = 0;
   render();
+  if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
 })();
 // the hand and the board depend on the size of the screen (rotating the phone, resizing the window)
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (G) render(); }, 150); });
