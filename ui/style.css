@@ -20,6 +20,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .st-h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .start h1{font:800 28px var(--display);margin:0 0 4px}
 .start .sub{color:var(--muted);margin:0;max-width:520px}
+.back-pr{display:inline-block;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;margin-bottom:6px;padding:6px 0}
+.back-pr:hover{color:var(--fg)}
 .resume{flex:none}
 .vs-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:stretch}
 .vs-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:16px 12px 12px;border-radius:18px;border:1px solid var(--line);

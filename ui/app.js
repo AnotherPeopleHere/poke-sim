@@ -88,6 +88,24 @@ function fromKeys(keys) {
   }
   return { cards, unknown };
 }
+// “Allenati” in Poke Report: the deck and the opponent chosen there (same site, handed over in localStorage, used once)
+function fromReport(A) {
+  if (location.hash !== '#allenati') return;
+  let h = null; try { h = JSON.parse(localStorage.getItem('pokesim.start') || 'null'); localStorage.removeItem('pokesim.start'); } catch (e) { }
+  history.replaceState(null, '', location.pathname);
+  if (!h || Date.now() - (h.at || 0) > 600000) return;
+  ui.given = ui.given || [];
+  const side = (x, p) => {
+    if (!x) return false;
+    if (x.kind === 'arch' && A.arch.some(d => d.id === x.id)) { ui.pick[p] = { kind: 'arch', id: x.id }; return true; }
+    if (x.cards && x.cards.length) { ui.given[p] = { kind: 'given', id: 'given' + p, name: x.name || 'Il tuo mazzo', sub: 'da Poke Report', ...fromKeys(x.cards) }; ui.pick[p] = { kind: 'given', id: 'given' + p }; return true; }
+    return false;
+  };
+  side(h.me, 0);
+  if (!side(h.opp, 1)) { ui.side = 1; ui.tab = A.arch.length ? 'arch' : 'preset'; ui.touched1 = true; }
+  else ui.touched1 = true;
+  G = null;   // a new game: the start screen with the two decks ready
+}
 /* deck sprites: the same pixel sprites as Poke Report (same site), chosen by the user there or taken from the deck */
 const SPR = '../poke-report/assets/spr/';
 const words = n => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
@@ -164,6 +182,7 @@ function allDecks() {
 }
 function pickedDeck(p) {
   const x = ui.pick[p]; if (!x) return null;
+  if (x.kind === 'given') return ui.given[p] || null;
   if (x.kind === 'paste') { const r = parseList(ui.paste[p], db); return { kind: 'paste', id: 'paste', name: 'Lista incollata', sub: 'incollata da te', ...r }; }
   const A = allDecks(); return [...A.mine, ...A.arch, ...A.pre].find(d => d.kind === x.kind && d.id === x.id) || null;
 }
@@ -195,7 +214,7 @@ function renderStart() {
        <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
+    <header class="st-h"><div><a class="back-pr" href="../poke-report/">← Poke Report</a><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume">↺ Riprendi la partita · ${esc((saved.meta.decks || []).join(' vs '))}</button>` : ''}</header>
     <div class="vs-row">${card(0)}<div class="vs-mid"><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
@@ -719,6 +738,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
     A.arch.length ? { kind: 'arch', id: (A.arch[1] || A.arch[0]).id } : { kind: 'preset', id: PRESETS[1].id }];
   ui.tab = A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset';
   ui.side = 0;
+  fromReport(A);
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
 })();
