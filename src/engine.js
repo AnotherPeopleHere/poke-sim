@@ -280,7 +280,8 @@ function checkKOs(s, db, log) {
       }
       P.discard.push(...slot.cards, ...slot.energy, ...slot.tools);
       if (zone === 'active') P.active = null; else P.bench.splice(P.bench.indexOf(slot), 1);
-      P.koOn = s.turn;   // for “if any of your Pokémon were Knocked Out during your opponent's last turn”
+      P.koOn = s.turn;
+      if (slot.hitOn === s.turn && p !== s.current) P.koAttackOn = s.turn;   // by damage from an attack (Orichalcum Fang)   // for “if any of your Pokémon were Knocked Out during your opponent's last turn”
       const O = s.players[other(p)], n = Math.min(prizes, O.prizes.length);
       O.hand.push(...O.prizes.splice(0, n));
       log.push(`${top.name} di ${whoName(s, p)} va KO: ${whoName(s, other(p))} prende ${n} ${n === 1 ? 'premio' : 'premi'}`);
@@ -321,7 +322,7 @@ function startTurn(s, db, log) {
   const p = s.current, P = s.players[p];
   P.turns = (P.turns || 0) + 1;
   P.used = { energy: false, supporter: false, retreat: false, stadium: false };
-  s.attacked = false;
+  s.attacked = false; s.again = null;
   if (!P.deck.length) { s.phase = 'over'; s.winner = other(p); s.reason = `${P.name} non ha carte da pescare`; log.push(`${P.name} non può pescare: ${whoName(s, other(p))} vince`); return; }
   draw(s, p, 1);
   log.push(`Turno ${s.turn} · ${P.name} pesca 1 carta`);
@@ -512,7 +513,7 @@ function runEffect(s, db, log) {
   for (;;) {
     const e = s.effect; if (!e) break;
     const steps = stepsOf(e);
-    if (e.i >= steps.length) { s.effect = null; break; }
+    if (e.i >= steps.length) { s.effect = null; if (e.kind === 'attack') boomerangBack(s, db, log); break; }
     const st = steps[e.i];
     if (st.when && !st.when(s, e)) { e.i++; continue; }
     if (st.ask) {
@@ -527,6 +528,11 @@ function runEffect(s, db, log) {
   }
   checkKOs(s, db, log);
   if (s.endTurnNow && !s.pending && s.phase === 'play') { s.endTurnNow = false; H.endTurn(s, db, { player: s.current }, log); }
+}
+function boomerangBack(s, db, log) {
+  const b = s.boomerang; if (!b) return; s.boomerang = null;
+  const p = s.current, P = s.players[p], sl = inPlayOf(s, p).find(x => x.cards[0] === b.card); if (!sl) return;
+  for (const i of b.ids) if (P.discard.includes(i)) { take(P.discard, i); sl.energy.push(i); log.push(`Boomerang Energy torna su ${slotTop(s, db, sl).name}`); }
 }
 // use an attack of another card as this attack (Night Joker, Seek Inspiration): its damage and its effects, done by the
 // Pokémon that is attacking (its type for Weakness, “this Pokémon” is the attacker); the cost of the copied attack is not paid
@@ -620,7 +626,9 @@ H.ability = (s, db, a, log) => {
 // (for "+" and "×" attacks the player counts it); effects of the text are done with the generic actions afterwards.
 H.attack = (s, db, a, log) => {
   const p = mine(s, a), P = s.players[p], O = s.players[other(p)], act = P.active;
-  if (s.attacked) no('Hai già attaccato in questo turno');
+  // Dipplin, Festival Lead: with Festival Grounds in play it may attack twice (the second time also after a Knock Out)
+  const again = s.attacked && s.again && act && act.cards[0] === s.again;
+  if (s.attacked && !again) no('Hai già attaccato in questo turno');
   if (p === s.first && isFirstTurnOf(s, p)) no('Chi inizia non può attaccare nel primo turno');
   if (!act) no('Non c’è un Pokémon attivo');
   const top = slotTop(s, db, act);
@@ -636,7 +644,13 @@ H.attack = (s, db, a, log) => {
   const fxs = act.fx || {};
   if (fxs.noAttackOn === s.turn) no(`${top.name} non può attaccare in questo turno (effetto del suo attacco precedente)`);
   if (fxs.lock && fxs.lock.on === s.turn && fxs.lock.name === atk.name) no(`${top.name} non può usare ${atk.name} in questo turno`);
+  const lead = !again && src === top && top.abilities.some(x => x.name === 'Festival Lead') && abilitiesOn(s, db, act) && stadiumName(s, db) === 'Festival Grounds';
+  s.again = lead ? act.cards[0] : null;
+  if (lead) log.push(`Festival Lead: ${top.name} potrà attaccare una seconda volta`);
+  if (again) log.push(`Festival Lead: ${top.name} attacca di nuovo`);
   s.attacked = true;
+  // Boomerang Energy: if an effect of this attack discards it, it comes back to this Pokémon after attacking
+  s.boomerang = act.energy.filter(i => card(s, db, i).name === 'Boomerang Energy').length ? { card: act.cards[0], ids: act.energy.filter(i => card(s, db, i).name === 'Boomerang Energy') } : null;
   if (act.cond.rot === 'confused') {
     const h = R.coin(s);
     if (!h) { act.damage += 30; log.push(`${top.name} è confuso · moneta: croce, l’attacco fallisce e si fa 3 segnalini danno`); checkKOs(s, db, log); return; }

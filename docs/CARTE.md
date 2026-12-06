@@ -67,7 +67,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Chien-Pao**: Abilità Snow Sink, attacco Icicle Loop
 - **Chikorita**: attacco Growl
 - **Crustle**: Abilità Sturdy (sempre attiva), attacco Stone Edge
-- **Dipplin**: attacco Do the Wave
+- **Dipplin**: Abilità Festival Lead (sempre attiva), attacco Do the Wave
 - **Dragapult ex**: attacco Phantom Dive
 - **Drakloak**: Abilità Recon Directive
 - **Drilbur**: Abilità Dig Dig Dig

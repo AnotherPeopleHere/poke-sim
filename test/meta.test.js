@@ -274,7 +274,9 @@ test('Raging Bolt ex: Burst Roar e Bellowing Thunder', () => {
 test('Koraidon ex: Orichalcum Fang +120 dopo un KO, Impact Blow non due volte di fila', () => {
   const K = withText('Koraidon ex', 'Orichalcum Fang');
   let s = at([[K, 2]], [['Teal Mask Ogerpon ex', 4]], ['Koraidon ex', 'Teal Mask Ogerpon ex']);
-  s.players[0].koOn = s.turn - 1; s = atk(s, 'Orichalcum Fang');
+  s.players[0].koOn = s.turn - 1;   // a Knock Out not by damage from an attack (poison…): no bonus
+  assert.equal(A(structuredClone(s), { type: 'attack', name: 'Orichalcum Fang', force: true }).state.players[1].active.damage, 50);
+  s.players[0].koAttackOn = s.turn - 1; s = atk(s, 'Orichalcum Fang');
   assert.equal(s.players[1].active.damage, 170);
   let t = at([[K, 2]], [['Teal Mask Ogerpon ex', 4]], ['Koraidon ex', 'Teal Mask Ogerpon ex']);
   t = atk(t, 'Impact Blow'); t = end(end(t)); fails(t, { type: 'attack', name: 'Impact Blow', force: true }, /Impact Blow/);
@@ -374,4 +376,34 @@ test('Tatsugiri, Hydrapple ex, Celebi, Hariyama, Metang, Fan Rotom', () => {
   const F = withText('Fan Rotom', 'Fan Call');
   let f = play(deckOf([[F, 2], ['Budew', 4]]), deckOf([['Budew', 4]]), { active: ['Fan Rotom', 'Budew'] });
   f = ab(f, '0:active', 'Fan Call'); assert.ok(opts(f).every(i => ['Fan Rotom'].includes(nameOf(f, i)) || db.get(f.instances[i]).types.includes('Colorless')));
+});
+
+test('Orichalcum Fang: vale il KO per i danni di un attacco nel turno dell’avversario', () => {
+  const K = withText('Koraidon ex', 'Orichalcum Fang');
+  let s = at([[K, 2], ['Budew', 2]], [['Mega Kangaskhan ex', 4]], ['Budew', 'Mega Kangaskhan ex'], [['Koraidon ex'], []]);
+  s = end(s); s = atk(s, 'Rapid-Fire Combo');   // Rosso Knocks Out Budew
+  s = A(s, { type: 'promote', player: 0, bench: 0 }).state; s = end(s);
+  assert.equal(s.players[0].koAttackOn, s.turn - 1);
+});
+
+test('Dipplin, Festival Lead: con Festival Grounds attacca due volte, anche dopo un KO', () => {
+  const D = withText('Dipplin', 'Festival Lead');
+  let s = at([['Applin', 4], [D, 2]], [['Budew', 4]], ['Applin', 'Budew'], [['Applin', 'Applin'], ['Budew', 'Budew']]);
+  onTop(s, '0:active', 'Dipplin');
+  let t = atk(structuredClone(s), 'Do the Wave'); t = A(t, { type: 'promote', player: 1, bench: 0 }).state; fails(t, { type: 'attack', name: 'Do the Wave', force: true }, /già attaccato/);
+  stadium(s, 'Festival Grounds');
+  s = atk(s, 'Do the Wave');   // 40: Budew (30 HP) is Knocked Out
+  fails(s, { type: 'attack', name: 'Do the Wave', force: true }, /scegliere/);
+  s = A(s, { type: 'promote', player: 1, bench: 0 }).state;
+  s = atk(s, 'Do the Wave'); assert.equal(s.players[1].active, null);
+  s = A(s, { type: 'promote', player: 1, bench: 0 }).state;
+  fails(s, { type: 'attack', name: 'Do the Wave', force: true }, /già attaccato/);
+});
+
+test('Boomerang Energy: scartata dall’attacco, torna sul Pokémon', () => {
+  let s = at([['Metal Energy', 4], 'Boomerang Energy', ['Beldum', 2], 'Metang', 'Metagross|TEF 178'], [['Mega Kangaskhan ex', 4]], ['Beldum', 'Mega Kangaskhan ex']);
+  onTop(onTop(s, '0:active', 'Metang'), '0:active', 'Metagross'); energize(s, '0:active', 'Boomerang Energy'); energize(s, '0:active', 'Metal Energy', 3);
+  s = atk(s, 'Luster Blast'); const b = s.players[0].active.energy.find(i => nameOf(s, i) === 'Boomerang Energy');
+  s = choose(s, [b, s.players[0].active.energy.find(i => i !== b)]);
+  assert.ok(s.players[0].active.energy.includes(b)); assert.equal(s.players[0].active.energy.length, 3);
 });

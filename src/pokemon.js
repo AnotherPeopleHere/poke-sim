@@ -112,6 +112,7 @@ export const ABILITIES = {
   'Iron Thorns ex|Initialization': { passive: true },
   'Psyduck|Damp': { passive: true },
   'Meganium|Wild Growth': { passive: true },
+  'Dipplin|Festival Lead': { passive: true },
   'Kyurem|Plasma Bane': { passive: true },
   'Annihilape|Durable Body': { passive: true },
   'Genesect|ACE Nullifier': { passive: true },
@@ -256,7 +257,7 @@ Object.assign(ATTACKS, {
     { do: (s, db, e, X, log) => { const P = s.players[e.player], en = e.vars.en || [];
       for (const i of en) for (const r of X.refs(s, e.player)) { const sl = X.slot(s, r); if (sl.energy.includes(i)) { X.take(sl.energy, i); P.discard.push(i); } }
       log.push(`${P.name} scarta ${en.length} Energie base`); X.hit(s, db, e, s.players[opp(e)].active, 70 * en.length, log); } }] },
-  'Koraidon ex|Orichalcum Fang': { damage: (s, db, e, X, log) => { const k = s.players[e.player].koOn === s.turn - 1; if (k) log.push('Un tuo Pokémon è andato KO nel turno scorso: +120'); return k ? 170 : 50; } },
+  'Koraidon ex|Orichalcum Fang': { damage: (s, db, e, X, log) => { const k = s.players[e.player].koAttackOn === s.turn - 1; if (k) log.push('Un tuo Pokémon è andato KO per i danni di un attacco nel turno scorso: +120'); return k ? 170 : 50; } },
   'Koraidon ex|Impact Blow': { steps: [lockNext('lock', { name: 'Impact Blow' })] },
   'Annihilape|Impact Blow': { steps: [lockNext('lock', { name: 'Impact Blow' })] },
   'Passimian|Coordinated Throwing': { damage: (s, db, e, X) => 20 * X.refs(s, e.player).filter(r => isBasic(X.top(s, db, X.slot(s, r)))).length },
