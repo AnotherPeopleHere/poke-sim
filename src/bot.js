@@ -486,6 +486,24 @@ function turn(s, db, p, mem) {
     for (const i of cards) { mem.plan.gust = target; const a = once(`g:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
     return null;
   }
+  // nothing can attack, and the Active is a damaged Pokémon ex that the opponent's Active knocks out next turn (with one
+  // Energy more): a Benched Pokémon that survives that attack takes its place, with a free switch (Pecharunt ex) or a
+  // retreat that costs nothing. Two prizes kept for a turn; the free switch brings the attacker back next turn
+  function guardMove() {
+    if (!myAct || !oppAct || prizeValue(top(s, db, P.active)) < 2) return null;
+    const ot = top(s, db, O.active), oe = O.active.energy.length + 1;
+    const threat = Math.max(0, ...attacksOf(s, db, O.active).filter(a => a.cost.filter(x => x !== 'Free').length <= oe).map(a => printed(ot, a)));
+    if (!threat || threat < left(s, db, P.active)) return null;
+    let k = -1, bestLeft = 0;
+    P.bench.forEach((sl, i) => { const l = left(s, db, sl); if (l > threat && l > bestLeft) { bestLeft = l; k = i; } });
+    if (k < 0) return null;
+    const r = `${p}:bench:${k}`, t = top(s, db, P.bench[k]);
+    mem.plan.active = r;
+    for (const x of refsOf(s, p)) for (const ab of top(s, db, slotOf(s, x)).abilities) if (SWITCH_AB.has(ab.name) && (ab.name !== 'Subjugating Chains' || t.types.includes('Darkness')) && t.name !== 'Pecharunt ex') {
+      const a = once(`guard:${x}:${ab.name}`, { type: 'ability', target: x, name: ab.name }); if (a) return a; }
+    if (!P.used.retreat && retreatCost(s, db, P.active) === 0) return once(`guardrt:${k}`, { type: 'retreat', bench: k, energies: [] });
+    return null;
+  }
   // nothing can attack: a Benched Pokémon that draws from the Active Spot (Mega Kangaskhan ex, Run Errand) goes there,
   // with a Switch or a cheap retreat, so the turns are not lost waiting for the missing Energy
   function engineMove() {
@@ -532,7 +550,7 @@ function turn(s, db, p, mem) {
     const now = bestAttack(s, db, p, myAct, oppAct), nowSc = now ? now.score : 0;
     let best = null;
     P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b = bestAttack(s, db, p, r, oppAct); if (b && b.score > (now ? nowSc + 20 : 0) && (!best || b.score > best.b.score)) best = { k, r, b }; });
-    if (!best && !now) return engineMove();
+    if (!best && !now) return guardMove() || engineMove();
     if (!best) return null;
     mem.plan.active = best.r;
     for (const r of refsOf(s, p)) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) if (SWITCH_AB.has(ab.name)) { const a = once(`swab:${r}:${ab.name}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
