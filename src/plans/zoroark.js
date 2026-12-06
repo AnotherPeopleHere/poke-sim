@@ -15,7 +15,10 @@ export const ZOROARK = {
   want(s, db, p, c, H) {
     if (H.copySource(c)) return H.inPlayOf(s, db, p, H.copySource) ? 7.5 : 10;   // N's Zekrom: the damage of the deck
     if (c.name === 'Night Stretcher') return 7.5;
+    // the cards of the knock out (Gravity Mountain, Black Belt's Training, Binding Mochi): kept for their turn, not traded away
+    if (ZOROARK.finisher.has(c.name)) return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 2 ? 4.5 : 6.5;
     if (H.GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
+    if (H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot)) return 6.5;   // the first Pecharunt ex: Zoroark comes in for free every turn
     if (H.isEx(c) && H.isBasic(c) && !H.copier(c) && c.hp <= 210 && H.spreadOpp(s, db, p)) return 2;   // Meowth, Pecharunt, Fezandipiti against Dragapult: easy prizes
     if (/Poffin|Nest Ball/.test(c.name) && H.inPlayOf(s, db, p, x => H.copier(x) || H.futureForms(s, db, p, x).some(H.copier)) >= 3) return 1;   // the board is there: the first card to Trade away
   },
@@ -23,6 +26,10 @@ export const ZOROARK = {
   // a Basic Pokémon that waits in the hand instead of going onto the Bench
   spare(s, db, p, c, H) {
     const P = s.players[p], n = P.bench.length, noSource = !H.inPlayOf(s, db, p, H.copySource);
+    // Meowth ex (Last-Ditch Catch, a Supporter from the deck): only with a dead hand, no Supporter to play this turn (Vinícius)
+    if (searchesSupporter(c)) return !deadHand(s, db, p, H);
+    // Budew attacks from the Active Spot (Itchy Pollen): on the Bench it takes the place of a Zorua; never with a dead hand
+    if (c.attacks.some(a => H.LOCK.test(a.text || '')) && (n >= 2 || deadHand(s, db, p, H))) return true;
     // the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities (one Munkidori is welcome)
     if (n >= H.benchMax(s, db, p) - (noSource ? 2 : 1) && !H.copySource(c) && !H.futureForms(s, db, p, c).some(H.copier) && !(H.mover(c) && !H.inPlayOf(s, db, p, x => x.name === c.name))) return true;
     // against Dragapult small Pokémon ex are easy prizes; the first Pecharunt ex goes down all the same (Vinícius: always Pecharunt and Zekrom on the Bench)
@@ -30,6 +37,18 @@ export const ZOROARK = {
     // one N's Zekrom is enough
     if (H.copySource(c) && !noSource && n >= 2) return true;
     return false;
+  },
+
+  // cards kept in the hand for the turn they make a knock out (see finisher)
+  finisher: new Set(['Gravity Mountain', "Black Belt's Training", 'Binding Mochi']),
+  hold: (s, db, p, c) => ZOROARK.finisher.has(c.name),
+
+  // Supporters: Judge in the turn of a knock out against a full hand (the opponent answers with 4 cards and one Pokémon less)
+  supScore(s, db, p, c, H) {
+    if (c.name !== 'Judge') return;
+    const O = s.players[1 - p], me = s.players[p].active ? `${p}:active` : null, opp = O.active ? `${1 - p}:active` : null;
+    const ko = me && opp && H.refsOf(s, p).some(r => { const b = H.bestAttack(s, db, p, r, opp); return b && b.ko; });
+    if (ko && O.hand.length >= 4) return 9.5;
   },
 
   // the value of an Energy on this Pokémon: a number replaces the value of the general bot, { bonus } adds to it
@@ -42,3 +61,8 @@ export const ZOROARK = {
     return { bonus: H.refsOf(s, p).some(r => r !== ref && ready(r)) ? 60 : 25 };
   },
 };
+
+const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Supporter/i.test(ab.text || ''));
+// no Supporter to play this turn (the gusts do not count: they do not set up)
+const deadHand = (s, db, p, H) => { const P = s.players[p];
+  return !P.used.supporter && !P.hand.some(i => { const c = H.card(s, db, i); return H.trainerKind(c) === 'Supporter' && !H.GUST.has(c.name); }); };

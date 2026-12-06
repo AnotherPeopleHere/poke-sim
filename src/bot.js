@@ -327,6 +327,7 @@ function turn(s, db, p, mem) {
   const once = (key, a) => { if (tried[key]) return null; tried[key] = 1; return legal(s, db, a) && !thin(a) ? a : null; };
   const handOf = f => P.hand.filter(i => f(card(s, db, i), i));
   const myAct = P.active ? `${p}:active` : null, oppAct = O.active ? `${other(p)}:active` : null;
+  const pl = planOf(s, db, p);
 
   if (s.attacked) {
     if (s.again && P.active && P.active.cards[0] === s.again) { const b = oppAct && bestAttack(s, db, p, myAct, oppAct); if (b) { const a = once('again', { type: 'attack', name: b.atk.name, damage: dmg0(b.atk) }); if (a) return a; } }
@@ -340,7 +341,6 @@ function turn(s, db, p, mem) {
       const a = once(`ab:${sl.cards[0]}:${ab.name}:${tried.abRound || 0}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
   // 2. Basic Pokémon on the Bench
   // a second copy of a Pokémon ex already in play waits in the hand when the Bench is filling up (room for the attackers, fewer prizes exposed)
-  const pl = planOf(s, db, p);
   const spare = c => (P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name))
     || !!(pl && pl.spare && pl.spare(s, db, p, c, H));
   for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
@@ -371,12 +371,14 @@ function turn(s, db, p, mem) {
   // 5. a draw Supporter first if there is no Energy to attach yet
   const supNow = !P.used.supporter && !handOf(c => isEnergy(c)).length && !P.used.energy;
   if (supNow) { const a = drawSupporter(); if (a) return a; }
+  // 5b. cards that turn this turn's attack into a knock out (plans: Gravity Mountain, Black Belt's Training, Binding Mochi)
+  { const a = finisher(); if (a) return a; }
   // 6. Pokémon Tools on the Pokémon that will use them
-  for (const i of handOf(c => trainerKind(c) === 'Pokémon Tool')) {
+  for (const i of handOf(c => trainerKind(c) === 'Pokémon Tool' && !(pl && pl.hold && pl.hold(s, db, p, c, H)))) {
     const r = rankOwn(s, db, p, refsOf(s, p).filter(x => !slotOf(s, x).tools.length))[0]; if (!r) break;
     const a = once(`t:${i}:${r}`, { type: 'playTrainer', card: i, target: r }); if (a) return a; }
   // 7. a Stadium, if there is none or it is the opponent's
-  if (!s.stadium || s.stadium.owner !== p) for (const i of handOf(c => trainerKind(c) === 'Stadium')) { const a = once(`st:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
+  if (!s.stadium || s.stadium.owner !== p) for (const i of handOf(c => trainerKind(c) === 'Stadium' && !(pl && pl.hold && pl.hold(s, db, p, c, H)))) { const a = once(`st:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
   if (s.stadium && STADIUM_USES[card(s, db, s.stadium.card).name] && !NO_STADIUM_USE.has(card(s, db, s.stadium.card).name)) { const a = once('useStadium', { type: 'useStadium' }); if (a) return a; }
   // 8. Energy from the hand
   if (!P.used.energy) { const a = energyMove(); if (a) return a; }
@@ -385,6 +387,8 @@ function turn(s, db, p, mem) {
   // 10. a Supporter that draws or searches
   if (!P.used.supporter) { const a = drawSupporter(); if (a) return a; }
   // after drawing: new cards may be played (abilities again only if something changed)
+  // after drawing: maybe the cards for the knock out are there now
+  { const a = finisher(); if (a) return a; }
   // 11. the right Pokémon in the Active Spot
   { const a = retreatMove(); if (a) return a; }
   return attackOrEnd();
@@ -400,13 +404,14 @@ function turn(s, db, p, mem) {
     return { type: 'endTurn', player: p };
   }
   function drawSupporter() {
-    const sups = handOf(c => trainerKind(c) === 'Supporter' && EFFECTS[c.name] && !GUST.has(c.name) && !HEAL.test(c.name))
+    const sups = handOf(c => trainerKind(c) === 'Supporter' && EFFECTS[c.name] && !GUST.has(c.name) && !HEAL.test(c.name) && !(pl && pl.hold && pl.hold(s, db, p, c, H)))
       .sort((a, b) => supScore(card(s, db, b)) - supScore(card(s, db, a)));
     for (const i of sups) { if (supScore(card(s, db, i)) < 3) continue; const a = once(`s:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
     return null;
   }
   // the cards it gains, minus what the opponent gains (Judge, Iono, Unfair Stamp-like Supporters change both hands)
   function supScore(c) {
+    const ps = pl && pl.supScore ? pl.supScore(s, db, p, c, H) : undefined; if (ps !== undefined) return ps;
     const base = DRAW_SUP[c.name] ?? 5, h = P.hand.length - 1;
     if (c.name === "Professor's Research") return h > 5 ? 4 : base;
     if (c.name === 'Judge') return base + ((4 - h) - (4 - O.hand.length) * 0.8) / 2;
@@ -467,6 +472,35 @@ function turn(s, db, p, mem) {
     if (P.used.retreat || cost > P.active.energy.length || cost > 2) return null;   // better two Energy than turns without drawing
     const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
     return once(`rte:${k}`, { type: 'retreat', bench: k, energies: pay });
+  }
+  // the fewest cards from the hand (at most 3 steps) that make this turn's attack a knock out, from the plan's list:
+  // a Stadium, a Supporter, a Tool, a free switch that poisons (Pecharunt ex, for Binding Mochi). Tried on copies of the game
+  // (no hidden card is looked at: none of these draws or searches)
+  function finisher() {
+    if (!pl || !pl.finisher || !myAct || !oppAct || s.pending) return null;
+    const now = bestAttack(s, db, p, myAct, oppAct); if (now && now.ko) return null;
+    const key = `fin:${P.hand.join(',')}:${P.used.supporter ? 1 : 0}:${s.stadium ? s.stadium.card : ''}:${refsOf(s, p).map(r => { const x = slotOf(s, r); return x.cards[0] + '/' + x.tools.length + '/' + x.energy.length; }).join('|')}:${O.active.damage}`;
+    if (tried[key]) return null; tried[key] = 1;
+    if (!P.hand.some(i => pl.finisher.has(card(s, db, i).name))) return null;
+    const mochi = sl => sl.tools.some(i => /Mochi/.test(card(s, db, i).name));
+    const moves = t => { const Q = t.players[p], out = [], hc = f => Q.hand.filter(i => f(card(t, db, i)));
+      hc(c => trainerKind(c) === 'Stadium' && pl.finisher.has(c.name)).forEach(i => out.push([{ type: 'playTrainer', card: i }]));
+      if (!Q.used.supporter) hc(c => trainerKind(c) === 'Supporter' && pl.finisher.has(c.name)).forEach(i => out.push([{ type: 'playTrainer', card: i }]));
+      hc(c => trainerKind(c) === 'Pokémon Tool' && pl.finisher.has(c.name)).forEach(i => refsOf(t, p).filter(r => !slotOf(t, r).tools.length).forEach(r => out.push([{ type: 'playTrainer', card: i, target: r }])));
+      // the free switch only towards a Pokémon with Binding Mochi (it comes in Poisoned)
+      refsOf(t, p).forEach(r => top(t, db, slotOf(t, r)).abilities.filter(ab => SWITCH_AB.has(ab.name)).forEach(ab => Q.bench.forEach((b, k) => mochi(b) && out.push([{ type: 'ability', target: r, name: ab.name }, { type: 'choose', picks: [`${p}:bench:${k}`] }]))));
+      return out; };
+    const run = (t, seq) => { try { for (const a of seq) t = apply(t, a, db).state; return t.pending ? null : t; } catch (e) { return null; } };
+    let best = null;
+    const dfs = (t, path) => { if (best && path.length >= best.length) return;
+      const b = path.length && t.players[other(p)].active && bestAttack(t, db, p, `${p}:active`, `${other(p)}:active`); if (b && b.ko) { best = path; return; }
+      if (path.length >= 3) return;
+      for (const seq of moves(t)) { const u = run(t, seq); if (u) dfs(u, [...path, seq]); } };
+    dfs(s, []);
+    if (!best) return null;
+    const [first] = best[0];
+    if (first.type === 'ability') mem.plan.active = best[0][1].picks[0];
+    return legal(s, db, first) ? first : null;
   }
   function retreatMove() {
     if (!myAct || !oppAct || !P.bench.length) return null;
@@ -603,7 +637,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card };
+const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
