@@ -8,7 +8,7 @@
 // mem is a small object kept between calls (what it already tried in this turn, its plan): pass the same one every time.
 import { apply, RuleError, X, attacksOf, attackCost, canAttack, canPay, damageAgainst, hpOf, retreatCost, benchMax } from './engine.js';
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
-import { EFFECTS, STADIUM_USES } from './effects.js';
+import { EFFECTS, STADIUM_USES, isEx } from './effects.js';
 import { ABILITIES, ATTACKS } from './pokemon.js';
 import * as R from './rng.js';
 
@@ -28,9 +28,10 @@ function legal(s, db, a) {
 // the printed damage of an attack (with a rough value for the ones that depend on something)
 function printed(c, a) {
   const base = parseInt(a.damage, 10) || 0, fx = ATTACKS[`${c.name}|${a.name}`];
-  if (fx && fx.damage) return Math.max(base, 60);
-  if (/×/.test(a.damage)) return base * 4;          // “for each…”: usually several times the printed number
+  if (/×/.test(a.damage)) return base * 4;          // “for each…”: usually several times the printed number (Storm Emerald too)
+  if (fx && fx.damage) return Math.max(base, 60);          // “for each…”: usually several times the printed number
   if (/\+/.test(a.damage)) return base + 40;
+  if (/search your deck/i.test(a.text || '')) return base + 50;   // it also finds the cards the bot needs (Talonflame ex, Talon Hunt)
   return base || (a.text ? 10 : 0);
 }
 const bestPrinted = c => isPokemon(c) ? Math.max(0, ...c.attacks.map(a => printed(c, a))) : 0;
@@ -102,13 +103,16 @@ function energyGain(s, db, p, ref, iid) {
 const slotValue = (s, db, p, ref) => { const sl = slotOf(s, ref); return potential(s, db, p, top(s, db, sl)) + (ref.includes('active') ? 20 : 0) + sl.energy.length * 10; };
 const holderOf = (s, iid) => { for (const p of [0, 1]) for (const r of refsOf(s, p)) if (slotOf(s, r).energy.includes(iid) || slotOf(s, r).tools.includes(iid)) return r; return null; };
 
+// a Pokémon with an Ability that puts it onto the Bench from the hand (Talonflame ex: with a Colorless Mega Pokémon ex in play or in the deck)
+const fromHandBench = (s, db, p, c) => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'fromHand')
+  && [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(m => isPokemon(m) && m.types.includes('Colorless') && m.subtypes.includes('MEGA'));
 /* ---------- how much the bot wants a card (for searches, discards, picks) ---------- */
 function want(s, db, p, iid) {
   const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
   if (!c) return 0;
   if (isPokemon(c)) {
     // a thin board loses to one knock out: Basics first while there are few Pokémon in play
-    if (isBasic(c)) return (P.bench.length >= benchMax(s, db, p) ? 2 : P.bench.length < 2 ? 9.5 : P.bench.length < 3 ? 7 : 6) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
+    if (isBasic(c) || fromHandBench(s, db, p, c)) return (P.bench.length >= benchMax(s, db, p) ? 2 : P.bench.length < 2 ? 9.5 : P.bench.length < 3 ? 7 : 6) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
     if (mine.some(m => m.name === c.evolvesFrom)) return 8 + bestPrinted(c) / 150;
     const inHand = P.hand.map(i => card(s, db, i));
     if (inHand.some(h => h.name === c.evolvesFrom)) return 5;
@@ -217,7 +221,7 @@ function setup(s, db, p, mem) {
   const basics = P.hand.filter(i => isBasic(card(s, db, i)) || card(s, db, i).abilities.some(x => x.name === 'Explosiveness'));
   if (!P.active) {
     // the starter: something that can retreat easily and is not the main attacker (it would be the first one hit)
-    const sc = i => { const c = card(s, db, i); return -(c.retreat || 0) * 10 - potential(s, db, p, c) / 5 - (prizeValue(c) - 1) * 40 + (c.abilities.length ? 5 : 0) + (c.attacks.some(a => a.cost.length <= 1 && printed(c, a) > 0) ? 10 : 0); };
+    const sc = i => { const c = card(s, db, i); return -(c.retreat || 0) * 10 - potential(s, db, p, c) / 5 - (prizeValue(c) - 1) * 40 + (c.abilities.length ? 5 : 0) + c.abilities.reduce((n, ab) => { const fx = ABILITIES[`${c.name}|${ab.name}`] || {}; return n + (fx.active ? 80 : fx.trigger === 'benchFromHand' ? -30 : 0); }, 0) + (c.attacks.some(a => a.cost.length <= 1 && printed(c, a) > 0) ? 10 : 0); };
     const best = basics.filter(i => isBasic(card(s, db, i))).sort((a, b) => sc(b) - sc(a))[0] || basics[0];
     return best ? { type: 'setActive', player: p, card: best } : null;
   }
@@ -256,7 +260,13 @@ function turn(s, db, p, mem) {
     for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (!fx || fx.passive || fx.selfKO || fx.trigger === 'fromHand' || SWITCH_AB.has(ab.name)) continue;
       const a = once(`ab:${sl.cards[0]}:${ab.name}:${tried.abRound || 0}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
   // 2. Basic Pokémon on the Bench
-  for (const i of handOf(c => isBasic(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
+  // a second copy of a Pokémon ex already in play waits in the hand when the Bench is filling up (room for the attackers, fewer prizes exposed)
+  const spare = c => P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name);
+  for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
+  // 2b. Pokémon that go onto the Bench from the hand with their own Ability (Talonflame ex)
+  for (const i of P.hand) { const c = card(s, db, i); if (!isPokemon(c) || P.bench.length >= benchMax(s, db, p)) continue;
+    if (spare(c)) continue;
+    for (const ab of c.abilities) if ((ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'fromHand') { const a = once(`fh:${i}:${ab.name}`, { type: 'ability', card: i, name: ab.name }); if (a) return a; } }
   // 3. evolve (Rare Candy too): the Pokémon with the most Energy first
   const byEnergy = refsOf(s, p).sort((a, b) => slotOf(s, b).energy.length - slotOf(s, a).energy.length);
   for (const i of handOf(c => isEvolution(c))) for (const r of byEnergy) { if (top(s, db, slotOf(s, r)).name !== card(s, db, i).evolvesFrom) continue; const a = once(`e:${i}:${r}`, { type: 'evolve', card: i, target: r }); if (a) return a; }
@@ -387,6 +397,7 @@ function candidates(s, db, p) {
   const refs = refsOf(s, p), byName = new Map(); for (const i of P.hand) { const n = card(s, db, i).name; if (!byName.has(n)) byName.set(n, i); }
   for (const i of byName.values()) { const c = card(s, db, i);
     if (isBasic(c)) add({ type: 'bench', card: i });
+    for (const ab of isPokemon(c) ? c.abilities : []) if ((ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'fromHand') add({ type: 'ability', card: i, name: ab.name });
     if (isEvolution(c)) for (const r of refs) if (top(s, db, slotOf(s, r)).name === c.evolvesFrom) add({ type: 'evolve', card: i, target: r });
     if (isEnergy(c) && !P.used.energy) for (const r of refs) add({ type: 'attachEnergy', card: i, target: r });
     if (trainerKind(c) === 'Pokémon Tool') for (const r of refs) { if (!slotOf(s, r).tools.length) add({ type: 'playTrainer', card: i, target: r }); }
