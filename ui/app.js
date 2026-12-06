@@ -51,6 +51,13 @@ function region() {
 }
 const LEVELS = ['base', 'intermedio', 'avanzato'].map((k, i) => [k, ['Base', 'Intermedio', 'Avanzato'][i], ...REGIONS[region()][i]]);
 const trUrl = id => ANIMATED.has(id) ? `ui/trainers/${id}.png` : `https://play.pokemonshowdown.com/sprites/trainers/${id}.png`;
+// where the head is in each sprite (x of the head, top of the hair, width of the picture), measured on the pictures:
+// in the bars of the game the trainer is shown from the chest up, large
+const BUST = Object.fromEntries('alder:36,14,80 barry:45,11,80 bianca:47,19,80 blue:35,4,80 brock:45,21,80 cheren:44,4,80 colress:39,1,80 cynthia:29,1,69 cyrus:40,0,80 giovanni:45,1,80 hilbert:39,10,80 hilda:38,7,80 hugh:36,13,80 iris:41,6,80 lance:37,5,80 misty:33,11,80 n:41,2,80 nate:38,10,80 red:38,11,80 rosa:38,13,80 silver:36,8,80 steven:45,6,80 wallace:44,20,80 arven-v:40,9,80 ash:41,13,80 birch:36,4,80 brendan:42,9,80 calem:39,4,80 dawn:39,14,80 diantha:30,1,80 elio:40,12,80 elm:41,2,80 ethan:39,12,80 geeta:39,1,80 gladion:37,10,80 gloria:42,2,80 hop:37,10,80 iono:35,3,80 juniper:39,6,80 kukui:43,2,80 leaf-gen3:41,13,80 leon:33,0,80 lillie:41,13,80 lucas:37,13,80 lusamine:40,5,80 lyra:41,10,80 lysandre:42,0,80 magnolia:40,4,80 may:39,10,80 nemona-v:44,7,80 oak:41,6,80 penny:39,4,80 rowan:43,1,80 sada:44,3,80 selene:40,10,80 serena:35,8,80 sycamore:43,1,80 victor:38,5,80 wally:40,11,80'.split(' ').map(x => { const [k, v] = x.split(':'); return [k, v.split(',').map(Number)]; }));
+function avatar(id, side) {
+  const [hx, top, w] = BUST[id] || [40, 6, 80], win = 38;   // a window of 38 px of the sprite: head and shoulders
+  return `<span class="tr ${side}" style="--s:calc(var(--av) / ${win});--x:${(hx - win / 2).toFixed(1)};--y:${Math.max(0, top - 3)};--w:${w}"><img src="${trUrl(id)}" alt=""></span>`;
+}
 const trName = id => (TRAINERS.find(t => t[0] === id) || Object.values(REGIONS).flat().find(t => t[0] === id) || [id, id])[1];
 const levelOf = k => LEVELS.find(l => l[0] === k) || LEVELS[2];
 // the trainer of each side: the chosen one, or the one of the bot's difficulty
@@ -305,7 +312,7 @@ function renderStart() {
        <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
+    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools"><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
     ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report)</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
       `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
@@ -340,6 +347,63 @@ function report() {
     log: () => G ? G.line().past.slice(-40).map(id => G.nodes[id].log.join(' · ')).filter(Boolean) : [],
     extra: () => G ? { turn: S().turn, phase: S().phase, current: S().current, decks: meta.decks, bot: meta.bot ?? null, pending: S().pending ? { kind: S().pending.kind, type: S().pending.type } : null } : { decks: [0, 1].map(p => { const d = pickedDeck(p); return d && d.name; }) } });
 }
+/* the guide of the start screen (the “?” at the top), as the guides of Poke Report: each step lights up one part of the
+   screen with a short explanation; the steps whose part is not on screen are skipped */
+const GUIDE_KEY = 'pokesim.guide';
+const guideSeen = () => { try { return !!localStorage.getItem(GUIDE_KEY); } catch (e) { return true; } };
+function guideSteps() {
+  const bot = ui.mode === 'bot';
+  return [
+    ['.seg.mode', 'Chi gioca l’avversario', 'Con “Gioco entrambi i lati” muovi tu tutti e due i mazzi, per provare sequenze e combo. Con “Contro il bot” l’altro mazzo gioca da solo, senza vedere la tua mano.'],
+    ['.lvl', 'La difficoltà del bot', 'Base gioca semplice, Intermedio pensa a volte qualche mossa in più, Avanzato valuta ogni mossa prima di farla. Gli allenatori cambiano con la regione che scegli nel profilo di Poke Report.'],
+    ['.vs-slot.me .vs-tr', 'Il tuo allenatore', 'Toccalo per sceglierne un altro: compare qui e accanto al tuo nome durante la partita.'],
+    ['.vs-card.me', 'Il tuo mazzo', 'Tocca il riquadro per sceglierlo nell’elenco qui sotto.'],
+    ['.vs-card.opp', bot ? 'Il mazzo del bot' : 'Il mazzo avversario', 'Tocca il riquadro e scegli il mazzo contro cui giocare: il riquadro che stai scegliendo è evidenziato in giallo.'],
+    ['.picker .pk-h .seg', 'Da dove prendi il mazzo', 'I tuoi mazzi di Poke Report, la lista tipica di ogni archetipo del meta, le liste famose dei tornei oppure una lista incollata da Pokémon TCG Live.'],
+    ['.picker .dgrid', 'Scegli', 'Tocca un mazzo per metterlo nel riquadro evidenziato. Con la ricerca lo trovi per nome.'],
+    ['.start .go', 'Inizia', 'Quando i due mazzi sono pronti (60 carte, legali) parte la partita, con lancio della moneta e mano iniziale.'],
+    ['.resume', 'Riprendi', 'La partita lasciata a metà resta salvata sul telefono: riprendila da dove eri rimasto.'],
+    ['.st-bug', 'Qualcosa non va?', 'Segnala un problema: insieme al messaggio arriva la partita intera, così possiamo rigiocarla mossa per mossa.'],
+  ].filter(([sel]) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
+}
+let gd = null;
+function guide() {
+  const steps = guideSteps(); if (!steps.length) return;
+  try { localStorage.setItem(GUIDE_KEY, '1'); } catch (e) { }
+  document.querySelectorAll('.st-help').forEach(b => b.classList.remove('new'));
+  if (!gd) {
+    gd = { el: document.createElement('div') };
+    gd.el.className = 'guide'; gd.el.hidden = true;
+    gd.el.innerHTML = '<div class="g-hole"></div><div class="g-tip" role="dialog" aria-live="polite"></div>';
+    document.body.appendChild(gd.el);
+    gd.el.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) { const a = b.dataset.g; return a === 'next' ? guideGo(gd.at + 1) : a === 'prev' ? guideGo(gd.at - 1) : guideEnd(); } if (!e.target.closest('.g-tip')) guideEnd(); });
+    document.addEventListener('keydown', e => { if (gd.el.hidden) return; if (e.key === 'Escape') guideEnd(); if (e.key === 'ArrowRight') guideGo(gd.at + 1); if (e.key === 'ArrowLeft') guideGo(gd.at - 1); });
+    addEventListener('resize', () => { if (!gd.el.hidden) guidePlace(); });
+    addEventListener('scroll', () => { if (!gd.el.hidden) guidePlace(); }, { passive: true });
+  }
+  gd.steps = steps; gd.el.hidden = false; requestAnimationFrame(() => gd.el.classList.add('on')); guideGo(0);
+}
+function guideGo(i) {
+  if (i >= gd.steps.length) return guideEnd(); gd.at = Math.max(0, i);
+  const [sel, title, text] = gd.steps[gd.at], el = document.querySelector(sel);
+  if (!el) return guideEnd();
+  el.scrollIntoView({ block: el.getBoundingClientRect().height > innerHeight * .6 ? 'start' : 'center', behavior: motion() ? 'smooth' : 'auto' });
+  gd.el.querySelector('.g-tip').innerHTML = `<div class="g-h"><b>${esc(title)}</b><span>${gd.at + 1}/${gd.steps.length}</span></div><p>${esc(text)}</p>
+    <div class="g-a"><button type="button" class="btn small" data-g="end">Chiudi</button><span></span>${gd.at ? '<button type="button" class="btn small" data-g="prev">Indietro</button>' : ''}<button type="button" class="btn small p" data-g="next">${gd.at === gd.steps.length - 1 ? 'Fine' : 'Avanti'}</button></div>`;
+  guidePlace(); setTimeout(guidePlace, 350);
+}
+function guidePlace() {
+  const el = document.querySelector(gd.steps[gd.at][0]); if (!el) return;
+  const r = el.getBoundingClientRect(), pad = 6, hole = gd.el.querySelector('.g-hole'), tip = gd.el.querySelector('.g-tip');
+  const top = Math.max(4, r.top - pad), bottom = Math.min(innerHeight - 4, r.bottom + pad);
+  Object.assign(hole.style, { left: (r.left - pad) + 'px', top: top + 'px', width: (r.width + pad * 2) + 'px', height: Math.max(20, bottom - top) + 'px' });
+  const tw = Math.min(340, innerWidth - 24), th = tip.offsetHeight || 150;
+  let x = Math.min(Math.max(12, r.left + r.width / 2 - tw / 2), innerWidth - tw - 12), y = bottom + 12;
+  if (y + th > innerHeight - 12) y = top - th - 12;
+  if (y < 12) y = Math.max(12, innerHeight - th - 20);
+  Object.assign(tip.style, { left: x + 'px', top: y + 'px', width: tw + 'px' });
+}
+function guideEnd() { if (!gd) return; gd.el.classList.remove('on'); setTimeout(() => { if (!gd.el.classList.contains('on')) gd.el.hidden = true; }, 220); }
 function trainerSheet(p) {
   const cur = ui.trainers[p];
   openSheet(`<div class="sh"><b>${p ? 'L’allenatore avversario' : 'Il tuo allenatore'}</b><small>compare accanto al mazzo e in partita</small></div>
@@ -377,7 +441,7 @@ function slotHtml(s, ref, big) {
 }
 function bar(s, p) {
   const P = s.players[p], turn = s.phase === 'play' && s.current === p;
-  return `<div class="bar"><div class="who"><span class="tr ${p ? 'opp' : 'me'}"><img src="${trUrl(trainerOf(p))}" alt=""></span><div><b>${esc(P.name)}${turn ? '<span class="turnmark">turno</span>' : ''}</b><small>${esc(meta.decks[p] || '')}</small></div></div>
+  return `<div class="bar"><div class="who">${avatar(trainerOf(p), p ? 'opp' : 'me')}<div><b>${esc(P.name)}${turn ? '<span class="turnmark">turno</span>' : ''}</b><small>${esc(meta.decks[p] || '')}</small></div></div>
     <div class="st"><button type="button" data-zone="${p}:hand">${P.hand.length}<i>mano</i></button><button type="button" class="mob" data-zone="${p}:deck">${P.deck.length}<i>mazzo</i></button><button type="button" class="mob" data-zone="${p}:discard">${P.discard.length}<i>scarti</i></button></div>
     <button type="button" class="prz mob" data-zone="${p}:prizes" aria-label="Premi rimasti: ${P.prizes.length}">${Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'on' : ''}"></i>`).join('')}</button></div>`;
 }
@@ -899,6 +963,7 @@ document.addEventListener('click', e => {
   const k = d.dataset.do;
   if (k === 'new') return newGame();
   if (k === 'resume') return resume(true);
+  if (k === 'guide') return guide();
   if (k === 'bug') { const had = !!ui.sheet; closeSheet(); return setTimeout(report, had ? 260 : 0); }
   if (k === 'setupNext') { if (!S().players[0].active) return toast('Prima scegli il tuo Pokémon attivo', true); meta.setupSide = 1; save(); closeSheet(); return render(); }
   if (k === 'whoFirst') return firstSheet();
