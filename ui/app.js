@@ -17,11 +17,17 @@ const SAVE = 'pokesim.game';
 const NAMES = ['Blu', 'Rosso'], MODE = 'pokesim.mode', TRAINERS_KEY = 'pokesim.trainers', LEVEL_KEY = 'pokesim.level';
 /* the trainers (sprites of Pokémon Showdown): the one of each side, chosen on the start screen; against the bot, the
    difficulty decides its trainer */
+// animated sprites (Black 2/White 2, Platinum, HeartGold/SoulSilver, from the archives of Bulbagarden) kept in ui/trainers/;
+// the others are the still sprites of Pokémon Showdown
+const ANIMATED = new Set(['blue', 'silver', 'barry', 'n', 'red', 'lance', 'steven', 'wallace', 'cynthia', 'alder', 'iris', 'hilbert', 'hilda', 'nate', 'rosa',
+  'misty', 'brock', 'cheren', 'bianca', 'hugh', 'colress', 'giovanni', 'cyrus']);
 const TRAINERS = [['red', 'Rosso'], ['leaf-gen3', 'Leaf'], ['ethan', 'Ethan'], ['lyra', 'Lyra'], ['brendan', 'Brendan'], ['may', 'Vera'],
   ['lucas', 'Lucas'], ['dawn', 'Lucinda'], ['hilbert', 'Hilbert'], ['hilda', 'Hilda'], ['nate', 'Nate'], ['rosa', 'Rosa'], ['calem', 'Calem'],
   ['serena', 'Serena'], ['elio', 'Elio'], ['selene', 'Selene'], ['victor', 'Victor'], ['gloria', 'Gloria'], ['florian', 'Florian'],
   ['juliana', 'Juliana'], ['ash', 'Ash'], ['misty', 'Misty'], ['brock', 'Brock'], ['iono', 'Kissara'], ['n', 'N'], ['steven', 'Rocco'],
-  ['lillie', 'Lylia'], ['nemona-v', 'Nemi'], ['penny', 'Penny'], ['arven-v', 'Arven'], ['lance', 'Lance'], ['blue', 'Blu'], ['cynthia', 'Camilla'], ['oak', 'Prof. Oak']];
+  ['lillie', 'Lylia'], ['nemona-v', 'Nemi'], ['penny', 'Penny'], ['arven-v', 'Arven'], ['lance', 'Lance'], ['blue', 'Blu'], ['cynthia', 'Camilla'], ['oak', 'Prof. Oak'],
+  ['cheren', 'Komor'], ['bianca', 'Belle'], ['hugh', 'Hugh'], ['iris', 'Iris'], ['wallace', 'Adriano'], ['colress', 'Acromio'], ['giovanni', 'Giovanni'], ['cyrus', 'Cyrus']]
+  .sort((a, b) => ANIMATED.has(b[0]) - ANIMATED.has(a[0]));   // the animated ones first
 /* the region chosen in the profile of Poke Report decides who the bot is: Base = the professor of the region,
    Intermedio = the rival or the villain, Avanzato = the champion or the boss after the story */
 const REGIONS = {
@@ -44,7 +50,7 @@ function region() {
   return 'kanto';
 }
 const LEVELS = ['base', 'intermedio', 'avanzato'].map((k, i) => [k, ['Base', 'Intermedio', 'Avanzato'][i], ...REGIONS[region()][i]]);
-const trUrl = id => `https://play.pokemonshowdown.com/sprites/trainers/${id}.png`;
+const trUrl = id => ANIMATED.has(id) ? `ui/trainers/${id}.png` : `https://play.pokemonshowdown.com/sprites/trainers/${id}.png`;
 const trName = id => (TRAINERS.find(t => t[0] === id) || Object.values(REGIONS).flat().find(t => t[0] === id) || [id, id])[1];
 const levelOf = k => LEVELS.find(l => l[0] === k) || LEVELS[2];
 // the trainer of each side: the chosen one, or the one of the bot's difficulty

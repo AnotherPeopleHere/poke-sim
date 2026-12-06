@@ -472,3 +472,5 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .dt-spr .spr.ani{width:auto;height:auto;max-width:40px;max-height:40px;object-fit:contain;image-rendering:auto}
 .dt-spr .spr.ani+.spr.ani{margin-left:-10px}
 .lvl-h small{text-transform:none;letter-spacing:0;font-weight:500;opacity:.85}
+/* the trainer sprites are pixel art: sharp when enlarged */
+.vs-tr img,.lvl-row img,.trgrid img,.who .tr img{image-rendering:pixelated}
