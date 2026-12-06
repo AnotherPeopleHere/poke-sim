@@ -76,10 +76,11 @@ function estimate(s, db, p, attRef, defRef, atk, srcName) {
 }
 // N's Zoroark ex, Night Joker: the best attack of a Benched N's Pokémon (its Energy is not needed)
 const COPY_N = new Set(['Night Joker']);
+const SELF_LOCK = /this Pokémon can't (use )?attack/i;
 function copyBest(s, db, p, attRef, defRef, only = null) {
   let best = null;
   refsOf(s, p).filter(r => r.includes('bench') && r !== attRef && (!only || r === only)).forEach(r => { const c = top(s, db, slotOf(s, r)); if (!/^N's /.test(c.name)) return;
-    for (const a of c.attacks) { if (COPY_N.has(a.name)) continue; const e = estimate(s, db, p, attRef, defRef, a, c.name), sc = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg;
+    for (const a of c.attacks) { if (COPY_N.has(a.name)) continue; const e = estimate(s, db, p, attRef, defRef, a, c.name), sc = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg - (SELF_LOCK.test(a.text || '') ? 150 : 0);
       if (!best || sc > best.sc) best = { sc, e, ref: r, atk: a.name }; } });
   return best;
 }
@@ -89,12 +90,29 @@ const copier = c => isPokemon(c) && c.attacks.some(a => COPY_N.has(a.name));
 const copySource = c => isPokemon(c) && /^N's /.test(c.name) && !copier(c) && c.attacks.some(a => printed(c, a) >= 150);
 const copyDeck = (s, db, p) => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(copier);
 const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s, r)))).length;
+/* ---------- plans against the opponent (only from what is public: its Pokémon in play and its discard pile) ---------- */
+const oppSeen = (s, db, p) => { const O = s.players[other(p)]; return [...[O.active, ...O.bench].filter(Boolean).flatMap(sl => sl.cards), ...O.discard, ...(O.lost || [])].map(i => card(s, db, i)).filter(isPokemon); };
+// a Pokémon of the opponent that is still growing (Dreepy, Drakloak, Duskull…): knocked out now, its big form never comes
+function growing(s, db, p, sl) {
+  const t = top(s, db, sl); if (isEx(t) || t.subtypes.includes('Stage 2')) return false;
+  const seen = oppSeen(s, db, p);
+  if (seen.some(c => c.evolvesFrom === t.name)) return true;
+  if (t.subtypes.includes('Stage 1')) return bestPrinted(t) <= 120;
+  return isBasic(t) && t.hp <= 80 && [s.players[other(p)].active, ...s.players[other(p)].bench].filter(x => x && top(s, db, x).name === t.name).length >= 2;
+}
+// the opponent puts damage on the Bench (Dragapult ex, Phantom Dive): small Pokémon ex on the Bench are easy prizes for it
+// (Dreepy and Drakloak already say it: Dragapult ex comes next)
+const SPREAD_LINE = new Set(['Dreepy', 'Drakloak', 'Dragapult ex']);
+const spreadOpp = (s, db, p) => oppSeen(s, db, p).some(c => SPREAD_LINE.has(c.name) || c.attacks.some(a => /Benched Pokémon/i.test(a.text || '') && /damage counters/i.test(a.text || '')));
+const LOCK = /can't play any Item cards/i;
 // the best attack this Pokémon could use now against a target (ready = it has the Energy for it)
 function bestAttack(s, db, p, attRef, defRef) {
   const sl = slotOf(s, attRef); if (!sl) return null;
+  const fx = sl.fx || {};
+  if (fx.noAttackOn === s.turn) return null;   // it attacked with Rampaging Thunder, Eon Blade…: not this turn
   let best = null;
   for (const atk of attacksOf(s, db, sl)) {
-    if (!canAttack(s, db, sl, atk)) continue;
+    if (!canAttack(s, db, sl, atk) || (fx.lock && fx.lock.on === s.turn && fx.lock.name === atk.name)) continue;
     const e = estimate(s, db, p, attRef, defRef, atk);
     const score = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg;
     if (!best || score > best.score) best = { atk, score, ...e };
@@ -106,7 +124,9 @@ function bestAttack(s, db, p, attRef, defRef) {
 function energyGain(s, db, p, ref, iid) {
   const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
   if (copySource(t) && copyDeck(s, db, p) && ref.includes('bench')) return 0;   // N's Zekrom lends its attack: it needs no Energy
-  const lead = copier(t) && copyDeck(s, db, p) ? 25 : 0;   // the Energy goes on N's Zoroark ex, the attacker of the deck
+  // the Energy goes on N's Zoroark ex, the attacker of the deck; when one is ready, on the next one (they attack in turns)
+  const readyCopier = r => { const x = slotOf(s, r), u = top(s, db, x); return copier(u) && attacksOf(s, db, x).some(a => COPY_N.has(a.name) && canAttack(s, db, x, a)); };
+  const lead = copier(t) && copyDeck(s, db, p) ? (refsOf(s, p).some(r => r !== ref && readyCopier(r)) ? 60 : 25) : 0;
   const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])], T = deckTypes(s, db, p);
   for (const [f, w, now] of forms) for (const atk of (now ? attacksOf(s, db, sl) : f.attacks)) {
     if (!feasible(T, atk.cost)) continue;
@@ -132,6 +152,8 @@ function want(s, db, p, iid) {
   if (copyDeck(s, db, p)) {
     if (copySource(c)) return inPlayOf(s, db, p, copySource) ? 7.5 : 10;   // N's Zekrom: the damage of the deck
     if (c.name === 'Night Stretcher') return 7.5;
+    if (GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
+    if (isEx(c) && isBasic(c) && !copier(c) && c.hp <= 210 && spreadOpp(s, db, p)) return 2;   // Meowth, Pecharunt, Fezandipiti against Dragapult: easy prizes
     if (/Poffin|Nest Ball/.test(c.name) && inPlayOf(s, db, p, x => copier(x) || futureForms(s, db, p, x).some(copier)) >= 3) return 1;   // the board is there: the first card to Trade away
   }
   if (isPokemon(c)) {
@@ -173,7 +195,7 @@ function choose(s, db, p, mem) {
     // the attack of another Pokémon (Night Joker): the one that does the most against the Active
     const cm = /^Quale attacco di (.+) usi\?$/.exec(q.prompt || ''), act = P.active ? `${p}:active` : null, oa = s.players[other(p)].active ? `${other(p)}:active` : null;
     if (cm && act && oa) { const c = db.byName(cm[1]);
-      if (c) { const sc = n => { const a = c.attacks.find(x => x.name === n); if (!a) return -1; const e = estimate(s, db, p, act, oa, a, c.name); return (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg; };
+      if (c) { const sc = n => { const a = c.attacks.find(x => x.name === n); if (!a) return -1; const e = estimate(s, db, p, act, oa, a, c.name); return (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg - (SELF_LOCK.test(a.text || '') ? 150 : 0); };
         for (const o of [...opts].sort((a, b) => sc(b) - sc(a))) { const r = tryPicks([o]); if (r) return r; } } }
     // the names of attacks: the one that does the most damage
     const src = s.effect ? card(s, db, s.effect.card) : null;
@@ -244,7 +266,7 @@ function rankOwn(s, db, p, refs, prompt = '', mem = null) {
 function rankOpp(s, db, p, refs, mem) {
   const my = s.players[p].active ? `${p}:active` : null, plan = mem && mem.plan && mem.plan.gust;
   const score = r => { if (r === plan) return 1e6; const sl = slotOf(s, r), t = top(s, db, sl), b = my ? bestAttack(s, db, p, my, r) : null;
-    return (b && b.ko ? 1000 + b.prizes * 200 : 0) + prizeValue(t) * 60 + (potential(s, db, other(p), t) / 3) + sl.energy.length * 15 - left(s, db, sl) / 5; };
+    return (b && b.ko ? 1000 + b.prizes * 200 + (growing(s, db, p, sl) ? 150 : 0) : 0) + (growing(s, db, p, sl) ? 40 : 0) + prizeValue(t) * 60 + (potential(s, db, other(p), t) / 3) + sl.energy.length * 15 - left(s, db, sl) / 5; };
   return [...refs].sort((a, b) => score(b) - score(a));
 }
 
@@ -302,7 +324,8 @@ function turn(s, db, p, mem) {
   const cd = copyDeck(s, db, p), noSource = cd && !inPlayOf(s, db, p, copySource);
   const spare = c => (P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name))
     // Night Joker decks: the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities
-    || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier));
+    || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier))
+    || (cd && spreadOpp(s, db, p) && P.bench.length >= 2 && isEx(c) && c.hp <= 210 && !copier(c));
   for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
   // 2b. Pokémon that go onto the Bench from the hand with their own Ability (Talonflame ex)
   for (const i of P.hand) { const c = card(s, db, i); if (!isPokemon(c) || P.bench.length >= benchMax(s, db, p)) continue;
@@ -353,7 +376,7 @@ function turn(s, db, p, mem) {
   function attackOrEnd() {
     if (myAct && oppAct) {
       const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
-        .map(x => ({ ...x, score: (x.e.ko ? 1000 + x.e.prizes * 200 : 0) + x.e.dmg + 1 }))
+        .map(x => ({ ...x, score: (x.e.ko ? 1000 + x.e.prizes * 200 : 0) + x.e.dmg + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) }))
         .sort((a, b) => b.score - a.score);
       for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
     }
@@ -407,9 +430,10 @@ function turn(s, db, p, mem) {
   }
   function gust() {
     if (!myAct || !O.bench.length) return null;
-    const now = oppAct ? bestAttack(s, db, p, myAct, oppAct) : null, nowScore = now && now.ko ? now.prizes : 0;
+    const worth = (b, r) => b.prizes + (growing(s, db, p, slotOf(s, r)) ? 0.75 : 0);
+    const now = oppAct ? bestAttack(s, db, p, myAct, oppAct) : null, nowScore = now && now.ko ? worth(now, oppAct) : 0;
     let target = null, val = nowScore;
-    O.bench.forEach((_, k) => { const r = `${other(p)}:bench:${k}`, b = bestAttack(s, db, p, myAct, r); if (b && b.ko && b.prizes > val) { val = b.prizes; target = r; } });
+    O.bench.forEach((_, k) => { const r = `${other(p)}:bench:${k}`, b = bestAttack(s, db, p, myAct, r); if (b && b.ko && worth(b, r) > val) { val = worth(b, r); target = r; } });
     if (!target) return null;
     const cards = handOf(c => GUST.has(c.name) && (trainerKind(c) !== 'Supporter' || !P.used.supporter));
     for (const i of cards) { mem.plan.gust = target; const a = once(`g:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
@@ -440,6 +464,8 @@ function turn(s, db, p, mem) {
     const cost = retreatCost(s, db, P.active);
     // a high cost only for a knock out, or when the Active cannot attack at all
     if (P.used.retreat || cost > P.active.energy.length || (cost > 2 && !best.b.ko && now)) return null;
+    // an attacker that only rests this turn (Rampaging Thunder) keeps its Energy: no retreat paid with it for a small attack
+    if (cost && (P.active.fx || {}).noAttackOn === s.turn && !best.b.ko && best.b.dmg < 100) return null;
     // pay with the Energy the Active needs the least (special Energy last)
     const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
     return once(`rt:${best.k}`, { type: 'retreat', bench: best.k, energies: pay });
@@ -510,6 +536,7 @@ function evaluate(t, db, p) {
     const mine = bestAttack(t, db, p, pa, oa); if (mine) v += mine.ko ? 50 + mine.prizes * 60 : mine.dmg / 6;
     const theirs = bestAttack(t, db, o, oa, pa); if (theirs && theirs.ko) v -= 30 + theirs.prizes * 55;
   }
+  if (O.noItemsOn === t.turn + (t.current === p ? 1 : 0) && t.turn <= 9) v += 30;   // Itchy Pollen: no Items in its next turn
   v += Math.min(P.hand.length, 8) * 5;
   if (P.deck.length < 6) v -= (6 - P.deck.length) * 40;
   if (!P.bench.length) v -= 60;
