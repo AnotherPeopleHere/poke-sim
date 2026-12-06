@@ -88,7 +88,9 @@ function copyBest(s, db, p, attRef, defRef, only = null) {
 // Zorua first on the Bench, one N's Zekrom as the attack to copy, the Energy on Zoroark, Trade never discards the key pieces)
 const copier = c => isPokemon(c) && c.attacks.some(a => COPY_N.has(a.name));
 const copySource = c => isPokemon(c) && /^N's /.test(c.name) && !copier(c) && c.attacks.some(a => printed(c, a) >= 150);
-const copyDeck = (s, db, p) => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(copier);
+// a Pokémon that moves damage counters to the opponent (Munkidori): one of them belongs on the Bench (the guide)
+const mover = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).movesCounters);
+const copyDeck = (s, db, p) => once1(s, 'copy' + p, () => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(copier));
 const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s, r)))).length;
 /* ---------- plans against the opponent (only from what is public: its Pokémon in play and its discard pile) ---------- */
 const oppSeen = (s, db, p) => { const O = s.players[other(p)]; return [...[O.active, ...O.bench].filter(Boolean).flatMap(sl => sl.cards), ...O.discard, ...(O.lost || [])].map(i => card(s, db, i)).filter(isPokemon); };
@@ -103,7 +105,7 @@ function growing(s, db, p, sl) {
 // the opponent puts damage on the Bench (Dragapult ex, Phantom Dive): small Pokémon ex on the Bench are easy prizes for it
 // (Dreepy and Drakloak already say it: Dragapult ex comes next)
 const SPREAD_LINE = new Set(['Dreepy', 'Drakloak', 'Dragapult ex']);
-const spreadOpp = (s, db, p) => oppSeen(s, db, p).some(c => SPREAD_LINE.has(c.name) || c.attacks.some(a => /Benched Pokémon/i.test(a.text || '') && /damage counters/i.test(a.text || '')));
+const spreadOpp = (s, db, p) => once1(s, 'spread' + p, () => oppSeen(s, db, p).some(c => SPREAD_LINE.has(c.name) || c.attacks.some(a => /Benched Pokémon/i.test(a.text || '') && /damage counters/i.test(a.text || ''))));
 const LOCK = /can't play any Item cards/i;
 // the best attack this Pokémon could use now against a target (ready = it has the Energy for it)
 function bestAttack(s, db, p, attRef, defRef) {
@@ -128,6 +130,9 @@ function energyGain(s, db, p, ref, iid) {
   const readyCopier = r => { const x = slotOf(s, r), u = top(s, db, x); return copier(u) && attacksOf(s, db, x).some(a => COPY_N.has(a.name) && canAttack(s, db, x, a)); };
   const lead = copier(t) && copyDeck(s, db, p) ? (refsOf(s, p).some(r => r !== ref && readyCopier(r)) ? 60 : 25) : 0;
   const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])], T = deckTypes(s, db, p);
+  for (const ab of t.abilities) { const m = /if this Pokémon has any (\w+) Energy attached/i.exec(ab.text || '');
+    if (m && energyProvides(en).includes(m[1]) && !sl.energy.some(i => energyProvides(card(s, db, i)).includes(m[1])))
+      sc = Math.max(sc, 70 + (refsOf(s, p).some(r => slotOf(s, r).damage) ? 60 : 0)); }
   for (const [f, w, now] of forms) for (const atk of (now ? attacksOf(s, db, sl) : f.attacks)) {
     if (!feasible(T, atk.cost)) continue;
     const cost = now ? attackCost(s, db, sl, atk) : atk.cost, d = printed(f, atk), have = sl.energy.filter(i => i !== iid);
@@ -144,7 +149,10 @@ const holderOf = (s, iid) => { for (const p of [0, 1]) for (const r of refsOf(s,
 
 // a Pokémon with an Ability that puts it onto the Bench from the hand (Talonflame ex: with a Colorless Mega Pokémon ex in play or in the deck)
 const fromHandBench = (s, db, p, c) => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'fromHand')
-  && [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(m => isPokemon(m) && m.types.includes('Colorless') && m.subtypes.includes('MEGA'));
+  && once1(s, 'cmega' + p, () => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(m => isPokemon(m) && m.types.includes('Colorless') && m.subtypes.includes('MEGA')));
+// facts about a position that do not change while the bot thinks about it, worked out once per position
+const MEMO = new WeakMap();
+function once1(s, key, f) { let m = MEMO.get(s); if (!m) MEMO.set(s, m = {}); return key in m ? m[key] : (m[key] = f()); }
 /* ---------- how much the bot wants a card (for searches, discards, picks) ---------- */
 function want(s, db, p, iid) {
   const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
@@ -219,6 +227,15 @@ function choose(s, db, p, mem) {
   }
   if (q.kind === 'slots' && /usi un attacco/i.test(q.prompt || '') && P.active && s.players[other(p)].active) {
     const sc = r => { const b = copyBest(s, db, p, `${p}:active`, `${other(p)}:active`, r); return b ? b.sc : -1; };
+    for (const r of [...q.options].sort((a, b) => sc(b) - sc(a))) { const x = tryPicks([r]); if (x) return x; }
+  }
+  if (q.kind === 'slots' && q.owner !== p && /segnalini|li metti/i.test(q.prompt || '') && s.effect && s.effect.vars.n) {
+    const n10 = +s.effect.vars.n[0] * 10, my = P.active ? `${p}:active` : null;
+    const sc = r => { const sl = slotOf(s, r), t = top(s, db, sl), hp = left(s, db, sl), pv = prizeValue(t);
+      if (hp <= n10) return 3000 + pv * 300 + (growing(s, db, p, sl) ? 150 : 0);   // knocked out by the counters alone
+      const b = my && !s.attacked ? bestAttack(s, db, p, my, r) : null;
+      if (r.includes('active') && b && !b.ko && b.dmg >= hp - n10) return 2000 + pv * 300;   // the attack of this turn now knocks it out
+      return pv * 60 + (growing(s, db, p, sl) ? 80 : 0) + (r.includes('active') ? 40 : 0) - hp / 10; };
     for (const r of [...q.options].sort((a, b) => sc(b) - sc(a))) { const x = tryPicks([r]); if (x) return x; }
   }
   if (q.kind === 'slots') {
@@ -324,7 +341,7 @@ function turn(s, db, p, mem) {
   const cd = copyDeck(s, db, p), noSource = cd && !inPlayOf(s, db, p, copySource);
   const spare = c => (P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name))
     // Night Joker decks: the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities
-    || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier))
+    || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier) && !(mover(c) && !inPlayOf(s, db, p, x => x.name === c.name)))
     || (cd && spreadOpp(s, db, p) && P.bench.length >= 2 && isEx(c) && c.hp <= 210 && !copier(c));
   for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
   // 2b. Pokémon that go onto the Bench from the hand with their own Ability (Talonflame ex)
