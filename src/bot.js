@@ -649,8 +649,8 @@ export function botNeeds(s, p) {
 // The difficulties of the simulator: BOT_LEVELS.
 export const BOT_LEVELS = {
   base: { level: 1 },
-  intermedio: { level: 2, mix: 0.5, samples: 1, budget: 200 },
-  avanzato: { level: 2, samples: 2, budget: 450 },
+  intermedio: { level: 2, mix: 0.5, samples: 1, budget: 250 },
+  avanzato: { level: 2, samples: 2, budget: 700 },
 };
 const coin = (mem, p) => { mem.mixN = (mem.mixN || 0) + 1; let h = Math.imul(mem.mixN * 2654435761 + (mem.turn || 0) * 97 + p, 0x9E3779B1); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000; };
 export function botMove(s, db, p, mem = {}, opts = {}) {

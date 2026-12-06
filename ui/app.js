@@ -119,8 +119,8 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
 }
 
 /* ---------- the bot ----------
-   meta.bot is the side it plays (1, Rosso). It tries its moves in copies of the game (level 2 in src/bot.js), at most about
-   a third of a second per move so that the page never freezes. It moves only at the end of the line: while you look back at the game it
+   meta.bot is the side it plays (1, Rosso). It tries its moves in copies of the game (level 2 in src/bot.js), in a Web Worker
+   so that the page never freezes, while the move before stays on the screen. It moves only at the end of the line: while you look back at the game it
    waits, and a move of yours from an earlier point opens a new branch from which it goes on. */
 const isBot = p => meta.bot != null && p === meta.bot;
 // a position where the bot was the one to move: ◀ and ▶ jump over them, so one tap takes back your whole move
@@ -129,17 +129,42 @@ const atEnd = () => !G.line().future.length;
 // the bot has to move now (and you cannot)
 const botTurn = () => !!G && meta.bot != null && S().phase === 'play' && atEnd() && botNeeds(S(), meta.bot)
   && !(S().pending && S().pending.type === 'promote' && S().pending.players.includes(1 - meta.bot));
-let botMem = {}, botTimer = 0;
-function scheduleBot() {
-  clearTimeout(botTimer);
-  if (!botTurn()) return;
-  const q = S().pending;
-  botTimer = setTimeout(botStep, q ? 450 : S().current === meta.bot && !botMem.at ? 900 : 750);
+let botMem = {}, botTimer = 0, botJob = 0, botFor = null;
+// the bot thinks in a Web Worker (ui/bot-worker.js), so the page never stops while it tries its moves; where a worker
+// cannot start (an old browser), here as before. A position that changes while it thinks (a step back) drops the answer.
+let botWorker = null, botWait = new Map(), botAsk = 0;
+function startBotWorker(pool) {
+  try {
+    botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { type: 'module' });
+    botWorker.onmessage = e => { const f = botWait.get(e.data.id); if (f) { botWait.delete(e.data.id); f(e.data); } };
+    botWorker.onerror = e => { console.warn('bot worker', e.message || e); botWorker = null; const w = [...botWait.values()]; botWait.clear(); w.forEach(f => f({ fail: true })); };
+    botWorker.postMessage({ type: 'init', pool });
+  } catch (e) { botWorker = null; }
 }
-function botStep() {
+function botThink(s, mem, opts) {
+  const here = () => { try { return { m: botMove(s, db, meta.bot, mem, opts), mem }; } catch (e) { console.warn('bot', e); return { m: null, mem }; } };
+  if (!botWorker) return Promise.resolve(here());
+  return new Promise(res => {
+    const id = ++botAsk, t = setTimeout(() => { if (botWait.delete(id)) res(here()); }, 15000);   // no answer: it thinks here
+    botWait.set(id, d => { clearTimeout(t); res(d.fail || d.err ? (d.err && console.warn('bot', d.err), here()) : { m: d.m, mem: d.mem }); });
+    botWorker.postMessage({ type: 'move', id, state: s, p: meta.bot, mem, opts });
+  });
+}
+function scheduleBot() {
+  if (!botTurn()) { botJob++; botFor = null; clearTimeout(botTimer); return; }
+  if (botFor === G.cursor) return;                  // already thinking (or about to play) for this position
+  clearTimeout(botTimer);
+  const job = ++botJob, at = botFor = G.cursor, q = S().pending, t0 = performance.now();
+  const pace = q ? 450 : S().current === meta.bot && !botMem.at ? 900 : 750;   // the time a move stays on the screen before the next one
+  if (botMem.at !== at) botMem = {};                // a new position (your move, or a step back): it starts thinking again
+  botThink(S(), structuredClone(botMem), BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato).then(({ m, mem }) => {
+    if (job !== botJob) return;
+    botTimer = setTimeout(() => { if (job !== botJob || G.cursor !== at || !botTurn()) return; botMem = mem; botFor = null; botStep(m); }, Math.max(0, pace - (performance.now() - t0)));
+  });
+}
+function botStep(m) {
   if (!botTurn()) return;
-  if (botMem.at !== G.cursor) botMem = {};          // a new position (your move, or a step back): it starts thinking again
-  const s = S(); let m = botMove(s, db, meta.bot, botMem, BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato), r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
+  const s = S(); let r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
   if (!r.ok) {                                      // never stuck: whatever happens, the turn goes on
     console.warn('bot', m, r.error);
     if (!s.pending && s.current === meta.bot) r = G.try({ type: 'endTurn', player: meta.bot });
@@ -420,7 +445,7 @@ function newGame() {
   const lv = levelOf(ui.level);
   meta = { decks: d.map(x => x.name), setupSide: 0, trainers: [ui.trainers[0], vsBot ? lv[2] : ui.trainers[1]], ...(vsBot ? { bot: 1, level: lv[0] } : {}) };
   G = new Game(db, { decks: d.map(x => x.cards), names: vsBot ? ['Tu', lv[3]] : NAMES, seed });
-  botMem = {};
+  botMem = {}; botJob++; botFor = null; clearTimeout(botTimer);
   act({ type: 'start' }, { quiet: true });
   if (vsBot && S().coinWinner === meta.bot) {   // the bot won the coin flip: it chooses (to go second, to attack first)
     const m = botMove(S(), db, meta.bot, {}); if (m && m.type === 'chooseFirst') G.do(m); save(); render();
@@ -1009,6 +1034,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   try { const r = await fetch('../poke-report/data/cards.json'); if (r.ok) pool = await r.json(); } catch (e) { }
   if (!pool) pool = await (await fetch('data/cards.json')).json();
   db = createDb(pool);
+  startBotWorker(pool);
   if (location.hash === '#riprendi') resume(false);
   await loadArch();
   const A = allDecks();
