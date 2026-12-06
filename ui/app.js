@@ -22,9 +22,30 @@ const TRAINERS = [['red', 'Rosso'], ['leaf-gen3', 'Leaf'], ['ethan', 'Ethan'], [
   ['serena', 'Serena'], ['elio', 'Elio'], ['selene', 'Selene'], ['victor', 'Victor'], ['gloria', 'Gloria'], ['florian', 'Florian'],
   ['juliana', 'Juliana'], ['ash', 'Ash'], ['misty', 'Misty'], ['brock', 'Brock'], ['iono', 'Kissara'], ['n', 'N'], ['steven', 'Rocco'],
   ['lillie', 'Lylia'], ['nemona-v', 'Nemi'], ['penny', 'Penny'], ['arven-v', 'Arven'], ['lance', 'Lance'], ['blue', 'Blu'], ['cynthia', 'Camilla'], ['oak', 'Prof. Oak']];
-const LEVELS = [['base', 'Base', 'oak', 'Prof. Oak'], ['intermedio', 'Intermedio', 'blue', 'Blu'], ['avanzato', 'Avanzato', 'cynthia', 'Camilla']];
+/* the region chosen in the profile of Poke Report decides who the bot is: Base = the professor of the region,
+   Intermedio = the rival or the villain, Avanzato = the champion or the boss after the story */
+const REGIONS = {
+  kanto: [['oak', 'Prof. Oak'], ['blue', 'Blu'], ['red', 'Rosso']],
+  johto: [['elm', 'Prof. Elm'], ['silver', 'Silver'], ['lance', 'Lance']],
+  hoenn: [['birch', 'Prof. Birch'], ['wally', 'Valentino'], ['steven', 'Rocco']],
+  sinnoh: [['rowan', 'Prof. Rowan'], ['barry', 'Barry'], ['cynthia', 'Camilla']],
+  unova: [['juniper', 'Prof.ssa Aralia'], ['n', 'N'], ['alder', 'Nardo']],
+  kalos: [['sycamore', 'Prof. Platan'], ['lysandre', 'Elisio'], ['diantha', 'Diantha']],
+  alola: [['kukui', 'Prof. Kukui'], ['gladion', 'Iridio'], ['lusamine', 'Samina']],
+  galar: [['magnolia', 'Prof.ssa Magnolia'], ['hop', 'Hop'], ['leon', 'Dandel']],
+  paldea: [['sada', 'Prof.ssa Olim'], ['nemona-v', 'Nemi'], ['geeta', 'Alisma']],
+};
+const REGION_IT = { kanto: 'Kanto', johto: 'Johto', hoenn: 'Hoenn', sinnoh: 'Sinnoh', unova: 'Unima', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' };
+function region() {
+  try { const r = localStorage.getItem('pr.region'); if (REGIONS[r]) return r;
+    const lists = [JSON.parse(localStorage.getItem('hub.prefs') || 'null')];
+    Object.keys(localStorage).filter(k => k.startsWith('pr.cache.')).forEach(k => { try { lists.push((JSON.parse(localStorage.getItem(k)) || {}).prefs); } catch (e) { } });
+    for (const pr of lists) if (pr && REGIONS[pr.region]) return pr.region; } catch (e) { }
+  return 'kanto';
+}
+const LEVELS = ['base', 'intermedio', 'avanzato'].map((k, i) => [k, ['Base', 'Intermedio', 'Avanzato'][i], ...REGIONS[region()][i]]);
 const trUrl = id => `https://play.pokemonshowdown.com/sprites/trainers/${id}.png`;
-const trName = id => (TRAINERS.find(t => t[0] === id) || [id, id])[1];
+const trName = id => (TRAINERS.find(t => t[0] === id) || Object.values(REGIONS).flat().find(t => t[0] === id) || [id, id])[1];
 const levelOf = k => LEVELS.find(l => l[0] === k) || LEVELS[2];
 // the trainer of each side: the chosen one, or the one of the bot's difficulty
 const trainerOf = p => G ? (meta.trainers || ['red', 'blue'])[p] : p === 1 && ui.mode === 'bot' ? levelOf(ui.level)[2] : ui.trainers[p];
@@ -217,8 +238,9 @@ function showdownId(name) {
   return w.join('') + suf;
 }
 // animated sprite; where Showdown has none (the newest Pokémon), the pixel sprite with a gentle idle movement
-const aniHtml = cards => cards.map((c, i) => { const st = spriteUrl(c);
-  return `<img class="spr ani" style="--d:${i * .35}s" src="https://play.pokemonshowdown.com/sprites/ani/${showdownId(c.name)}.gif" alt="${esc(c.name)}" loading="lazy" ${st ? `data-fb="${st}"` : ''}
+// the animated sprite of Pokémon Showdown where there is one, else the still one (small: in the tiles of the decks)
+const aniHtml = (cards, small) => cards.map((c, i) => { const st = spriteUrl(c);
+  return `<img class="spr ani${small ? ' sm' : ''}" style="--d:${i * .35}s" src="https://play.pokemonshowdown.com/sprites/ani/${showdownId(c.name)}.gif" alt="${esc(c.name)}" loading="lazy" ${st ? `data-fb="${st}"` : ''}
     onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb');this.classList.add('idle')}else this.remove()">`; }).join('');
 const sprHtml = cards => cards.map(c => { const u = spriteUrl(c); if (!u) return '';
   const fb = c.dex ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${c.dex}.png` : '';
@@ -266,7 +288,7 @@ function renderStart() {
   };
   const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
     return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
-      <span class="dt-spr">${sprHtml(deckSprites(d.cards, d.deckId, d.icons))}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
+      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
   const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
   const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
   const list = ui.tab === 'paste'
@@ -279,7 +301,7 @@ function renderStart() {
   $('#app').innerHTML = `<div class="start">
     <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
-    ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot</span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
+    ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report)</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
       `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
     <div class="vs-row">${card(0)}<div class="vs-mid"><div class="seg mode" role="group" aria-label="Chi gioca l’avversario">${[['two', 'Gioco entrambi i lati'], ['bot', 'Contro il bot']].map(([k, l]) => `<button type="button" data-do="mode" data-mode="${k}" aria-pressed="${ui.mode === k}">${l}</button>`).join('')}</div><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
@@ -921,7 +943,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   ui.side = 0;
   try { ui.mode = localStorage.getItem(MODE) === 'bot' ? 'bot' : 'two'; } catch (_) { ui.mode = 'two'; }
   try { ui.level = levelOf(localStorage.getItem(LEVEL_KEY) || 'intermedio')[0]; } catch (_) { ui.level = 'intermedio'; }
-  try { const t = JSON.parse(localStorage.getItem(TRAINERS_KEY) || 'null'); ui.trainers = Array.isArray(t) && t.length === 2 ? t : ['red', 'blue']; } catch (_) { ui.trainers = ['red', 'blue']; }
+  try { const t = JSON.parse(localStorage.getItem(TRAINERS_KEY) || 'null'); ui.trainers = Array.isArray(t) && t.length === 2 ? t : ['ethan', 'blue']; } catch (_) { ui.trainers = ['ethan', 'blue']; }
   fromReport(A);
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice

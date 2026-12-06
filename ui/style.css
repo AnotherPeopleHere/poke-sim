@@ -469,3 +469,6 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .who .tr.me{--side:var(--me)} .who .tr.opp{--side:var(--opp)}
 .who .tr img{width:46px;height:46px;object-fit:cover;object-position:50% 12%;margin-top:6px}
 .who .tr.me img{transform:scaleX(-1)}
+.dt-spr .spr.ani{width:auto;height:auto;max-width:40px;max-height:40px;object-fit:contain;image-rendering:auto}
+.dt-spr .spr.ani+.spr.ani{margin-left:-10px}
+.lvl-h small{text-transform:none;letter-spacing:0;font-weight:500;opacity:.85}
