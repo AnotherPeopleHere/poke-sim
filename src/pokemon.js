@@ -117,6 +117,15 @@ const fromHandTo = (filter, slotFilter, prompt) => ({
 const hitTwo = (n, prompt) => ({ manual: true, steps: [
   { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(2, o.length), max: 2, prompt } : null; } },
   { do: (s, db, e, X, log) => (e.vars.t || []).map(r => X.slot(s, r)).forEach(sl => X.hit(s, db, e, sl, n, log)) }] });
+// discard the top n cards of the opponent's deck
+const millOpp = n => ({ do: (s, db, e, X, log) => { const O = s.players[opp(e)], d = O.deck.splice(0, n); O.discard.push(...d); log.push(`${O.name} scarta dalla cima del mazzo ${reveal(s, db, X, d) || 'niente'}`); } });
+// this Pokémon takes less damage during the opponent's next turn (after Weakness and Resistance)
+const reduceNext = n => ({ do: (s, db, e, X, log) => { const sl = me(s, e, X); (sl.fx || (sl.fx = {})).reduce = { amount: n, on: s.turn + 1 }; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} subisce ${n} danni in meno`); } });
+// one basic Energy of a type from the deck to one of your Pokémon of that type
+const deckEnergyTo = (type, id) => [
+  { ...pickCards(id, { zone: 'deck', filter: basicEnergyOf(type), max: 1, prompt: `Cerca un’Energia ${type} base` }) },
+  { id: id + 'To', when: (s, e) => (e.vars[id] || []).length, ask: (s, db, e, X) => pickSlots(id + 'To', { filter: c => c.types.includes(type), prompt: `A quale Pokémon ${type}?` }).ask(s, db, e, X) },
+  { do: (s, db, e, X, log) => { const i = (e.vars[id] || [])[0], r = (e.vars[id + 'To'] || [])[0]; if (!i || !r) return; const sl = X.slot(s, r); X.take(s.players[e.player].deck, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); } }];
 const noAttackNext = { do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } };
 
 export const ABILITIES = {
@@ -213,6 +222,27 @@ export const ABILITIES = {
       { id: 'to', ask: (s, db, e, X) => { const from = holding(s, X, e.vars.en[0]).sl; return { kind: 'slots', player: e.player, owner: e.player, options: X.refs(s, e.player).filter(r => X.slot(s, r) !== from), min: 1, max: 1, prompt: 'Su quale Pokémon?' }; } },
       { do: (s, db, e, X, log) => { const i = e.vars.en[0], h = holding(s, X, i), to = X.slot(s, e.vars.to[0]); X.take(h.list, i); to.energy.push(i); log.push(`${X.nm(s, db, i)} passa da ${X.top(s, db, h.sl).name} a ${X.top(s, db, to).name}`); } }] },
   'Kakuna|Exoskeleton': { passive: true },
+  'Cinderace|Explosiveness': { passive: true },
+  'Mega Chandelure ex|Binding Flame': { passive: true },
+  'Chandelure|Alluring Light': { once: 'self', steps: [drawN(1), drawN(1, 'opp')] },
+  'Archaludon ex|Assemble Alloy': { trigger: 'evolveFromHand', once: 'self', steps: [
+    pickCards('en', { zone: 'discard', filter: basicEnergyOf('Metal'), max: 2, prompt: 'Fino a 2 Energie Metallo base dagli scarti' }),
+    ...attachAnyWay('en', 'discard', c => c.types.includes('Metal'), 'Assegna le Energie ai tuoi Pokémon Metallo')] },
+  'Heatran|Incandescent Body': { passive: true },
+  'Numel|Incandescent Body': { passive: true },
+  'Pikachu ex|Resolute Heart': { passive: true },
+  "Iono's Bellibolt ex|Electric Streamer": fromHandTo(basicEnergyOf('Lightning'), c => /^Iono's /.test(c.name), 'Quale Energia Lampo base assegni a un Pokémon di Iono?'),
+  "Steven's Metagross ex|X-Boot": { once: 'self', steps: [...deckEnergyTo('Psychic', 'ps'), ...deckEnergyTo('Metal', 'mt'), shuffleDeck()] },
+  "Empoleon ex|Emperor's Stance": { passive: true },
+  'Noctowl|Jewel Seeker': { trigger: 'evolveFromHand', once: 'self',
+    can: (s, db, p, X) => inPlay(s, p).some(sl => X.top(s, db, sl).subtypes.includes('Tera')) ? null : 'Serve un Pokémon Tera in gioco',
+    ...searchAll(c => c.supertype === 'Trainer', 2, 'Cerca fino a 2 carte Allenatore') },
+  'Eevee|Boosted Evolution': { passive: true },
+  'Eevee ex|Rainbow DNA': { passive: true },
+  'Dragonair|Evolutionary Guidance': { once: 'self', can: (s, db, p, X, ref) => X.slot(s, ref).energy.length ? null : 'Dragonair deve avere un’Energia',
+    ...searchAll(c => isPokemon(c) && isEvolution(c), 1, 'Cerca un Pokémon Evoluzione') },
+  'Mega Dragonite ex|Sky Transport': { once: 'self', can: (s, db, p) => s.players[p].bench.length && s.players[p].active ? null : 'Non hai Pokémon in panchina',
+    steps: [pickSlots('m', { where: 'bench', prompt: 'Quale Pokémon della panchina diventa attivo?' }), switchIn('m')] },
   'Charmander|Agile': { passive: true },
   'Oricorio ex|Excited Turbo': {
     can: (s, db, p, X) => inPlay(s, p).some(sl => { const t = X.top(s, db, sl); return t.types.includes('Fire') && t.subtypes.includes('MEGA') && t.subtypes.includes('ex'); }) ? fromHandTo(basicEnergyOf('Fire'), (c, sl, s) => c.types.includes('Fire') && s.players[0].active !== sl && s.players[1].active !== sl, '').can(s, db, p, X) : 'Serve un Pokémon Mega ex Fuoco in gioco',
@@ -613,6 +643,74 @@ Object.assign(ATTACKS, {
   'Gengar ex|Chaotic Pain': { steps: [pickSlots('t', { side: 'opp', prompt: 'Su quale Pokémon dell’avversario metti 13 segnalini danno?' }),
     { do: (s, db, e, X, log) => { const r = (e.vars.t || [])[0]; if (r) counters(s, db, X, X.slot(s, r), 13, log); } }] },
   'Mega Gengar ex|Void Gale': { steps: energyToBench() },
+  'Cinderace|Turbo Flare': { steps: [{ ...pickCards('en', { zone: 'deck', filter: isBasicEnergy, max: 3, prompt: 'Fino a 3 Energie base per i Pokémon in panchina' }), when: (s, e) => s.players[e.player].bench.length },
+    ...attachAnyWay('en', 'deck', (c, sl, s, e) => s.players[e.player].active !== sl, 'Assegna le Energie ai Pokémon in panchina'), shuffleDeck()] },
+  'Lampent|Spreading Light': { steps: [...toBench('get', c => c.name === 'Lampent', 3, 'Fino a 3 Lampent da mettere in panchina'), shuffleDeck()] },
+  'Mega Chandelure ex|Phantom Maze': { damage: (s, db, e, X) => { const a = oppActive(s, e); return 130 + 50 * (a ? X.retreatCost(s, db, a) : 0); } },
+  'Chandelure|Mind Ruler': { damage: (s, db, e) => 30 * s.players[opp(e)].hand.length },
+  'Elgyem|Slight Shift': { steps: [
+    { id: 'en', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)); return o.length > 1 ? { kind: 'cards', player: e.player, owner: opp(e), zone: 'attached', options: o.flatMap(r => X.slot(s, r).energy), min: 1, max: 1, prompt: 'Quale Energia dell’avversario sposti?' } : null; } },
+    { id: 'to', when: (s, e) => (e.vars.en || []).length, ask: (s, db, e, X) => { const from = holding(s, X, e.vars.en[0]).sl; return { kind: 'slots', player: e.player, owner: opp(e), options: X.refs(s, opp(e)).filter(r => X.slot(s, r) !== from), min: 1, max: 1, prompt: 'Su quale altro suo Pokémon?' }; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const h = holding(s, X, i), to = X.slot(s, e.vars.to[0]); X.take(h.list, i); to.energy.push(i); log.push(`${X.nm(s, db, i)} passa da ${X.top(s, db, h.sl).name} a ${X.top(s, db, to).name}`); } }] },
+  'Comfey|Flower Shower': { steps: [drawN(3), drawN(3, 'opp')] },
+  'Comfey|Play Rough': coinPlus(20, 20),
+  'Beldum|Iron Tackle': { steps: [selfDmg(10)] },
+  'Duraludon|Duralubeam': { steps: discardOwn(2) },
+  'Archaludon ex|Metal Defender': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); (sl.fx || (sl.fx = {})).noWeakOn = s.turn + 1; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} non ha Debolezza`); } }] },
+  'Heatran|Steel Burst': { damage: (s, db, e, X, log) => { const sl = me(s, e, X), m = sl.energy.filter(i => energyProvides(X.card(s, db, i)).includes('Metal'));
+    m.forEach(i => { X.take(sl.energy, i); s.players[e.player].discard.push(i); }); log.push(`Heatran scarta ${m.length} Energie Metallo`); return 50 * m.length; } },
+  'Deino|Stomp Off': { steps: [millOpp(1)] },
+  'Zweilous|Stomp Off': { steps: [millOpp(2)] },
+  'Hydreigon ex|Crashing Headbutt': { steps: [millOpp(3)] },
+  'Hydreigon ex|Obsidian': { steps: [
+    { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)).filter(r => r.includes('bench')); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(2, o.length), max: 2, prompt: 'Scegli 2 Pokémon in panchina (130 danni a ciascuno)' } : null; } },
+    { do: (s, db, e, X, log) => (e.vars.t || []).map(r => X.slot(s, r)).forEach(sl => X.hit(s, db, e, sl, 130, log)) }] },
+  'Pikachu ex|Topaz Bolt': { steps: discardOwn(3) },
+  'Mega Abomasnow ex|Hammer-lanche': { damage: (s, db, e, X, log) => { const P = s.players[e.player], d = P.deck.splice(0, 6); P.discard.push(...d);
+    const n = d.filter(i => basicEnergyOf('Water')(X.card(s, db, i))).length; log.push(`Scarta dal mazzo ${reveal(s, db, X, d)}: ${n} Energie Acqua base`); return 100 * n; } },
+  'Mega Abomasnow ex|Frost Barrier': { steps: [reduceNext(30)] },
+  'Kyogre|Riptide': { damage: (s, db, e, X) => 20 * s.players[e.player].discard.filter(i => basicEnergyOf('Water')(X.card(s, db, i))).length,
+    steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], w = P.discard.filter(i => basicEnergyOf('Water')(X.card(s, db, i))); w.forEach(i => { X.take(P.discard, i); P.deck.push(i); }); X.shuffle(s, P.deck); log.push(`${w.length} Energie Acqua base rimescolate nel mazzo`); } }] },
+  'Kyogre|Swirling Waves': { steps: discardOwn(2) },
+  "Iono's Bellibolt ex|Thunderous Bolt": { steps: [noAttackNext] },
+  "Iono's Voltorb|Voltaic Chain": { damage: (s, db, e, X) => 20 + 20 * inPlay(s, e.player).filter(sl => /^Iono's /.test(X.top(s, db, sl).name)).reduce((n, sl) => n + X.energyOfType(s, db, sl, 'Lightning'), 0) },
+  "Steven's Metang|Metal Slash": { steps: [noAttackNext] },
+  'Piplup|Call for Support': searchAll(c => c.supertype === 'Trainer' && c.subtypes.includes('Supporter'), 1, 'Cerca una carta Aiuto'),
+  'Empoleon ex|Iron Feathers': { steps: [reduceNext(60)] },
+  'Mega Mawile ex|Gobble Down': { damage: (s, db, e) => 80 * (6 - s.players[e.player].prizes.length) },
+  'Mega Mawile ex|Huge Bite': { damage: (s, db, e) => (oppActive(s, e) || {}).damage ? 30 : 260 },
+  'Dialga|Chrono Burst': { manual: true, steps: [yesNo('y', 'Rimescoli nel mazzo tutte le Energie di Dialga per fare 80 danni in più?'),
+    { do: (s, db, e, X, log) => { if (yes(e, 'y')) allEnergy('deck').do(s, db, e, X, log); X.hit(s, db, e, oppActive(s, e), yes(e, 'y') ? 160 : 80, log); } }] },
+  'Deoxys|Psy Protection': { steps: [shieldNext('shieldAbOn', 'non subisce danni dagli attacchi dei Pokémon con Abilità')] },
+  'Hoothoot|Triple Stab': coinsX(3, 10),
+  'Eevee|Reckless Charge': { steps: [selfDmg(10)] },
+  'Eevee|Colorful Catch': { steps: [{ ...pickCards('get', { zone: 'deck', filter: isBasicEnergy, max: 3, prompt: 'Fino a 3 Energie base di tipi diversi' }),
+      check: (picks, s, db, X) => new Set(picks.map(i => X.nm(s, db, i))).size < picks.length ? 'Le Energie devono essere di tipi diversi' : null }, toHand('get', 'deck'), shuffleDeck()] },
+  'Flareon ex|Burning Charge': { steps: [pickCards('en', { zone: 'deck', filter: isBasicEnergy, max: 2, prompt: 'Fino a 2 Energie base da assegnare a un tuo Pokémon' }),
+    { ...pickSlots('to', { prompt: 'A quale Pokémon?' }), when: (s, e) => (e.vars.en || []).length },
+    { do: (s, db, e, X, log) => { const en = e.vars.en || []; if (!en.length) return; const sl = X.slot(s, e.vars.to[0]); en.forEach(i => { X.take(s.players[e.player].deck, i); sl.energy.push(i); }); log.push(`${reveal(s, db, X, en)} a ${X.top(s, db, sl).name}`); } }, shuffleDeck()] },
+  'Flareon ex|Carnelian': { steps: [noAttackNext] },
+  'Sylveon ex|Magical Charm': { steps: [onDefending((fx, s, t, log) => { fx.weak = { on: s.turn + 1, amount: 100 }; log.push(`Nel prossimo turno gli attacchi di ${t.name} fanno 100 danni in meno`); })] },
+  'Sylveon ex|Angelite': { can: (s, db, p) => s.players[p].angeliteOn === s.turn - 2 ? 'Angelite è stato usato nel tuo turno precedente' : null, steps: [
+    { do: (s, db, e) => { s.players[e.player].angeliteOn = s.turn; } },
+    { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)).filter(r => r.includes('bench')); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(2, o.length), max: 2, prompt: 'Scegli 2 Pokémon della panchina avversaria da rimescolare nel suo mazzo' } : null; } },
+    { do: (s, db, e, X, log) => { const O = s.players[opp(e)], sls = (e.vars.t || []).map(r => X.slot(s, r));
+      sls.forEach(sl => { if (X.shielded(s, db, sl)) return log.push(`${X.top(s, db, sl).name} è protetto dagli effetti degli attacchi`); log.push(`${X.top(s, db, sl).name} e le carte assegnate tornano nel mazzo`); O.deck.push(...sl.cards, ...sl.energy, ...sl.tools); O.bench.splice(O.bench.indexOf(sl), 1); });
+      X.shuffle(s, O.deck); } }] },
+  'Leafeon ex|Verdant Storm': { damage: (s, db, e) => 60 * inPlay(s, opp(e)).reduce((n, sl) => n + sl.energy.length, 0) },
+  'Leafeon ex|Moss Agate': { steps: [{ do: (s, db, e, X, log) => s.players[e.player].bench.forEach(b => { if (b.damage) X.heal(s, db, b, 100, log); }) }] },
+  'Numel|Call for Family': callForFamily,
+  'Mega Camerupt ex|Roasting Heat': { damage: (s, db, e) => (oppActive(s, e) || { cond: {} }).cond.burned ? 240 : 80 },
+  'Mega Camerupt ex|Volcanic Meteor': { steps: discardOwn(2) },
+  'Camerupt|Roasting Burn': { damage: (s, db, e, X, log) => { const ok = (oppActive(s, e) || { cond: {} }).cond.burned; if (!ok) log.push('Il Pokémon attivo dell’avversario non è bruciato: l’attacco non fa nulla'); return ok ? 110 : 0; } },
+  'Camerupt|Power Stomp': { steps: discardOwn(2) },
+  'Tapu Bulu|Wood Hammer': { steps: [selfDmg(30)] },
+  'Mega Dragonite ex|Ryuno Glide': { steps: discardOwn(2) },
+  'Inkay|Knock Off': { steps: [{ do: (s, db, e, X, log) => { const O = s.players[opp(e)]; if (!O.hand.length) return; const h = [...O.hand]; X.shuffle(s, h); const i = h[0]; X.take(O.hand, i); O.discard.push(i); log.push(`${O.name} scarta a caso ${X.nm(s, db, i)}`); } }] },
+  'Mega Zygarde ex|Gaia Wave': { steps: [reduceNext(30)] },
+  'Mega Zygarde ex|Nullifying Zero': { manual: true, steps: [{ do: (s, db, e, X, log) => { for (const r of X.refs(s, opp(e))) { const sl = X.slot(s, r), h = X.coin(s);
+    log.push(`${X.top(s, db, sl).name} · moneta: ${h ? 'testa' : 'croce'}`); if (h) X.hit(s, db, e, sl, 150, log); } } }] },
+  'Mega Zygarde ex|Geobuster': { steps: [allEnergy('discard')] },
   'Fan Rotom|Assault Landing': { damage: (s, db, e, X, log) => { if (!s.stadium) log.push('Non c’è uno Stadio in gioco: l’attacco non fa nulla'); return s.stadium ? 70 : 0; } },
 });
 

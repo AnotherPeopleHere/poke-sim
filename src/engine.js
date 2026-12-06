@@ -11,7 +11,7 @@
 // Card text effects are not automatic yet: they are done with the generic actions (move a card, draw, shuffle, put damage
 // counters, switch...), each written in the log. Cards get their effects one by one in the next phases.
 import * as R from './rng.js';
-import { EFFECTS, STADIUM_USES, ON_ATTACH } from './effects.js';
+import { EFFECTS, STADIUM_USES, ON_ATTACH, TOOL_USES } from './effects.js';
 import { ABILITIES, ATTACKS } from './pokemon.js';
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
 
@@ -94,6 +94,11 @@ export function hpOf(s, db, slot) {
   if (ownAbility(s, db, slot, 'Adrena-Power') && energyOfType(s, db, slot, 'Darkness')) hp += 100;
   return hp;
 }
+// the attacks of a Pokémon in play: its own, and the attack on Core Memory for Mega Zygarde ex
+export function attacksOf(s, db, slot) {
+  const t = slotTop(s, db, slot);
+  return t.name === 'Mega Zygarde ex' && hasTool(s, db, slot, 'Core Memory') ? [...t.attacks, ...card(s, db, slot.tools.find(i => card(s, db, i).name === 'Core Memory')).attacks] : t.attacks;
+}
 // the Retreat Cost, with Abilities (Latias ex, Skyliner), Tools, special Energy and Stadiums
 export function retreatCost(s, db, slot) {
   const t = slotTop(s, db, slot), p = ownerOf(s, slot), st = stadiumName(s, db);
@@ -106,6 +111,7 @@ export function retreatCost(s, db, slot) {
   if (hasTool(s, db, slot, 'Air Balloon')) c -= 2;
   const actives = [0, 1].map(q => s.players[q].active).filter(Boolean);
   if (p != null && s.players[p].active === slot && actives.some(a => hasTool(s, db, a, 'Gravity Gemstone'))) c += 1;
+  if (p != null && s.players[p].active === slot) c += abilityCount(s, db, other(p), 'Binding Flame');
   return Math.max(0, c);
 }
 // how many Benched Pokémon a player can have (Area Zero Underdepths: 8 with a Tera Pokémon in play)
@@ -117,6 +123,7 @@ export function shieldedFromEffects(s, db, slot) {
   const n = energyNames(s, db, slot);
   const t = slotTop(s, db, slot), p = ownerOf(s, slot), bench = p != null && s.players[p].active !== slot;
   return (slot.fx || {}).shieldOn === s.turn || n.includes('Mist Energy') || (n.includes('Rocky Fighting Energy') && t.types.includes('Fighting'))
+    || ownAbility(s, db, slot, "Emperor's Stance")
     || ownAbility(s, db, slot, "Hide 'n' Sneak")   // Shuppet, Banette, Poltchageist, Sinistcha (also from Abilities)
     || (bench && ownAbility(s, db, slot, 'Storehouse Hideaway'))
     || (bench && hasAbility(s, db, p, 'Spherical Shield'))   // Rabsca: the Benched Pokémon
@@ -156,6 +163,7 @@ export function attackCost(s, db, slot, atk) {
   if (hasTool(s, db, slot, 'Sparkling Crystal') && t.subtypes.includes('Tera') && cost.length) { cost = [...cost]; if (cost.includes('Colorless')) drop('Colorless'); else drop('*'); }
   if (hasTool(s, db, slot, "Hop's Choice Band") && /^Hop's /.test(t.name)) { cost = [...cost]; drop('Colorless'); }
   const p = ownerOf(s, slot), on = name => t.abilities.some(a => a.name === name) && abilitiesOn(s, db, slot);
+  if (hasTool(s, db, slot, 'Counter Gain') && p != null && s.players[p].prizes.length > s.players[other(p)].prizes.length) { cost = [...cost]; drop('Colorless'); }
   if (atk.name === 'Blood Moon' && on('Seasoned Skill') && p != null) { cost = [...cost]; for (let k = 6 - s.players[other(p)].prizes.length; k > 0; k--) drop('Colorless'); }
   if (atk.name === 'Trifrost' && on('Plasma Bane') && p != null && s.players[other(p)].discard.some(i => /Colress/.test(card(s, db, i).name))) cost = ['Colorless'];
   return cost;
@@ -224,6 +232,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
     if (hasTool(s, db, attackerSlot, 'Binding Mochi') && attackerSlot.cond.poisoned) add(40, 'Binding Mochi');
     if (hasTool(s, db, attackerSlot, 'Brave Bangle') && !hasRuleBox(a) && d.subtypes.includes('ex')) add(30, 'Brave Bangle');
     if (hasTool(s, db, attackerSlot, 'Maximum Belt') && d.subtypes.includes('ex')) add(50, 'Maximum Belt');
+    if (hasTool(s, db, attackerSlot, 'Light Ball') && a.name === 'Pikachu ex' && d.subtypes.includes('ex')) add(50, 'Light Ball');
     if (hasTool(s, db, attackerSlot, "Hop's Choice Band") && /^Hop's /.test(a.name)) add(30, "Hop's Choice Band");
     if (stadiumName(s, db) === 'Postwick' && /^Hop's /.test(a.name)) add(30, 'Postwick');
     if (a.types.includes('Lightning')) { const v = energyNames(s, db, attackerSlot).filter(n => n === 'Voltaic Lightning Energy').length; if (v) add(20 * v, 'Voltaic Lightning Energy'); }
@@ -242,6 +251,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   if (dmg > 0 && opts.attack && weakFx && weakFx.on === s.turn) { dmg = Math.max(0, dmg - weakFx.amount); notes.push(`−${weakFx.amount} per un effetto`); }
   const dfx = defenderSlot.fx || {};
   if (dmg > 0 && opts.attack && !opts.ignoreEffects && dfx.shieldOn === s.turn) return { dmg: 0, notes: ['protetto da tutti i danni e gli effetti degli attacchi'] };
+  if (dmg > 0 && opts.attack && !opts.ignoreEffects && dfx.shieldAbOn === s.turn && a.abilities.length) return { dmg: 0, notes: ['protetto dai danni dei Pokémon con Abilità'] };
   if (dmg > 0 && opts.attack && !opts.ignoreEffects && dfx.shieldEvoOn === s.turn && isEvolution(a)) return { dmg: 0, notes: ['protetto dai danni dei Pokémon Evoluzione'] };
   if (dmg > 0 && opts.attack && !opts.ignoreEffects && dfx.shieldBasicOn === s.turn && isBasic(a)) return { dmg: 0, notes: ['protetto dai danni dei Pokémon Base'] };
   if (dmg > 0 && opts.attack && dp != null && dp !== ap) {
@@ -255,6 +265,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   let weak = d.weakness;
   // Lillie's Clefairy ex, Fairy Zone: the Weakness of the opponent's Dragon Pokémon is now Psychic (×2)
   if (d.types.includes('Dragon') && ap != null && passive(s, db, ap, "Lillie's Clefairy ex")) weak = [{ type: 'Psychic', mult: 2 }];
+  if (dfx.noWeakOn === s.turn) weak = [];
   if (dmg > 0 && active && !opts.noWR && !opts.noWeak) for (const w of weak) if (a.types.includes(w.type)) { dmg = w.mult ? dmg * w.mult : dmg + w.add; notes.push(`debolezza ${w.mult ? '×' + w.mult : '+' + w.add}`); }
   if (dmg > 0 && active && !opts.noWR && !opts.noRes) for (const r of d.resistance) if (a.types.includes(r.type)) { dmg = Math.max(0, dmg + r.add); notes.push(`resistenza ${r.add}`); }
   const red = (defenderSlot.fx || {}).reduce;
@@ -276,6 +287,7 @@ function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
   const { dmg, notes } = damageAgainst(s, db, attSlot, defSlot, base, opts), d = slotTop(s, db, defSlot), hp = hpOf(s, db, defSlot);
   let put = dmg;
   if (put >= hp && defSlot.damage === 0 && d.abilities.some(x => x.name === 'Sturdy') && abilitiesOn(s, db, defSlot)) { put = hp - 10; notes.push('Sturdy: resta a 10 PS'); }
+  if (opts.attack && put >= hp && defSlot.damage === 0 && ownAbility(s, db, defSlot, 'Resolute Heart')) { put = hp - 10; notes.push('Resolute Heart: resta a 10 PS'); }
   if (opts.attack && defSlot.damage + put >= hp && d.abilities.some(x => x.name === 'Durable Body') && abilitiesOn(s, db, defSlot)) {
     const h = R.coin(s); notes.push(`Durable Body · moneta: ${h ? 'testa, resta a 10 PS' : 'croce'}`); if (h) put = Math.max(0, hp - 10 - defSlot.damage); }
   if (put > 0 && opts.attack && ownAbility(s, db, defSlot, 'Smooth Coat') && ownerOf(s, attSlot) !== ownerOf(s, defSlot)) {
@@ -289,6 +301,7 @@ function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
       const back = n => { attSlot.damage += n * 10; };
       if (energyNames(s, db, defSlot).includes('Spiky Energy')) { back(2); log.push(`Spiky Energy: 2 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
       if (hasTool(s, db, defSlot, 'Punk Helmet') && d.types.includes('Darkness')) { back(4); log.push(`Punk Helmet: 4 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
+      if (ownAbility(s, db, defSlot, 'Incandescent Body')) { log.push('Incandescent Body:'); setCond(s, db, attSlot, 'burned', log); }
       if (hasTool(s, db, defSlot, 'Lucky Helmet')) { const k = draw(s, dp, 2); log.push(`Lucky Helmet: ${whoName(s, dp)} pesca ${k} carte`); }
     }
   }
@@ -420,7 +433,7 @@ H.setActive = (s, db, a, log) => {
   if (s.phase !== 'setup') no('Il Pokémon attivo si sceglie durante la preparazione; dopo, usa “Promuovi” o “Ritirata”');
   const P = s.players[a.player], c = card(s, db, a.card);
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
-  if (!isBasic(c)) no(`${c.name} non è un Pokémon Base`);
+  if (!isBasic(c) && !c.abilities.some(x => x.name === 'Explosiveness')) no(`${c.name} non è un Pokémon Base`);
   if (P.active) P.hand.push(...P.active.cards);   // change of mind during setup
   take(P.hand, a.card); P.active = newSlot(a.card, 0);
   log.push(`${P.name} sceglie ${c.name} come Pokémon attivo`);
@@ -466,9 +479,10 @@ H.attachEnergy = (s, db, a, log) => {
 
 function evolveChecks(s, p, slot, what, into, db) {
   if (s.players[p].noEvolveOn === s.turn) no('In questo turno non puoi evolvere i Pokémon dalla mano (effetto di un attacco)');
-  if (isFirstTurnOf(s, p)) no('Non puoi evolvere i Pokémon durante il tuo primo turno');
+  const boosted = s.players[p].active === slot && ownAbility(s, db, slot, 'Boosted Evolution');
+  if (isFirstTurnOf(s, p) && !boosted) no('Non puoi evolvere i Pokémon durante il tuo primo turno');
   const forest = db && into && stadiumName(s, db) === 'Forest of Vitality' && into.types.includes('Grass') && slotTop(s, db, slot).types.includes('Grass');
-  if (slot.playedTurn === s.turn && !forest) no(`Non puoi evolvere un Pokémon messo in gioco in questo turno`);
+  if (slot.playedTurn === s.turn && !forest && !boosted) no(`Non puoi evolvere un Pokémon messo in gioco in questo turno`);
   if (slot.evolvedTurn === s.turn) no(`${what} si è già evoluto in questo turno`);
 }
 H.evolve = (s, db, a, log) => {
@@ -476,7 +490,8 @@ H.evolve = (s, db, a, log) => {
   if (owner !== p) no('Puoi evolvere solo i tuoi Pokémon');
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
   const top = slotTop(s, db, slot);
-  if (!isEvolution(c) || c.evolvesFrom !== top.name) no(`${c.name} non si evolve da ${top.name}`);
+  const rainbow = c.evolvesFrom === 'Eevee' && c.subtypes.includes('ex') && ownAbility(s, db, slot, 'Rainbow DNA');
+  if (!isEvolution(c) || (c.evolvesFrom !== top.name && !rainbow)) no(`${c.name} non si evolve da ${top.name}`);
   evolveChecks(s, p, slot, top.name, c, db);
   take(P.hand, a.card); slot.cards.push(a.card); slot.evolvedTurn = s.turn; clearFx(slot);
   log.push(`${P.name} evolve ${top.name} in ${c.name}`);
@@ -550,11 +565,12 @@ export const X = {
   // attack damage from a step (attacks whose damage depends on a choice: “you may discard… to do more damage”)
   hit: (s, db, e, target, base, log, name) => { if (!target || base <= 0) return; const r = dealDamage(s, db, X.slot(s, e.ref), target, base, log, { attack: name || e.name.split('|')[1], ...(e.kind === 'attack' ? flagsOf(ATTACKS[e.name]) : {}) });
     log.push(`${r.dmg} danni a ${slotTop(s, db, target).name}${r.notes.length ? ` (${r.notes.join(', ')})` : ''}`); }, stadiumName: (s, db) => stadiumName(s, db), abilityCount: (s, db, p, n) => abilityCount(s, db, p, n),
+  retreatCost: (s, db, sl) => retreatCost(s, db, sl),
   discardStadium: (s, db, log) => { const st = s.stadium; if (!st) return; s.players[st.owner].discard.push(st.card, ...(st.half ? [st.half] : [])); s.stadium = null; log.push(`${card(s, db, st.card).name} viene scartato`); },
   evolveChecks: (s, p, sl, what, into, db) => evolveChecks(s, p, sl, what, into, db),
 };
 const flagsOf = fx => fx ? { ignoreEffects: fx.ignoreEffects, noWR: fx.noWR, noWeak: fx.noWeak, noRes: fx.noRes } : {};
-const stepsOf = e => (e.kind === 'ability' ? ABILITIES : e.kind === 'attack' ? ATTACKS : e.kind === 'stadium' ? STADIUM_USES : e.kind === 'attach' ? ON_ATTACH : EFFECTS)[e.name].steps;
+const stepsOf = e => (e.kind === 'ability' ? ABILITIES : e.kind === 'attack' ? ATTACKS : e.kind === 'stadium' ? STADIUM_USES : e.kind === 'attach' ? ON_ATTACH : e.kind === 'tool' ? TOOL_USES : EFFECTS)[e.name].steps;
 // a step may hand over to another effect (an attack that uses another Pokémon's attack): then go on with that one
 function runEffect(s, db, log) {
   for (;;) {
@@ -685,7 +701,7 @@ H.attack = (s, db, a, log) => {
     if (!(top.abilities.some(x => x.name === 'Memory Helix') && abilitiesOn(s, db, act))) no(`${top.name} non può usare gli attacchi dei Pokémon in panchina`);
     const f = slotAt(s, a.from); if (f.p !== p || f.zone !== 'bench') no('Scegli un tuo Pokémon in panchina'); src = slotTop(s, db, f.slot);
   }
-  const atk = src.attacks.find(x => x.name === a.name);
+  const atk = (src === top ? attacksOf(s, db, act) : src.attacks).find(x => x.name === a.name);
   if (!atk) no(`${src.name} non ha l’attacco ${a.name}`);
   if (act.cond.rot === 'asleep' || act.cond.rot === 'paralyzed') no(`${top.name} è ${act.cond.rot === 'asleep' ? 'addormentato' : 'paralizzato'} e non può attaccare`);
   if (!a.force && !canAttack(s, db, act, atk)) no(`${top.name} non ha le Energie per ${atk.name}`);
@@ -693,6 +709,8 @@ H.attack = (s, db, a, log) => {
   if (ownAbility(s, db, act, 'Power Saver') && inPlayOf(s, p).filter(sl => /^Team Rocket's /.test(slotTop(s, db, sl).name)).length < 4) no(`${top.name} non può attaccare: servono almeno 4 Pokémon del Team Rocket in gioco (Power Saver)`);
   if (fxs.noAttackOn === s.turn) no(`${top.name} non può attaccare in questo turno (effetto del suo attacco precedente)`);
   if (fxs.lock && fxs.lock.on === s.turn && fxs.lock.name === atk.name) no(`${top.name} non può usare ${atk.name} in questo turno`);
+  const afx = ATTACKS[`${src.name}|${atk.name}`];
+  if (afx && afx.can) { const w = afx.can(s, db, p, X); if (w) no(w); }
   const lead = !again && src === top && top.abilities.some(x => x.name === 'Festival Lead') && abilitiesOn(s, db, act) && stadiumName(s, db) === 'Festival Grounds';
   s.again = lead ? act.cards[0] : null;
   if (lead) log.push(`Festival Lead: ${top.name} potrà attaccare una seconda volta`);
@@ -771,7 +789,12 @@ H.coin = (s, db, a, log) => { const h = R.coin(s); log.push(`Moneta${a.why ? ` (
 H.takePrize = (s, db, a, log) => { const P = s.players[a.player], n = Math.min(a.n || 1, P.prizes.length); P.hand.push(...P.prizes.splice(0, n)); log.push(`${P.name} prende ${n} ${n === 1 ? 'premio' : 'premi'}${a.why ? ` (${a.why})` : ''}`); checkKOs(s, db, log); };
 
 H.endTurn = (s, db, a, log) => {
-  const p = mine(s, a);
+  const p = mine(s, a), P = s.players[p];
+  if (P.active && hasTool(s, db, P.active, 'Powerglass') && P.powerglassOn !== s.turn && P.discard.some(i => isBasicEnergy(card(s, db, i)))) {
+    P.powerglassOn = s.turn; s.endTurnNow = true;
+    s.effect = { kind: 'tool', name: 'Powerglass', player: p, ref: `${p}:active`, card: P.active.tools[0], i: 0, vars: {} };
+    return runEffect(s, db, log);
+  }
   log.push(`${s.players[p].name} termina il turno`);
   for (const sl of inPlayOf(s, p)) for (const i of [...sl.energy]) if (card(s, db, i).name === 'Ignition Energy') { take(sl.energy, i); s.players[p].discard.push(i); log.push(`Ignition Energy di ${slotTop(s, db, sl).name} viene scartata`); }
   checkup(s, db, log); checkKOs(s, db, log);

@@ -4,7 +4,7 @@
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
 import { parseList, validateDeck } from '../src/deck.js';
 import { Game } from '../src/game.js';
-import { canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost } from '../src/engine.js';
+import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost } from '../src/engine.js';
 import { PRESETS } from './presets.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
@@ -405,7 +405,7 @@ function slotSheet(ref) {
   if (zone === 'active' && mineTurn && t.attacks.length && !atkNo) {
     // Mew ex, Memory Helix: the attacks of the Benched Pokémon too (the Energy is paid by Mew ex)
     const helix = t.abilities.some(x => x.name === 'Memory Helix') && P.bench.length && top(P.bench[0]).attacks.length && !why({ type: 'attack', name: top(P.bench[0]).attacks[0].name, force: true, from: `${p}:bench:0` });
-    const list = [...t.attacks.map((a, i) => ({ a, i, from: '' })), ...(helix ? P.bench.flatMap((b, k) => top(b).attacks.map((a, i) => ({ a, i, from: `${p}:bench:${k}`, src: top(b).name }))) : [])];
+    const list = [...attacksOf(s, db, slot).map((a, i) => ({ a, i, from: '' })), ...(helix ? P.bench.flatMap((b, k) => top(b).attacks.map((a, i) => ({ a, i, from: `${p}:bench:${k}`, src: top(b).name }))) : [])];
     html += `<div class="lab">Attacchi</div>` + list.map(({ a, i, from, src }, n) => {
       const pay = canAttack(s, db, slot, a), base = parseInt(a.damage, 10) || 0;
       let calc = '';
@@ -647,7 +647,7 @@ document.addEventListener('click', e => {
   const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste; ui.pick[p] = { kind: 'paste', id: 'paste' }; const d = pickedDeck(p); if (d.cards.length !== 60) toast(problemsOf(d) || 'Lista non valida', true); return renderStart(); }
   const at = t.closest('[data-atk]');
   if (at) {
-    const ref = ui.sheet.slice(5), slot = slotOf(S(), ref), from = at.dataset.from || undefined, srcC = from ? top(slotOf(S(), from)) : top(slot), atk = srcC.attacks[+at.dataset.atk];
+    const ref = ui.sheet.slice(5), slot = slotOf(S(), ref), from = at.dataset.from || undefined, srcC = from ? top(slotOf(S(), from)) : top(slot), atk = (from ? srcC.attacks : attacksOf(S(), db, slot))[+at.dataset.atk];
     const afx = ATTACKS[`${srcC.name}|${atk.name}`] || null;
     let damage;
     if (/[+×x]/.test(atk.damage) && !(afx && (afx.damage || afx.manual))) { const v = prompt(`${atk.name}: quanti danni fa in tutto? (prima di debolezza e resistenza)`, parseInt(atk.damage, 10) || 0); if (v === null) return; damage = +v || 0; }

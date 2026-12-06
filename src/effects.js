@@ -353,6 +353,29 @@ export const EFFECTS = {
     steps: [pickSlots('t', { side: 'opp', where: 'bench', filter: c => isBasic(c), prompt: 'Quale Pokémon Base della panchina avversaria diventa attivo?' }), switchIn('t', 'opp'),
       { do: (s, db, e, X, log) => { const a = s.players[1 - e.player].active; if (a) X.setCond(s, db, a, 'confused', log); } }] },
   "Hop's Bag": { steps: [...toBench('get', c => isBasic(c) && /^Hop's /.test(c.name), 2, 'Fino a 2 Pokémon Base di Hop da mettere in panchina'), shuffleDeck()] },
+  'Waitress': { steps: [
+    pickCards('en', { zone: 'deck', from: (s, db, e) => s.players[e.player].deck.slice(0, 6), filter: isBasicEnergy, max: 1, prompt: 'Le prime 6 carte: quale Energia base assegni?' }),
+    { ...pickSlots('to', { prompt: 'A quale Pokémon?' }), when: (s, e) => (e.vars.en || []).length },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (i) { const sl = X.slot(s, e.vars.to[0]); X.take(s.players[e.player].deck, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); } } }, shuffleDeck()] },
+  'Surfer': { can: hasBench(), steps: [pickSlots('m', { where: 'bench', prompt: 'Quale Pokémon della panchina diventa attivo?' }), switchIn('m'),
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], k = X.draw(s, e.player, Math.max(0, 5 - P.hand.length)); log.push(`${P.name} pesca ${k} ${k === 1 ? 'carta' : 'carte'} (fino a 5)`); } }] },
+  'Philippe': {
+    can: (s, db, p, X) => !s.players[p].discard.some(i => basicEnergyOf('Metal')(X.card(s, db, i))) ? 'Negli scarti non ci sono Energie Metallo base' : X.refs(s, p).some(r => X.top(s, db, X.slot(s, r)).types.includes('Metal')) ? null : 'Non hai Pokémon Metallo',
+    steps: [pickSlots('to', { filter: c => c.types.includes('Metal'), prompt: 'A quale Pokémon Metallo?' }),
+      pickCards('en', { zone: 'discard', filter: basicEnergyOf('Metal'), min: 1, max: 2, prompt: 'Fino a 2 Energie Metallo base dagli scarti' }), attachInOrder('en', 'to')] },
+  "N's Plan": {
+    can: (s, db, p) => s.players[p].active && s.players[p].bench.some(b => b.energy.length) ? null : 'I Pokémon in panchina non hanno Energie',
+    steps: [{ id: 'en', ask: (s, db, e) => ({ kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: s.players[e.player].bench.flatMap(b => b.energy), min: 1, max: 2, prompt: 'Fino a 2 Energie dalla panchina al Pokémon attivo' }) },
+      { do: (s, db, e, X, log) => { const P = s.players[e.player]; (e.vars.en || []).forEach(i => { const h = holding(s, X, i); X.take(h.list, i); P.active.energy.push(i); log.push(`${X.nm(s, db, i)} passa da ${X.top(s, db, h.sl).name} a ${X.top(s, db, P.active).name}`); }); } }] },
+  'Tera Orb': { steps: [...search('get', c => isPokemon(c) && c.subtypes.includes('Tera'), 1, 'Cerca un Pokémon Tera'), shuffleDeck()] },
+  'Harlequin': { steps: [handIntoDeck('self'), handIntoDeck('opp'), coin('h'),
+    { do: (s, db, e, X, log) => { const me = X.draw(s, e.player, e.vars.h ? 5 : 3), op = X.draw(s, 1 - e.player, e.vars.h ? 3 : 5);
+      log.push(`${s.players[e.player].name} pesca ${me} carte, ${s.players[1 - e.player].name} ne pesca ${op}`); } }] },
+  'Energy Coin': { steps: [{ do: (s, db, e, X, log) => { const a = X.coin(s), b = X.coin(s); e.vars.ok = a && b; log.push(`2 monete: ${a ? 'testa' : 'croce'}, ${b ? 'testa' : 'croce'}`); } },
+    { ...pickCards('en', { zone: 'deck', filter: isBasicEnergy, max: 1, prompt: 'Cerca un’Energia base da assegnare' }), when: (s, e) => e.vars.ok },
+    { ...pickSlots('to', { prompt: 'A quale Pokémon?' }), when: (s, e) => (e.vars.en || []).length },
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (i) { const sl = X.slot(s, e.vars.to[0]); X.take(s.players[e.player].deck, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); } } },
+    { ...shuffleDeck(), when: (s, e) => e.vars.ok }] },
   'Premium Power Pro': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; P.proBoostN = P.proBoostOn === s.turn ? (P.proBoostN || 1) + 1 : 1; P.proBoostOn = s.turn;
     log.push(`In questo turno gli attacchi dei Pokémon Lotta di ${P.name} fanno ${30 * P.proBoostN} danni in più al Pokémon attivo`); } }] },
 };
@@ -377,6 +400,11 @@ export const STADIUM_USES = {
   "Team Rocket's Factory": {
     can: (s, db, p) => s.players[p].used.trSupporter ? null : 'Prima devi giocare dalla mano un Aiuto del Team Rocket in questo turno',
     steps: [drawN(2)] },
+  'Mystery Garden': {
+    can: (s, db, p, X) => s.players[p].hand.some(i => X.card(s, db, i).supertype === 'Energy') ? null : 'Devi scartare una carta Energia dalla mano',
+    steps: [pickCards('c', { zone: 'hand', filter: c => c.supertype === 'Energy', min: 1, max: 1, prompt: 'Scarta una carta Energia dalla mano' }), discardFromHand('c'),
+      { do: (s, db, e, X, log) => { const P = s.players[e.player], n = X.refs(s, e.player).filter(r => X.top(s, db, X.slot(s, r)).types.includes('Psychic')).length, k = X.draw(s, e.player, Math.max(0, n - P.hand.length));
+        log.push(`${P.name} pesca ${k} ${k === 1 ? 'carta' : 'carte'} (fino a ${n}, i suoi Pokémon Psico in gioco)`); } }] },
   'Lumiose City': {
     can: (s, db, p, X) => s.players[p].bench.length < X.benchMax(s, db, p) ? null : 'La panchina è piena',
     steps: [...toBench('b', isBasic, 1, 'Cerca un Pokémon Base da mettere in panchina (poi il tuo turno finisce)'), shuffleDeck(),
@@ -395,6 +423,12 @@ export const STADIUM_USES = {
       shuffleDeck()] },
 };
 
+/* ---------- Pokémon Tools that do something (at the end of the turn) ---------- */
+export const TOOL_USES = {
+  'Powerglass': { steps: [pickCards('en', { zone: 'discard', filter: isBasicEnergy, max: 1, prompt: 'Powerglass: puoi assegnare al Pokémon attivo un’Energia base dagli scarti' }),
+    { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const P = s.players[e.player]; X.take(P.discard, i); P.active.energy.push(i); log.push(`Powerglass: ${X.nm(s, db, i)} dagli scarti a ${X.top(s, db, P.active).name}`); } }] },
+};
+
 /* ---------- special Energy that does something when attached from the hand ---------- */
 export const ON_ATTACH = {
   'Telepathic Psychic Energy': { when: c => c.types.includes('Psychic'), steps: [...toBench('get', c => isBasic(c) && c.types.includes('Psychic'), 2, 'Telepathic Psychic Energy: cerca fino a 2 Pokémon Base Psico da mettere in panchina'), shuffleDeck()] },
@@ -402,4 +436,4 @@ export const ON_ATTACH = {
 };
 
 // the names of the cards the engine plays by itself
-export const AUTOMATIC = new Set([...Object.keys(EFFECTS), ...Object.keys(STADIUM_USES), ...Object.keys(ON_ATTACH)]);
+export const AUTOMATIC = new Set([...Object.keys(EFFECTS), ...Object.keys(STADIUM_USES), ...Object.keys(ON_ATTACH), ...Object.keys(TOOL_USES)]);
