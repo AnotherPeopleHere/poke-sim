@@ -10,6 +10,7 @@ import { PRESETS } from './presets.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
+import { planFor } from '../src/plans/index.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -284,6 +285,9 @@ function pickedDeck(p) {
 const problemsOf = d => !d ? 'Scegli un mazzo' : [d.cards.length !== 60 ? `${d.cards.length} carte invece di 60` : '', ...(d.cards.length === 60 ? validateDeck(d.cards, db) : []),
   d.unknown && d.unknown.length ? `${d.unknown.length} carte non riconosciute` : ''].filter(Boolean).join(' · ');
 
+// the archetype plan of a deck (src/plans): the bot plays it its own way. A small mark on the tiles and on the card of the bot
+const planOfDeck = d => d && d.cards.length ? planFor(new Set(d.cards.map(id => (db.get(id) || {}).name))) : null;
+const planTag = d => { const pl = planOfDeck(d); return pl ? `<span class="plan-tag ${pl.status}" title="${esc(pl.status === 'pro' ? 'Il bot gioca questo mazzo con un piano completo, scritto da guide e giocatori top' : 'Il bot gioca questo mazzo con un piano dedicato, ancora in sviluppo')}">${pl.status === 'pro' ? 'Piano pro' : 'Piano in sviluppo'}</span>` : ''; };
 function renderStart() {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
   const A = allDecks(), side = ui.side || 0;
@@ -297,11 +301,11 @@ function renderStart() {
       <span class="vs-who">${p ? (ui.mode === 'bot' ? `${esc(levelOf(ui.level)[3])} · il bot` : 'Rosso · avversario') : 'Blu · il tuo mazzo'}</span>
       <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
-      ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button></div>`;
+      ${p === 1 && ui.mode === 'bot' ? planTag(d) : ''}${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button></div>`;
   };
   const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
     return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
-      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
+      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b>${side === 1 && ui.mode === 'bot' ? planTag(d) : ''}<small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
   const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
   const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
   const list = ui.tab === 'paste'

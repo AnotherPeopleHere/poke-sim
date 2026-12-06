@@ -509,3 +509,8 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .g-a{display:flex;gap:6px;align-items:center}
 .g-a span{flex:1}
 @media (prefers-reduced-motion:reduce){ .guide,.g-hole,.g-tip{transition:none} .st-help.new::after{animation:none} }
+
+/* the archetype plan of the bot's deck */
+.plan-tag{display:inline-block;font-size:10.5px!important;font-weight:700;line-height:1.1;letter-spacing:.02em;padding:3px 7px;border-radius:99px;border:1px solid var(--accent);color:var(--accent);background:transparent;white-space:nowrap;margin:2px 0}
+.plan-tag.pro{background:var(--accent);color:var(--accent-fg)}
+.dt-n .plan-tag{margin:3px 0 1px}

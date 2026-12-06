@@ -11,6 +11,7 @@ import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isT
 import { EFFECTS, STADIUM_USES, isEx } from './effects.js';
 import { ABILITIES, ATTACKS } from './pokemon.js';
 import * as R from './rng.js';
+import { planFor } from './plans/index.js';
 
 const other = p => 1 - p;
 const card = (s, db, iid) => db.get(s.instances[iid]);
@@ -92,7 +93,8 @@ const copySource = c => isPokemon(c) && /^N's /.test(c.name) && !copier(c) && c.
 // a Pokémon that switches the Active for free (Pecharunt ex): Zoroark (Retreat 2) comes in every turn without paying
 const pivot = c => isPokemon(c) && c.abilities.some(ab => SWITCH_AB.has(ab.name));
 const mover = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).movesCounters);
-const copyDeck = (s, db, p) => once1(s, 'copy' + p, () => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(copier));
+// the archetype plan of this player's deck (plans/), from its own list
+const planOf = (s, db, p) => once1(s, 'plan' + p, () => planFor(new Set([...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].map(c => c.name))));
 const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s, r)))).length;
 /* ---------- plans against the opponent (only from what is public: its Pokémon in play and its discard pile) ---------- */
 const oppSeen = (s, db, p) => { const O = s.players[other(p)]; return [...[O.active, ...O.bench].filter(Boolean).flatMap(sl => sl.cards), ...O.discard, ...(O.lost || [])].map(i => card(s, db, i)).filter(isPokemon); };
@@ -127,11 +129,9 @@ function bestAttack(s, db, p, attRef, defRef) {
 // how much an Energy (iid) on this Pokémon helps: an attack it makes possible now, or one it brings closer (also of its evolutions)
 function energyGain(s, db, p, ref, iid) {
   const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
-  if (copySource(t) && copyDeck(s, db, p) && ref.includes('bench')) return 0;   // N's Zekrom lends its attack: it needs no Energy
-  if (pivot(t) && copyDeck(s, db, p)) return 0;   // Pecharunt ex is there to bring Zoroark in for free, not to attack (LAIC 2026 winner)
-  // the Energy goes on N's Zoroark ex, the attacker of the deck; when one is ready, on the next one (they attack in turns)
-  const readyCopier = r => { const x = slotOf(s, r), u = top(s, db, x); return copier(u) && attacksOf(s, db, x).some(a => COPY_N.has(a.name) && canAttack(s, db, x, a)); };
-  const lead = copier(t) && copyDeck(s, db, p) ? (refsOf(s, p).some(r => r !== ref && readyCopier(r)) ? 60 : 25) : 0;
+  const pl = planOf(s, db, p), pv = pl && pl.energy ? pl.energy(s, db, p, ref, t, H) : undefined;
+  if (typeof pv === 'number') return pv;
+  const lead = pv && pv.bonus || 0;
   const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])], T = deckTypes(s, db, p);
   for (const ab of t.abilities) { const m = /if this Pokémon has any (\w+) Energy attached/i.exec(ab.text || '');
     if (m && energyProvides(en).includes(m[1]) && !sl.energy.some(i => energyProvides(card(s, db, i)).includes(m[1])))
@@ -160,13 +160,8 @@ function once1(s, key, f) { let m = MEMO.get(s); if (!m) MEMO.set(s, m = {}); re
 function want(s, db, p, iid) {
   const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
   if (!c) return 0;
-  if (copyDeck(s, db, p)) {
-    if (copySource(c)) return inPlayOf(s, db, p, copySource) ? 7.5 : 10;   // N's Zekrom: the damage of the deck
-    if (c.name === 'Night Stretcher') return 7.5;
-    if (GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
-    if (isEx(c) && isBasic(c) && !copier(c) && c.hp <= 210 && spreadOpp(s, db, p)) return 2;   // Meowth, Pecharunt, Fezandipiti against Dragapult: easy prizes
-    if (/Poffin|Nest Ball/.test(c.name) && inPlayOf(s, db, p, x => copier(x) || futureForms(s, db, p, x).some(copier)) >= 3) return 1;   // the board is there: the first card to Trade away
-  }
+  const pl = planOf(s, db, p), pw = pl && pl.want ? pl.want(s, db, p, c, H) : undefined;
+  if (pw !== undefined) return pw;
   if (isPokemon(c)) {
     // a thin board loses to one knock out: Basics first while there are few Pokémon in play
     if (isBasic(c) || fromHandBench(s, db, p, c)) return (P.bench.length >= benchMax(s, db, p) ? 2 : P.bench.length < 2 ? 9.5 : P.bench.length < 3 ? 7 : 6) + potential(s, db, p, c) / 150 + (mine.some(m => m.name === c.name) ? -1.5 : 0);
@@ -345,12 +340,9 @@ function turn(s, db, p, mem) {
       const a = once(`ab:${sl.cards[0]}:${ab.name}:${tried.abRound || 0}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
   // 2. Basic Pokémon on the Bench
   // a second copy of a Pokémon ex already in play waits in the hand when the Bench is filling up (room for the attackers, fewer prizes exposed)
-  const cd = copyDeck(s, db, p), noSource = cd && !inPlayOf(s, db, p, copySource);
+  const pl = planOf(s, db, p);
   const spare = c => (P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name))
-    // Night Joker decks: the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities
-    || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier) && !(mover(c) && !inPlayOf(s, db, p, x => x.name === c.name)))
-    || (cd && spreadOpp(s, db, p) && P.bench.length >= 2 && isEx(c) && c.hp <= 210 && !copier(c) && !(pivot(c) && !inPlayOf(s, db, p, pivot)))
-    || (cd && copySource(c) && inPlayOf(s, db, p, copySource) && P.bench.length >= 2);
+    || !!(pl && pl.spare && pl.spare(s, db, p, c, H));
   for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
   // 2b. Pokémon that go onto the Bench from the hand with their own Ability (Talonflame ex)
   for (const i of P.hand) { const c = card(s, db, i); if (!isPokemon(c) || P.bench.length >= benchMax(s, db, p)) continue;
@@ -610,6 +602,8 @@ function searchChoice(s, db, p, mem, opts) {
 
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
+// the helpers the archetype plans use (plans/)
+const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
