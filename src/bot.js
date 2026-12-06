@@ -89,6 +89,8 @@ function copyBest(s, db, p, attRef, defRef, only = null) {
 const copier = c => isPokemon(c) && c.attacks.some(a => COPY_N.has(a.name));
 const copySource = c => isPokemon(c) && /^N's /.test(c.name) && !copier(c) && c.attacks.some(a => printed(c, a) >= 150);
 // a Pokémon that moves damage counters to the opponent (Munkidori): one of them belongs on the Bench (the guide)
+// a Pokémon that switches the Active for free (Pecharunt ex): Zoroark (Retreat 2) comes in every turn without paying
+const pivot = c => isPokemon(c) && c.abilities.some(ab => SWITCH_AB.has(ab.name));
 const mover = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).movesCounters);
 const copyDeck = (s, db, p) => once1(s, 'copy' + p, () => [...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].some(copier));
 const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s, r)))).length;
@@ -126,6 +128,7 @@ function bestAttack(s, db, p, attRef, defRef) {
 function energyGain(s, db, p, ref, iid) {
   const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
   if (copySource(t) && copyDeck(s, db, p) && ref.includes('bench')) return 0;   // N's Zekrom lends its attack: it needs no Energy
+  if (pivot(t) && copyDeck(s, db, p)) return 0;   // Pecharunt ex is there to bring Zoroark in for free, not to attack (LAIC 2026 winner)
   // the Energy goes on N's Zoroark ex, the attacker of the deck; when one is ready, on the next one (they attack in turns)
   const readyCopier = r => { const x = slotOf(s, r), u = top(s, db, x); return copier(u) && attacksOf(s, db, x).some(a => COPY_N.has(a.name) && canAttack(s, db, x, a)); };
   const lead = copier(t) && copyDeck(s, db, p) ? (refsOf(s, p).some(r => r !== ref && readyCopier(r)) ? 60 : 25) : 0;
@@ -297,7 +300,11 @@ function setup(s, db, p, mem) {
   if (!P.active) {
     // the starter: something that can retreat easily and is not the main attacker (it would be the first one hit)
     const sc = i => { const c = card(s, db, i); return -(c.retreat || 0) * 10 - potential(s, db, p, c) / 5 - (prizeValue(c) - 1) * 40 + (c.abilities.length ? 5 : 0) + c.abilities.reduce((n, ab) => { const fx = ABILITIES[`${c.name}|${ab.name}`] || {}; return n + (fx.active ? 80 : fx.trigger === 'benchFromHand' ? -30 : 0); }, 0) + (c.attacks.some(a => a.cost.length <= 1 && printed(c, a) > 0) ? 10 : 0); };
-    const best = basics.filter(i => isBasic(card(s, db, i))).sort((a, b) => sc(b) - sc(a))[0] || basics[0];
+    // going second with a hand that sets up: the item lock first (turn 2 of the opponent without Poffin, Ultra Ball, Hammers)
+    const second = s.coinWinner === p ? true : s.first === p ? false : null;
+    const live = P.hand.some(i => { const c = card(s, db, i); return trainerKind(c) === 'Supporter' || /Poffin|Secret Box|Nest Ball|Ultra Ball|Poké Pad/.test(c.name); });
+    const lockBonus = c => c.attacks.some(a => LOCK.test(a.text || '')) ? (second === true && live ? 70 : second === false || !live ? -20 : 10) : 0;
+    const best = basics.filter(i => isBasic(card(s, db, i))).sort((a, b) => sc(b) + lockBonus(card(s, db, b)) - sc(a) - lockBonus(card(s, db, a)))[0] || basics[0];
     return best ? { type: 'setActive', player: p, card: best } : null;
   }
   for (const i of basics) { if (!isBasic(card(s, db, i)) || P.bench.length >= benchMax(s, db, p)) continue; const a = { type: 'bench', player: p, card: i }; if (legal(s, db, a)) return a; }
@@ -342,7 +349,8 @@ function turn(s, db, p, mem) {
   const spare = c => (P.bench.length >= 3 && isEx(c) && refsOf(s, p).some(r => top(s, db, slotOf(s, r)).name === c.name))
     // Night Joker decks: the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities
     || (cd && P.bench.length >= benchMax(s, db, p) - (noSource ? 2 : 1) && !copySource(c) && !futureForms(s, db, p, c).some(copier) && !(mover(c) && !inPlayOf(s, db, p, x => x.name === c.name)))
-    || (cd && spreadOpp(s, db, p) && P.bench.length >= 2 && isEx(c) && c.hp <= 210 && !copier(c));
+    || (cd && spreadOpp(s, db, p) && P.bench.length >= 2 && isEx(c) && c.hp <= 210 && !copier(c) && !(pivot(c) && !inPlayOf(s, db, p, pivot)))
+    || (cd && copySource(c) && inPlayOf(s, db, p, copySource) && P.bench.length >= 2);
   for (const i of handOf(c => isBasic(c) && !spare(c))) { if (P.bench.length >= benchMax(s, db, p)) break; const a = once(`b:${i}`, { type: 'bench', card: i }); if (a) return a; }
   // 2b. Pokémon that go onto the Bench from the hand with their own Ability (Talonflame ex)
   for (const i of P.hand) { const c = card(s, db, i); if (!isPokemon(c) || P.bench.length >= benchMax(s, db, p)) continue;
