@@ -11,6 +11,11 @@ export const ZOROARK = {
   sources: ['Guida a Zoroark (amico del gruppo)', 'Vinícius Fernandez, intervista dopo il LAIC 2026'],
   match: names => names.has("N's Zoroark ex"),
 
+  // who goes first, knowing the opponent's archetype (Vinícius): first against Alakazam, Slowking, Hydreigon and Hydrapple
+  // (no Budew of theirs to fear, Zoroark evolves before them, a turn 2 Judge and knock out); second against everything else
+  // (no Itchy Pollen on turn 1 from Dragapult, no attack on turn 1 from Talonflame, the mirror broken with Budew)
+  goFirst: (s, db, p, H) => H.oppSeen(s, db, p).some(c => /Alakazam|Slowking|Hydreigon|Hydrapple/.test(c.name)),
+
   // how much the bot wants a card (searches, discards, Trade)
   want(s, db, p, c, H) {
     if (H.copySource(c)) return H.inPlayOf(s, db, p, H.copySource) ? 7.5 : 10;   // N's Zekrom: the damage of the deck

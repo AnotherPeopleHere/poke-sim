@@ -97,7 +97,11 @@ const mover = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || 
 const planOf = (s, db, p) => once1(s, 'plan' + p, () => planFor(new Set([...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].map(c => c.name))));
 const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s, r)))).length;
 /* ---------- plans against the opponent (only from what is public: its Pokémon in play and its discard pile) ---------- */
-const oppSeen = (s, db, p) => { const O = s.players[other(p)]; return [...[O.active, ...O.bench].filter(Boolean).flatMap(sl => sl.cards), ...O.discard, ...(O.lost || [])].map(i => card(s, db, i)).filter(isPokemon); };
+// with an open list (opts.openList: the bot knows the opponent's archetype, as on day 2 of a tournament) every Pokémon of
+// its list, in no order: what a printed list says, never where a card is
+const oppSeen = (s, db, p) => { const O = s.players[other(p)];
+  const known = MEM_NOW && MEM_NOW.p === p && MEM_NOW.openList ? [...O.hand, ...O.deck, ...O.prizes] : [];
+  return [...[O.active, ...O.bench].filter(Boolean).flatMap(sl => sl.cards), ...O.discard, ...(O.lost || []), ...known].map(i => card(s, db, i)).filter(isPokemon); };
 // a Pokémon of the opponent that is still growing (Dreepy, Drakloak, Duskull…): knocked out now, its big form never comes
 function growing(s, db, p, sl) {
   const t = top(s, db, sl); if (isEx(t) || t.subtypes.includes('Stage 2')) return false;
@@ -303,7 +307,10 @@ function rankOpp(s, db, p, refs, mem) {
 /* ---------- setup ---------- */
 function setup(s, db, p, mem) {
   const P = s.players[p];
-  if (!mem.firstChosen && s.coinWinner === p) { mem.firstChosen = true; const a = { type: 'chooseFirst', player: other(p) }; if (legal(s, db, a)) return a; }   // the winner of the coin flip goes second (Supporter and attack in the first turn)
+  if (!mem.firstChosen && s.coinWinner === p) { mem.firstChosen = true;
+    // the plan of its deck may want to go first against the opponent's archetype (open list); otherwise second
+    const pl = mem.openList && planOf(s, db, p), first = !!(pl && pl.goFirst && pl.goFirst(s, db, p, H));
+    const a = { type: 'chooseFirst', player: first ? p : other(p) }; if (legal(s, db, a)) return a; }   // the winner of the coin flip goes second (Supporter and attack in the first turn)
   const extra = Math.max(0, s.players[other(p)].mulligans - P.mulligans) - P.drawnExtra;
   if (extra > 0) return { type: 'mulliganDraw', player: p, n: extra };
   const basics = P.hand.filter(i => isBasic(card(s, db, i)) || card(s, db, i).abilities.some(x => x.name === 'Explosiveness'));
@@ -652,7 +659,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p) };
+const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
@@ -672,7 +679,7 @@ const coin = (mem, p) => { mem.mixN = (mem.mixN || 0) + 1; let h = Math.imul(mem
 let MEM_NOW = null;
 const prizedOf = (s, db, p) => { const v = visibleNames(s, db, p); return new Set(((MEM_NOW && MEM_NOW.p === p && MEM_NOW.prized) || []).filter(n => !v.has(n))); };
 export function botMove(s, db, p, mem = {}, opts = {}) {
-  const before = MEM_NOW; MEM_NOW = mem; mem.p = p;
+  const before = MEM_NOW; MEM_NOW = mem; mem.p = p; if (opts.openList) mem.openList = true;
   try { return move(s, db, p, mem, opts); } finally { MEM_NOW = before; }
 }
 function move(s, db, p, mem, opts) {

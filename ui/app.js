@@ -157,7 +157,8 @@ function scheduleBot() {
   const job = ++botJob, at = botFor = G.cursor, q = S().pending, t0 = performance.now();
   const pace = q ? 450 : S().current === meta.bot && !botMem.at ? 900 : 750;   // the time a move stays on the screen before the next one
   if (botMem.at !== at) botMem = {};                // a new position (your move, or a step back): it starts thinking again
-  botThink(S(), structuredClone(botMem), BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato).then(({ m, mem }) => {
+  // the bot knows your archetype (your list, never its order), as on day 2 of a tournament: it chooses who goes first and plays its plan against it
+  botThink(S(), structuredClone(botMem), { ...(BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato), openList: true }).then(({ m, mem }) => {
     if (job !== botJob) return;
     botTimer = setTimeout(() => { if (job !== botJob || G.cursor !== at || !botTurn()) return; botMem = mem; botFor = null; botStep(m); }, Math.max(0, pace - (performance.now() - t0)));
   });
@@ -184,7 +185,7 @@ function botStep(m) {
 // before “Pronti”: the bot prepares its side (Active and Bench face down, like on a real table) on its own
 function botSetup() {
   const mem = {};
-  for (let k = 0; k < 20 && S().phase === 'setup'; k++) { const m = botMove(S(), db, meta.bot, mem); if (!m) break; const r = G.try(m); if (!r.ok) break; }
+  for (let k = 0; k < 20 && S().phase === 'setup'; k++) { const m = botMove(S(), db, meta.bot, mem, { openList: true }); if (!m) break; const r = G.try(m); if (!r.ok) break; }
 }
 
 /* ---------- the start: choose the two decks ---------- */
@@ -343,7 +344,7 @@ function renderStart() {
   $('#app').innerHTML = `<div class="start">
     <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools"><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
-    ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report)</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
+    ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report) · conosce il tuo archetipo, come nel giorno 2 di un torneo</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
       `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
     <div class="vs-row">${card(0)}<div class="vs-mid"><div class="seg mode" role="group" aria-label="Chi gioca l’avversario">${[['two', 'Gioco entrambi i lati'], ['bot', 'Contro il bot']].map(([k, l]) => `<button type="button" data-do="mode" data-mode="${k}" aria-pressed="${ui.mode === k}">${l}</button>`).join('')}</div><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
@@ -448,7 +449,7 @@ function newGame() {
   botMem = {}; botJob++; botFor = null; clearTimeout(botTimer);
   act({ type: 'start' }, { quiet: true });
   if (vsBot && S().coinWinner === meta.bot) {   // the bot won the coin flip: it chooses (to go second, to attack first)
-    const m = botMove(S(), db, meta.bot, {}); if (m && m.type === 'chooseFirst') G.do(m); save(); render();
+    const m = botMove(S(), db, meta.bot, {}, { openList: true }); if (m && m.type === 'chooseFirst') G.do(m); save(); render();
     return toast(`Il bot ha vinto la moneta: inizia ${S().players[S().first].name}`);
   }
   const L = G.nodes[G.cursor].log, mull = L.filter(l => /mulligan/.test(l)).length;
