@@ -411,3 +411,7 @@ body{position:relative;isolation:isolate}
 .inst .row{display:flex;gap:8px;justify-content:center;margin-top:14px}
 .inst .row .btn{min-width:120px}
 .inst .calc{font-size:13px}
+/* “Segnala un problema” next to the link back to Poke Report */
+.st-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.st-top .st-bug{color:var(--muted);font-size:13px;font-weight:600}
+.st-top .st-bug:hover{color:var(--fg)}

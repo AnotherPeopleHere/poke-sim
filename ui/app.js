@@ -214,7 +214,7 @@ function renderStart() {
        <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><a class="back-pr" href="../poke-report/">← Poke Report</a><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
+    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button></span><h1>Simulatore</h1><p class="sub">Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
     <div class="vs-row">${card(0)}<div class="vs-mid"><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
@@ -237,6 +237,15 @@ function resume(draw) {
     try { localStorage.removeItem(SAVE); } catch (_) { }
     if (draw) { toast('Questa partita è stata salvata con una versione vecchia del simulatore e non si può riaprire', true); renderStart(); }
   }
+}
+// “Segnala un problema” (../poke-report/assets/segnala.js): the message, a screenshot and the whole game, to replay it
+function report() {
+  if (!window.Segnala) return toast('Le segnalazioni non sono raggiungibili adesso: riprova tra poco', true);
+  const v = (document.querySelector('script[src*="ui/app.js"]') || {}).src || '';
+  window.Segnala.open({ app: 'sim', version: 'app ' + ((v.match(/v=(\d+)/) || [])[1] || '?'), page: () => 'poke-sim/' + (G ? '(partita)' : '(scelta dei mazzi)'),
+    game: () => G ? { ...G.toJSON(), meta } : null,
+    log: () => G ? G.line().past.slice(-40).map(id => G.nodes[id].log.join(' · ')).filter(Boolean) : [],
+    extra: () => G ? { turn: S().turn, phase: S().phase, current: S().current, decks: meta.decks, pending: S().pending ? { kind: S().pending.kind, type: S().pending.type } : null } : { decks: [0, 1].map(p => { const d = pickedDeck(p); return d && d.name; }) } });
 }
 function newGame() {
   const d = [0, 1].map(pickedDeck);
@@ -635,7 +644,8 @@ function menuSheet() {
     ${S().phase === 'play' ? B(`Si arrende: ${esc(S().players[S().current].name)}`, { type: 'concede', player: S().current }, 'bad') : ''}
     <button type="button" class="btn full p" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
-    <button type="button" class="btn full" data-do="restart">Nuova partita</button></div>
+    <button type="button" class="btn full" data-do="restart">Nuova partita</button>
+    <button type="button" class="btn full" data-do="bug">Segnala un problema</button></div>
     <p class="calc">La partita si salva da sola su questo dispositivo, registro e note compresi. “Salva la partita” crea un file da riaprire qui (anche su un altro dispositivo); “Esporta il registro” crea un testo da leggere o mandare.</p>`, 'menu');
 }
 
@@ -712,6 +722,7 @@ document.addEventListener('click', e => {
   const k = d.dataset.do;
   if (k === 'new') return newGame();
   if (k === 'resume') return resume(true);
+  if (k === 'bug') { const had = !!ui.sheet; closeSheet(); return setTimeout(report, had ? 260 : 0); }
   if (k === 'setupNext') { if (!S().players[0].active) return toast('Prima scegli il tuo Pokémon attivo', true); meta.setupSide = 1; save(); closeSheet(); return render(); }
   if (k === 'whoFirst') return firstSheet();
   if (k === 'setupBack') { meta.setupSide = 0; save(); return render(); }
