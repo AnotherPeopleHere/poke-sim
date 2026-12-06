@@ -9,19 +9,32 @@ import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError
 import { PRESETS } from './presets.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
-import { botMove, botNeeds } from '../src/bot.js';
+import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SAVE = 'pokesim.game';
-const NAMES = ['Blu', 'Rosso'], BOT_NAMES = ['Tu', 'Bot'], MODE = 'pokesim.mode';
+const NAMES = ['Blu', 'Rosso'], MODE = 'pokesim.mode', TRAINERS_KEY = 'pokesim.trainers', LEVEL_KEY = 'pokesim.level';
+/* the trainers (sprites of Pokémon Showdown): the one of each side, chosen on the start screen; against the bot, the
+   difficulty decides its trainer */
+const TRAINERS = [['red', 'Rosso'], ['leaf-gen3', 'Leaf'], ['ethan', 'Ethan'], ['lyra', 'Lyra'], ['brendan', 'Brendan'], ['may', 'Vera'],
+  ['lucas', 'Lucas'], ['dawn', 'Lucinda'], ['hilbert', 'Hilbert'], ['hilda', 'Hilda'], ['nate', 'Nate'], ['rosa', 'Rosa'], ['calem', 'Calem'],
+  ['serena', 'Serena'], ['elio', 'Elio'], ['selene', 'Selene'], ['victor', 'Victor'], ['gloria', 'Gloria'], ['florian', 'Florian'],
+  ['juliana', 'Juliana'], ['ash', 'Ash'], ['misty', 'Misty'], ['brock', 'Brock'], ['iono', 'Kissara'], ['n', 'N'], ['steven', 'Rocco'],
+  ['lillie', 'Lylia'], ['nemona-v', 'Nemi'], ['penny', 'Penny'], ['arven-v', 'Arven'], ['lance', 'Lance'], ['blue', 'Blu'], ['cynthia', 'Camilla'], ['oak', 'Prof. Oak']];
+const LEVELS = [['base', 'Base', 'oak', 'Prof. Oak'], ['intermedio', 'Intermedio', 'blue', 'Blu'], ['avanzato', 'Avanzato', 'cynthia', 'Camilla']];
+const trUrl = id => `https://play.pokemonshowdown.com/sprites/trainers/${id}.png`;
+const trName = id => (TRAINERS.find(t => t[0] === id) || [id, id])[1];
+const levelOf = k => LEVELS.find(l => l[0] === k) || LEVELS[2];
+// the trainer of each side: the chosen one, or the one of the bot's difficulty
+const trainerOf = p => G ? (meta.trainers || ['red', 'blue'])[p] : p === 1 && ui.mode === 'bot' ? levelOf(ui.level)[2] : ui.trainers[p];
 const nameOf = p => (G && S().players[p].name) || NAMES[p];
 const TYPE_IT = { Grass: 'Erba', Fire: 'Fuoco', Water: 'Acqua', Lightning: 'Lampo', Psychic: 'Psico', Fighting: 'Lotta', Darkness: 'Oscurità', Metal: 'Metallo', Dragon: 'Drago', Colorless: 'Incolore', Fairy: 'Folletto' };
 const SUB_IT = { Basic: 'Base', 'Stage 1': 'Fase 1', 'Stage 2': 'Fase 2', Supporter: 'Aiuto', Item: 'Strumento', Stadium: 'Stadio', 'Pokémon Tool': 'Oggetto Pokémon', Special: 'speciale', 'ACE SPEC': 'ACE SPEC' };
 const ENERGY = Object.fromEntries(['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal'].map((t, i) => [t, `https://images.pokemontcg.io/sve/${i + 1}.png`]));
 
 let db = null, G = null, meta = { decks: ['', ''] };
-const ui = { hand: null, pick: [null, null], paste: ['', ''], sheet: null };
+const ui = { hand: null, pick: [null, null], paste: ['', ''], sheet: null, trainers: ['red', 'blue'], level: 'intermedio', mode: 'two' };
 
 /* ---------- small helpers ---------- */
 const S = () => G.state;
@@ -91,7 +104,7 @@ function scheduleBot() {
 function botStep() {
   if (!botTurn()) return;
   if (botMem.at !== G.cursor) botMem = {};          // a new position (your move, or a step back): it starts thinking again
-  const s = S(); let m = botMove(s, db, meta.bot, botMem, { budget: 350 }), r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
+  const s = S(); let m = botMove(s, db, meta.bot, botMem, BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato), r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
   if (!r.ok) {                                      // never stuck: whatever happens, the turn goes on
     console.warn('bot', m, r.error);
     if (!s.pending && s.current === meta.bot) r = G.try({ type: 'endTurn', player: meta.bot });
@@ -242,11 +255,14 @@ function renderStart() {
   if (!ui.tab) ui.tab = A.mine.length ? 'pr' : 'preset';
   const card = p => {
     const d = pickedDeck(p), prob = problemsOf(d);
-    return `<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
-      <span class="vs-who">${p ? (ui.mode === 'bot' ? 'Rosso · lo gioca il bot' : 'Rosso · avversario') : 'Blu · il tuo mazzo'}</span>
+    const tr = trainerOf(p), fixed = p === 1 && ui.mode === 'bot';
+    const trb = fixed ? `<span class="vs-tr" title="${esc(levelOf(ui.level)[3])}"><img src="${trUrl(tr)}" alt=""></span>`
+      : `<button type="button" class="vs-tr" data-trainer="${p}" title="Allenatore: ${esc(trName(tr))} (tocca per cambiarlo)" aria-label="Allenatore: ${esc(trName(tr))}, cambia"><img src="${trUrl(tr)}" alt=""><i>cambia</i></button>`;
+    return `<div class="vs-slot ${p ? 'opp' : 'me'}">${trb}<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
+      <span class="vs-who">${p ? (ui.mode === 'bot' ? `${esc(levelOf(ui.level)[3])} · il bot` : 'Rosso · avversario') : 'Blu · il tuo mazzo'}</span>
       <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
-      ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>`;
+      ${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button></div>`;
   };
   const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
     return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
@@ -263,6 +279,8 @@ function renderStart() {
   $('#app').innerHTML = `<div class="start">
     <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
+    ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot</span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
+      `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
     <div class="vs-row">${card(0)}<div class="vs-mid"><div class="seg mode" role="group" aria-label="Chi gioca l’avversario">${[['two', 'Gioco entrambi i lati'], ['bot', 'Contro il bot']].map(([k, l]) => `<button type="button" data-do="mode" data-mode="${k}" aria-pressed="${ui.mode === k}">${l}</button>`).join('')}</div><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
     <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
       <div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div>
@@ -294,12 +312,18 @@ function report() {
     log: () => G ? G.line().past.slice(-40).map(id => G.nodes[id].log.join(' · ')).filter(Boolean) : [],
     extra: () => G ? { turn: S().turn, phase: S().phase, current: S().current, decks: meta.decks, bot: meta.bot ?? null, pending: S().pending ? { kind: S().pending.kind, type: S().pending.type } : null } : { decks: [0, 1].map(p => { const d = pickedDeck(p); return d && d.name; }) } });
 }
+function trainerSheet(p) {
+  const cur = ui.trainers[p];
+  openSheet(`<div class="sh"><b>${p ? 'L’allenatore avversario' : 'Il tuo allenatore'}</b><small>compare accanto al mazzo e in partita</small></div>
+    <div class="trgrid">${TRAINERS.map(([id, n]) => `<button type="button" data-settr="${p}:${id}" aria-pressed="${cur === id}"><img src="${trUrl(id)}" alt="" loading="lazy"><small>${esc(n)}</small></button>`).join('')}</div>`, 'trainer');
+}
 function newGame() {
   const d = [0, 1].map(pickedDeck);
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
   const vsBot = ui.mode === 'bot';
-  meta = { decks: d.map(x => x.name), setupSide: 0, ...(vsBot ? { bot: 1 } : {}) };
-  G = new Game(db, { decks: d.map(x => x.cards), names: vsBot ? BOT_NAMES : NAMES, seed });
+  const lv = levelOf(ui.level);
+  meta = { decks: d.map(x => x.name), setupSide: 0, trainers: [ui.trainers[0], vsBot ? lv[2] : ui.trainers[1]], ...(vsBot ? { bot: 1, level: lv[0] } : {}) };
+  G = new Game(db, { decks: d.map(x => x.cards), names: vsBot ? ['Tu', lv[3]] : NAMES, seed });
   botMem = {};
   act({ type: 'start' }, { quiet: true });
   if (vsBot && S().coinWinner === meta.bot) {   // the bot won the coin flip: it chooses (to go second, to attack first)
@@ -325,7 +349,7 @@ function slotHtml(s, ref, big) {
 }
 function bar(s, p) {
   const P = s.players[p], turn = s.phase === 'play' && s.current === p;
-  return `<div class="bar"><div class="who"><i class="dot" style="background:${p ? 'var(--opp)' : 'var(--me)'}"></i><div><b>${esc(P.name)}${turn ? '<span class="turnmark">turno</span>' : ''}</b><small>${esc(meta.decks[p] || '')}</small></div></div>
+  return `<div class="bar"><div class="who"><span class="tr ${p ? 'opp' : 'me'}"><img src="${trUrl(trainerOf(p))}" alt=""></span><div><b>${esc(P.name)}${turn ? '<span class="turnmark">turno</span>' : ''}</b><small>${esc(meta.decks[p] || '')}</small></div></div>
     <div class="st"><button type="button" data-zone="${p}:hand">${P.hand.length}<i>mano</i></button><button type="button" class="mob" data-zone="${p}:deck">${P.deck.length}<i>mazzo</i></button><button type="button" class="mob" data-zone="${p}:discard">${P.discard.length}<i>scarti</i></button></div>
     <button type="button" class="prz mob" data-zone="${p}:prizes" aria-label="Premi rimasti: ${P.prizes.length}">${Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'on' : ''}"></i>`).join('')}</button></div>`;
 }
@@ -364,7 +388,7 @@ function mid(s) {
   if (s.attacked && s.again) return `<div class="mid"><b>Turno ${s.turn} · primo attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">Festival Lead: tocca il Pokémon attivo per attaccare di nuovo, oppure “Fine turno”</span></div>`;
   if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
-  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${meta.bot != null && s.current !== meta.bot ? 'te' : esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
 // the Stadium as the background of the board: only its artwork (the top part of the card, without name and text), scaled
 // so that it covers the whole board and centred on the picture
@@ -414,7 +438,7 @@ function render() {
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b> · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
+    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me)">La tua mano</b>' : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
@@ -746,6 +770,8 @@ document.addEventListener('click', e => {
   const pk = t.closest('[data-pick]');
   if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; if (allDecks().arch.length) ui.tab = 'arch'; } return renderStart(); }
   const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; const A = allDecks(); ui.fade = true; ui.tab = ui.side === 1 && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return renderStart(); }
+  const trp = t.closest('[data-trainer]'); if (trp) return trainerSheet(+trp.dataset.trainer);
+  const st = t.closest('[data-settr]'); if (st) { const [p, id] = st.dataset.settr.split(':'); ui.trainers[+p] = id; try { localStorage.setItem(TRAINERS_KEY, JSON.stringify(ui.trainers)); } catch (_) { } closeSheet(); return renderStart(); }
   const tb = t.closest('[data-tab]'); if (tb) { if (ui.tab !== tb.dataset.tab) ui.fade = true; ui.tab = tb.dataset.tab; return renderStart(); }
   const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste; ui.pick[p] = { kind: 'paste', id: 'paste' }; const d = pickedDeck(p); if (d.cards.length !== 60) toast(problemsOf(d) || 'Lista non valida', true); return renderStart(); }
   const at = t.closest('[data-atk]');
@@ -788,6 +814,7 @@ document.addEventListener('click', e => {
   if (k === 'readyBot') { if (!S().players[1 - meta.bot].active) return toast('Prima scegli il tuo Pokémon attivo', true);
     if (!atEnd()) G.toEnd();
     const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
+  if (k === 'level') { ui.level = d.dataset.level; try { localStorage.setItem(LEVEL_KEY, ui.level); } catch (_) { } return renderStart(); }
   if (k === 'mode') { ui.mode = d.dataset.mode; try { localStorage.setItem(MODE, ui.mode); } catch (_) { } return renderStart(); }
   if (k === 'end') return act({ type: 'endTurn' });
   if (k === 'back') { G.back(); if (meta.bot != null) while (G.line().past.length > 1 && botsMove()) G.back(); save(); return afterLog(); }
@@ -828,6 +855,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   ui.tab = A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset';
   ui.side = 0;
   try { ui.mode = localStorage.getItem(MODE) === 'bot' ? 'bot' : 'two'; } catch (_) { ui.mode = 'two'; }
+  try { ui.level = levelOf(localStorage.getItem(LEVEL_KEY) || 'intermedio')[0]; } catch (_) { ui.level = 'intermedio'; }
+  try { const t = JSON.parse(localStorage.getItem(TRAINERS_KEY) || 'null'); ui.trainers = Array.isArray(t) && t.length === 2 ? t : ['red', 'blue']; } catch (_) { ui.trainers = ['red', 'blue']; }
   fromReport(A);
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice

@@ -491,7 +491,15 @@ export function botNeeds(s, p) {
   if (s.phase === 'setup') return true;
   return s.current === p;
 }
-// opts.level: 1 = the rules of thumb only, 2 (default) = it also tries its moves in copies of the game
+// opts.level: 1 = the rules of thumb only, 2 (default) = it also tries its moves in copies of the game.
+// opts.mix (0…1): at level 2, the share of its moves thought this way (the others by the rules of thumb): a level in between.
+// The difficulties of the simulator: BOT_LEVELS.
+export const BOT_LEVELS = {
+  base: { level: 1 },
+  intermedio: { level: 2, mix: 0.5, samples: 1, budget: 200 },
+  avanzato: { level: 2, samples: 2, budget: 450 },
+};
+const coin = (mem, p) => { mem.mixN = (mem.mixN || 0) + 1; let h = Math.imul(mem.mixN * 2654435761 + (mem.turn || 0) * 97 + p, 0x9E3779B1); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000; };
 export function botMove(s, db, p, mem = {}, opts = {}) {
   if (mem.turn !== s.turn || mem.phase !== s.phase) { mem.turn = s.turn; mem.phase = s.phase; mem.tried = {}; mem.count = 0; mem.plan = {}; mem.searched = 0; }
   mem.tried = mem.tried || {}; mem.plan = mem.plan || {}; mem.count = mem.count || 0;
@@ -502,6 +510,7 @@ export function botMove(s, db, p, mem = {}, opts = {}) {
     const best = rankOwn(s, db, p, s.players[p].bench.map((_, k) => `${p}:bench:${k}`), 'attivo')[0];
     return { type: 'promote', player: p, bench: +best.split(':')[2] };
   }
+  if (opts.mix != null && (opts.level ?? 2) >= 2 && coin(mem, p) >= opts.mix) opts = { ...opts, level: 1 };
   if (q && q.type === 'choice') return q.player !== p ? null : (opts.level ?? 2) >= 2 && s.phase === 'play' && s.current === p && !s.attacked ? searchChoice(s, db, p, mem, opts) : choose(s, db, p, mem);
   if (s.phase === 'setup') return setup(s, db, p, mem);
   if (s.current !== p) return null;
