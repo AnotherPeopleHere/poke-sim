@@ -307,7 +307,7 @@ function rankOpp(s, db, p, refs, mem) {
 /* ---------- setup ---------- */
 function setup(s, db, p, mem) {
   const P = s.players[p];
-  if (!mem.firstChosen && s.coinWinner === p) { mem.firstChosen = true;
+  if (!mem.firstChosen && !s.firstChosen && s.coinWinner === p) { mem.firstChosen = true;
     // the plan of its deck may want to go first against the opponent's archetype (open list); otherwise second
     const pl = mem.openList && planOf(s, db, p), first = !!(pl && pl.goFirst && pl.goFirst(s, db, p, H));
     const a = { type: 'chooseFirst', player: first ? p : other(p) }; if (legal(s, db, a)) return a; }   // the winner of the coin flip goes second (Supporter and attack in the first turn)
@@ -324,7 +324,10 @@ function setup(s, db, p, mem) {
     const best = basics.filter(i => isBasic(card(s, db, i))).sort((a, b) => sc(b) + lockBonus(card(s, db, b)) - sc(a) - lockBonus(card(s, db, a)))[0] || basics[0];
     return best ? { type: 'setActive', player: p, card: best } : null;
   }
-  for (const i of basics) { if (!isBasic(card(s, db, i)) || P.bench.length >= benchMax(s, db, p)) continue; const a = { type: 'bench', player: p, card: i }; if (legal(s, db, a)) return a; }
+  // not the Pokémon whose Ability works only when played from the hand onto the Bench (Meowth ex, Mega Rayquaza ex…):
+  // put down now they lose it, and a Pokémon ex is two prizes on the Bench for nothing
+  const later = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'benchFromHand');
+  for (const i of basics) { const c = card(s, db, i); if (!isBasic(c) || later(c) || P.bench.length >= benchMax(s, db, p)) continue; const a = { type: 'bench', player: p, card: i }; if (legal(s, db, a)) return a; }
   return null;
 }
 
@@ -571,7 +574,14 @@ function candidates(s, db, p) {
   if (P.active) for (const atk of attacksOf(s, db, P.active)) add({ type: 'attack', name: atk.name, damage: dmgOf(s, db, P.active, atk) });
   if (s.stadium) add({ type: 'useStadium' });
   add({ type: 'endTurn', player: p });
-  const ok = out.filter(a => legal(s, db, a));
+  // a gust (Boss's Orders…) only when a Benched Pokémon of the opponent can be knocked out this turn: brought in for
+  // nothing it is a card lost (the opponent switches it back: Pecharunt ex, Switch, a cheap retreat)
+  const koable = () => { const O = s.players[other(p)]; if (!O.bench.length) return false;
+    const mine = refs.filter(r => r.includes('active') || (!P.used.retreat && retreatCost(s, db, P.active) <= P.active.energy.length) || P.hand.some(i => SWITCH.has(card(s, db, i).name)));
+    return O.bench.some((_, k) => mine.some(r => { const b = bestAttack(s, db, p, r, `${other(p)}:bench:${k}`); return b && b.ko; })); };
+  const isGust = a => a.type === 'playTrainer' && GUST.has(card(s, db, a.card).name) && card(s, db, a.card).name !== 'Cyrano';   // Cyrano searches, it does not gust
+  const gustOk = out.some(isGust) ? koable() : false;
+  const ok = out.filter(a => !(isGust(a) && !gustOk) && legal(s, db, a));
   if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }

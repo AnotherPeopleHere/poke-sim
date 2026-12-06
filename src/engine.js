@@ -416,7 +416,7 @@ H.start = (s, db, a, log) => {
 // who goes first: chosen by the winner of the coin flip, during setup
 H.chooseFirst = (s, db, a, log) => {
   if (s.phase !== 'setup') no('Chi inizia si sceglie durante la preparazione');
-  s.first = a.player;
+  s.first = a.player; s.firstChosen = true;
   log.push(`${whoName(s, s.coinWinner)} sceglie: inizia ${whoName(s, a.player)}`);
 };
 
