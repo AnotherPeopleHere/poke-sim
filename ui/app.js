@@ -757,7 +757,39 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   fromReport(A);
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
+  else setTimeout(askInstall, 1200);
 })();
 
+/* ---------- the simulator as an app on the phone ----------
+   The first time it is opened on a phone or tablet, in the browser, it offers to add it to the home screen: it then opens
+   full screen, without the bar of the browser. Asked once per device; never inside an app (the simulator itself or Poke Report). */
+const INSTALL = 'pokesim.installAsked';
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (ui.sheet === 'install') installSheet(); });
+addEventListener('appinstalled', () => { installEv = null; try { localStorage.setItem(INSTALL, '1'); } catch (e) { } });
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || navigator.standalone === true;
+const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function askInstall() {
+  let asked = false; try { asked = !!localStorage.getItem(INSTALL); } catch (e) { return; }
+  if (asked || standalone() || !matchMedia('(pointer: coarse)').matches || ui.sheet) return;
+  try { localStorage.setItem(INSTALL, '1'); } catch (e) { }
+  installSheet();
+}
+function installSheet() {
+  const how = installEv ? '' : ios()
+    ? '<p class="inst-how">Su iPhone e iPad: tocca <b>Condividi</b> <span aria-hidden="true">⎙</span> in basso, poi <b>Aggiungi alla schermata Home</b>.</p>'
+    : '<p class="inst-how">Apri il menu del browser <b>⋮</b> e scegli <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).</p>';
+  openSheet(`<div class="inst"><img src="ui/icons/icon-192.png" alt="" width="64" height="64">
+    <h3>Installa il simulatore sul telefono</h3>
+    <p>Lo trovi tra le app e si apre a tutto schermo, senza la barra del browser: le partite sono più comode e fluide.</p>
+    <p class="calc">Resta un sito web: niente store e niente da scaricare, si aggiorna da solo e le tue partite restano dove sono.</p>
+    ${how}<div class="row">${installEv ? '<button type="button" class="btn p" data-install="go">Installa</button>' : ''}<button type="button" class="btn" data-close>${installEv ? 'Non ora' : 'Ho capito'}</button></div></div>`, 'install');
+}
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-install="go"]') || !installEv) return;
+  const ev = installEv; installEv = null; closeSheet();
+  try { await ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') toast('Fatto: trovi il simulatore tra le app'); } catch (err) { }
+});
 // the hand and the board depend on the size of the screen (rotating the phone, resizing the window)
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (G) render(); }, 150); });
