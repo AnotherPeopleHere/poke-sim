@@ -18,9 +18,14 @@ export const ZOROARK = {
     // the cards of the knock out (Gravity Mountain, Black Belt's Training, Binding Mochi): kept for their turn, not traded away
     if (ZOROARK.finisher.has(c.name)) return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 2 ? 4.5 : 6.5;
     if (H.GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
-    if (H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot)) return 6.5;   // the first Pecharunt ex: Zoroark comes in for free every turn
+    if (H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot)) return 6.5;
+    // against Dragapult two lines of Zoroark are enough (Vinícius): a third Zorua is not searched, and it is the first card to Trade away
+    if (H.isBasic(c) && H.futureForms(s, db, p, c).some(H.copier) && H.spreadOpp(s, db, p) && lines(s, db, p, H) >= 2) return 0;   // the first Pecharunt ex: Zoroark comes in for free every turn
     if (H.isEx(c) && H.isBasic(c) && !H.copier(c) && c.hp <= 210 && H.spreadOpp(s, db, p)) return 2;   // Meowth, Pecharunt, Fezandipiti against Dragapult: easy prizes
-    if (/Poffin|Nest Ball/.test(c.name) && H.inPlayOf(s, db, p, x => H.copier(x) || H.futureForms(s, db, p, x).some(H.copier)) >= 3) return 1;   // the board is there: the first card to Trade away
+    if (/Poffin|Nest Ball/.test(c.name) && lines(s, db, p, H) >= (H.spreadOpp(s, db, p) ? 2 : 3)) return 1;   // the board is there: the first card to Trade away
+    // the pieces of the knock out are in the prizes (seen in a search of the deck): the damage comes from Munkidori and Binding Mochi
+    const pr = H.prized(s, db, p), lost = ['Gravity Mountain', "Black Belt's Training"].filter(n => pr.has(n)).length;
+    if (lost && (H.mover(c) || c.name === 'Binding Mochi')) return 6.5 + lost;
   },
 
   // a Basic Pokémon that waits in the hand instead of going onto the Bench
@@ -34,6 +39,8 @@ export const ZOROARK = {
     if (n >= H.benchMax(s, db, p) - (noSource ? 2 : 1) && !H.copySource(c) && !H.futureForms(s, db, p, c).some(H.copier) && !(H.mover(c) && !H.inPlayOf(s, db, p, x => x.name === c.name))) return true;
     // against Dragapult small Pokémon ex are easy prizes; the first Pecharunt ex goes down all the same (Vinícius: always Pecharunt and Zekrom on the Bench)
     if (H.spreadOpp(s, db, p) && n >= 2 && H.isEx(c) && c.hp <= 210 && !H.copier(c) && !(H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot))) return true;
+    // against Dragapult two Zoroark are enough, loaded and in turns (Vinícius): a third Zorua is a prize for Phantom Dive
+    if (H.spreadOpp(s, db, p) && n >= 3 && H.futureForms(s, db, p, c).some(H.copier) && lines(s, db, p, H) >= 2) return true;
     // one N's Zekrom is enough
     if (H.copySource(c) && !noSource && n >= 2) return true;
     return false;
@@ -41,7 +48,17 @@ export const ZOROARK = {
 
   // cards kept in the hand for the turn they make a knock out (see finisher)
   finisher: new Set(['Gravity Mountain', "Black Belt's Training", 'Binding Mochi']),
-  hold: (s, db, p, c) => ZOROARK.finisher.has(c.name),
+  hold(s, db, p, c, H) {
+    if (ZOROARK.finisher.has(c.name)) return true;
+    const P = s.players[p], O = s.players[1 - p], tower = oppColorlessAbility(s, db, p, H);
+    // Team Rocket's Watchtower only against Colorless Pokémon with Abilities (Kangaskhan, Talonflame, Meowth…): it never touches Zoroark
+    if (c.name === "Team Rocket's Watchtower") return !tower;
+    // N's Castle (no Retreat Cost for N's Pokémon) is the Stadium of every other turn
+    if (c.name === "N's Castle") return tower && P.hand.some(i => H.card(s, db, i).name === "Team Rocket's Watchtower");
+    // Special Red Card: against a hand worth taking away (3 cards back in exchange)
+    if (c.name === 'Special Red Card') return O.hand.length < 4 || (P.used.supporter && O.hand.length <= 4);
+    return false;
+  },
 
   // Supporters: Judge in the turn of a knock out against a full hand (the opponent answers with 4 cards and one Pokémon less)
   supScore(s, db, p, c, H) {
@@ -49,6 +66,8 @@ export const ZOROARK = {
     const O = s.players[1 - p], me = s.players[p].active ? `${p}:active` : null, opp = O.active ? `${1 - p}:active` : null;
     const ko = me && opp && H.refsOf(s, p).some(r => { const b = H.bestAttack(s, db, p, r, opp); return b && b.ko; });
     if (ko && O.hand.length >= 4) return 9.5;
+    // behind in the prize race, against a full hand: the comeback of the deck (Judge, Special Red Card, Watchtower)
+    if (s.players[p].prizes.length > O.prizes.length && O.hand.length >= 5) return 8.5;
   },
 
   // the value of an Energy on this Pokémon: a number replaces the value of the general bot, { bonus } adds to it
@@ -66,3 +85,8 @@ const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Su
 // no Supporter to play this turn (the gusts do not count: they do not set up)
 const deadHand = (s, db, p, H) => { const P = s.players[p];
   return !P.used.supporter && !P.hand.some(i => { const c = H.card(s, db, i); return H.trainerKind(c) === 'Supporter' && !H.GUST.has(c.name); }); };
+// the lines of N's Zoroark ex in play (Zorua and Zoroark)
+const lines = (s, db, p, H) => H.inPlayOf(s, db, p, x => H.copier(x) || H.futureForms(s, db, p, x).some(H.copier));
+// a Colorless Pokémon of the opponent in play with an Ability (Team Rocket's Watchtower takes it away)
+const oppColorlessAbility = (s, db, p, H) => { const O = s.players[1 - p];
+  return [O.active, ...O.bench].some(sl => { if (!sl) return false; const t = H.top(s, db, sl); return t.types.includes('Colorless') && t.abilities.length > 0; }); };

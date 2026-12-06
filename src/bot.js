@@ -189,10 +189,25 @@ function fromDiscard(s, db, p) {
   return all.some(i => { const c = card(s, db, i); return isPokemon(c) && [...c.abilities, ...c.attacks].some(x => /discard pile/i.test(x.text || '') && /Energy/.test(x.text || '') && /attach/i.test(x.text || '')); });
 }
 
+// a search of its own deck for a Supporter or a Stadium shows all of them (those searches take any Supporter, any
+// Stadium): a Supporter or Stadium of its list that is not shown, nor in the hand, the discard pile or in play, is in the
+// prizes. What a player sees and remembers; kept in mem.prized while the card stays out of sight
+const BROAD = new Set(['Supporter', 'Stadium']);
+const visibleNames = (s, db, p) => { const P = s.players[p]; return new Set([...P.hand, ...P.discard, ...[P.active, ...P.bench].filter(Boolean).flatMap(sl => [...sl.cards, ...sl.tools])].map(i => card(s, db, i).name)); };
+function notePrized(s, db, p, q, mem) {
+  if (!mem || q.kind !== 'cards' || q.zone !== 'deck' || q.owner !== p || !q.options.length) return;
+  const shown = q.options.map(i => card(s, db, i)), kinds = new Set(shown.map(c => trainerKind(c)).filter(k => BROAD.has(k)));
+  if (!kinds.size) return;
+  const seen = visibleNames(s, db, p); shown.forEach(c => seen.add(c.name));
+  const pr = new Set(mem.prized || []);
+  for (const c of ownCards(s, db, p)) if (kinds.has(trainerKind(c)) && !seen.has(c.name)) pr.add(c.name);   // ownCards: its list (deck and prizes together)
+  mem.prized = [...pr];
+}
 /* ---------- answering a choice of a card effect ---------- */
 const LOSE = /scart|in fondo|in cima al mazzo|rimett|rimescol|Lost/i;
 function choose(s, db, p, mem) {
   const q = s.pending, P = s.players[p];
+  notePrized(s, db, p, q, mem);
   const tryPicks = picks => legal(s, db, { type: 'choose', picks }) ? { type: 'choose', picks } : null;
   if (q.kind === 'option') {
     const opts = q.options;
@@ -364,7 +379,7 @@ function turn(s, db, p, mem) {
     return false; };
   const engineAt = () => P.bench.findIndex(sl => { const t = top(s, db, sl); return t.abilities.some(ab => { const fx = ABILITIES[`${t.name}|${ab.name}`] || {};
     return fx.active && !fx.passive && (P.abGroup || {})[fx.group || ab.name] !== s.turn; }); });
-  for (const i of handOf(c => trainerKind(c) === 'Item' && EFFECTS[c.name] && !GUST.has(c.name) && !SWITCH.has(c.name) && !HEAL.test(c.name) && !KEEP.has(c.name) && (c.name !== 'Energy Switch' || switchHelps()))) {
+  for (const i of handOf(c => trainerKind(c) === 'Item' && EFFECTS[c.name] && !(pl && pl.hold && pl.hold(s, db, p, c, H)) && !GUST.has(c.name) && !SWITCH.has(c.name) && !HEAL.test(c.name) && !KEEP.has(c.name) && (c.name !== 'Energy Switch' || switchHelps()))) {
     if (card(s, db, i).name === 'Rare Candy') continue;
     const a = once(`i:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
   for (const i of handOf(c => KEEP.has(c.name) && EFFECTS[c.name])) { const a = once(`k:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }   // these say by themselves when they can be played
@@ -637,7 +652,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack };
+const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p) };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
@@ -653,7 +668,14 @@ export const BOT_LEVELS = {
   avanzato: { level: 2, samples: 2, budget: 700 },
 };
 const coin = (mem, p) => { mem.mixN = (mem.mixN || 0) + 1; let h = Math.imul(mem.mixN * 2654435761 + (mem.turn || 0) * 97 + p, 0x9E3779B1); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000; };
+// the notes of the bot that is moving now (what it remembers of its prizes), for the plans
+let MEM_NOW = null;
+const prizedOf = (s, db, p) => { const v = visibleNames(s, db, p); return new Set(((MEM_NOW && MEM_NOW.p === p && MEM_NOW.prized) || []).filter(n => !v.has(n))); };
 export function botMove(s, db, p, mem = {}, opts = {}) {
+  const before = MEM_NOW; MEM_NOW = mem; mem.p = p;
+  try { return move(s, db, p, mem, opts); } finally { MEM_NOW = before; }
+}
+function move(s, db, p, mem, opts) {
   if (mem.turn !== s.turn || mem.phase !== s.phase) { mem.turn = s.turn; mem.phase = s.phase; mem.tried = {}; mem.count = 0; mem.plan = {}; mem.searched = 0; }
   mem.tried = mem.tried || {}; mem.plan = mem.plan || {}; mem.count = mem.count || 0;
   if (s.phase === 'over' || s.phase === 'new') return null;
