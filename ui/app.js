@@ -71,7 +71,8 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
 }
 
 /* ---------- the bot ----------
-   meta.bot is the side it plays (1, Rosso). It moves only at the end of the line: while you look back at the game it
+   meta.bot is the side it plays (1, Rosso). It tries its moves in copies of the game (level 2 in src/bot.js), at most about
+   a third of a second per move so that the page never freezes. It moves only at the end of the line: while you look back at the game it
    waits, and a move of yours from an earlier point opens a new branch from which it goes on. */
 const isBot = p => meta.bot != null && p === meta.bot;
 // a position where the bot was the one to move: ◀ and ▶ jump over them, so one tap takes back your whole move
@@ -90,7 +91,7 @@ function scheduleBot() {
 function botStep() {
   if (!botTurn()) return;
   if (botMem.at !== G.cursor) botMem = {};          // a new position (your move, or a step back): it starts thinking again
-  const s = S(); let m = botMove(s, db, meta.bot, botMem), r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
+  const s = S(); let m = botMove(s, db, meta.bot, botMem, { budget: 350 }), r = m ? G.try(m) : { ok: false, error: 'nessuna mossa' };
   if (!r.ok) {                                      // never stuck: whatever happens, the turn goes on
     console.warn('bot', m, r.error);
     if (!s.pending && s.current === meta.bot) r = G.try({ type: 'endTurn', player: meta.bot });
