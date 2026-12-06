@@ -314,6 +314,45 @@ export const EFFECTS = {
     can: (s, db, p) => s.players[p].hand.length >= 2 ? null : 'Devi scartare un’altra carta dalla mano',
     steps: [pickCards('cost', { zone: 'hand', min: 1, max: 1, prompt: 'Scarta un’altra carta dalla mano' }), discardFromHand('cost'),
       ...search('get', c => isPokemon(c) && c.types.includes('Lightning'), 4, 'Cerca fino a 4 Pokémon Lampo'), shuffleDeck()] },
+  'Aarune': { steps: [...search('get', c => ['Supporter', 'Stadium'].includes(trainerKind(c)), 3, 'Fino a 3 tra carte Aiuto e Stadi'), shuffleDeck()] },
+  'Firebreather': { steps: [...search('get', basicEnergyOf('Fire'), 7, 'Fino a 7 Energie Fuoco base'), shuffleDeck()] },
+  'Mega Signal': { steps: [...search('get', c => isPokemon(c) && c.subtypes.includes('MEGA') && c.subtypes.includes('ex'), 1, 'Cerca un Pokémon Mega ex'), shuffleDeck()] },
+  'Accompanying Flute': { steps: [
+    { id: 'b', ask: (s, db, e, X) => { const o = 1 - e.player, top5 = s.players[o].deck.slice(0, 5), room = X.benchMax(s, db, o) - s.players[o].bench.length;
+      return { kind: 'cards', player: e.player, owner: o, zone: 'deck', options: top5.filter(i => isBasic(X.card(s, db, i))), min: 0, max: Math.max(0, room), prompt: `Le prime 5 carte dell’avversario (${reveal(s, db, X, top5)}): quali Pokémon Base metti nella sua panchina?` }; } },
+    { do: (s, db, e, X, log) => { const o = 1 - e.player, O = s.players[o], b = e.vars.b || []; b.forEach(i => { X.take(O.deck, i); X.bench(s, db, o, i, log); });
+      log.push(b.length ? `${reveal(s, db, X, b)} nella panchina di ${O.name}` : 'Nessun Pokémon messo in panchina'); X.shuffle(s, O.deck); log.push(`${O.name} rimescola il mazzo`); } }] },
+  'Salvatore': { steps: [
+    pickSlots('t', { prompt: 'Quale tuo Pokémon fai evolvere?' }),
+    { id: 'evo', ask: (s, db, e, X) => { const top = X.top(s, db, X.slot(s, e.vars.t[0]));
+      return pickCards('evo', { zone: 'deck', filter: c => isPokemon(c) && c.evolvesFrom === top.name && !(c.abilities || []).length, max: 1, prompt: `Cerca un Pokémon senza Abilità che si evolve da ${top.name}` }).ask(s, db, e, X); },
+      check: (picks, s, db, X, e) => { const sl = X.slot(s, e.vars.t[0]); return picks.length && sl.evolvedTurn === s.turn ? 'Quel Pokémon si è già evoluto in questo turno' : X.isFirstTurnOf(s, e.player) && picks.length ? 'Non puoi evolvere i Pokémon durante il tuo primo turno' : null; } },
+    { do: (s, db, e, X, log) => { const i = (e.vars.evo || [])[0]; if (!i) return; const P = s.players[e.player], sl = X.slot(s, e.vars.t[0]), from = X.top(s, db, sl).name;
+      X.take(P.deck, i); sl.cards.push(i); sl.evolvedTurn = s.turn; X.clearFx(sl); log.push(`${from} si evolve in ${X.nm(s, db, i)}`); } }, shuffleDeck()] },
+  'Grisham': { steps: [{ do: (s, db, e, X, log) => { for (const p of [e.player, 1 - e.player]) for (const r of X.refs(s, p)) { const sl = X.slot(s, r); if (sl.damage) X.heal(s, db, sl, 50, log); } } }] },
+  'Super Potion': {
+    can: (s, db, p, X) => X.refs(s, p).some(r => X.slot(s, r).damage) ? null : 'Nessun tuo Pokémon ha danni',
+    steps: [pickSlots('t', { filter: (c, sl) => sl.damage > 0, prompt: 'Quale Pokémon curi di 60 danni?' }),
+      { do: (s, db, e, X, log) => { e.vars.h = X.heal(s, db, X.slot(s, e.vars.t[0]), 60, log); } },
+      { id: 'en', when: (s, e) => e.vars.h > 0, ask: (s, db, e, X) => { const o = X.slot(s, e.vars.t[0]).energy; return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: [...o], min: 1, max: 1, prompt: 'Quale Energia scarti da quel Pokémon?' } : null; } },
+      discardAttached('en')] },
+  'Tarragon': {
+    can: (s, db, p, X) => s.players[p].discard.some(i => { const c = X.card(s, db, i); return (isPokemon(c) && c.types.includes('Fighting')) || basicEnergyOf('Fighting')(c); }) ? null : 'Negli scarti non ci sono Pokémon Lotta o Energie Lotta base',
+    steps: [pickCards('get', { zone: 'discard', filter: c => (isPokemon(c) && c.types.includes('Fighting')) || basicEnergyOf('Fighting')(c), max: 4, prompt: 'Fino a 4 tra Pokémon Lotta ed Energie Lotta base dagli scarti' }), toHand('get', 'discard')] },
+  'Carmine': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.hand.length; P.discard.push(...P.hand.splice(0)); log.push(`${P.name} scarta la mano (${n})`); } }, drawN(5)] },
+  'Brilliant Blender': { steps: [pickCards('d', { zone: 'deck', max: 5, prompt: 'Fino a 5 carte del mazzo da scartare' }),
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], d = e.vars.d || []; d.forEach(i => { X.take(P.deck, i); P.discard.push(i); }); log.push(`${P.name} scarta dal mazzo ${reveal(s, db, X, d) || 'niente'}`); } }, shuffleDeck()] },
+  'Lucian': { steps: [{ do: (s, db, e, X, log) => {
+    const any = [0, 1].some(p => s.players[p].hand.length);
+    for (const p of [e.player, 1 - e.player]) { const P = s.players[p], h = P.hand.splice(0); X.shuffle(s, h); P.deck.push(...h); log.push(`${P.name} mette la mano (${h.length}) in fondo al mazzo`); }
+    if (!any) return;
+    for (const p of [e.player, 1 - e.player]) { const h = X.coin(s), k = X.draw(s, p, h ? 6 : 3); log.push(`${s.players[p].name} · moneta: ${h ? 'testa' : 'croce'}, pesca ${k} carte`); } } }] },
+  'Dark Bell': { steps: [{ do: (s, db, e, X, log) => { for (const p of [e.player, 1 - e.player]) { const a = s.players[p].active; if (a && !X.top(s, db, a).types.includes('Darkness')) X.setCond(s, db, a, 'confused', log); } } }] },
+  "Lisia's Appeal": {
+    can: (s, db, p, X) => s.players[1 - p].bench.some(b => isBasic(X.top(s, db, b))) ? null : 'L’avversario non ha Pokémon Base in panchina',
+    steps: [pickSlots('t', { side: 'opp', where: 'bench', filter: c => isBasic(c), prompt: 'Quale Pokémon Base della panchina avversaria diventa attivo?' }), switchIn('t', 'opp'),
+      { do: (s, db, e, X, log) => { const a = s.players[1 - e.player].active; if (a) X.setCond(s, db, a, 'confused', log); } }] },
+  "Hop's Bag": { steps: [...toBench('get', c => isBasic(c) && /^Hop's /.test(c.name), 2, 'Fino a 2 Pokémon Base di Hop da mettere in panchina'), shuffleDeck()] },
   'Premium Power Pro': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; P.proBoostN = P.proBoostOn === s.turn ? (P.proBoostN || 1) + 1 : 1; P.proBoostOn = s.turn;
     log.push(`In questo turno gli attacchi dei Pokémon Lotta di ${P.name} fanno ${30 * P.proBoostN} danni in più al Pokémon attivo`); } }] },
 };

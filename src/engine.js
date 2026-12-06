@@ -91,6 +91,7 @@ export function hpOf(s, db, slot) {
   if (t.types.includes('Grass')) hp += 20 * energyNames(s, db, slot).filter(n => n === 'Growing Grass Energy').length;
   if (st === 'Gravity Mountain' && t.subtypes.includes('Stage 2')) hp -= 30;
   if (st === 'Lively Stadium' && isBasic(t)) hp += 30;
+  if (ownAbility(s, db, slot, 'Adrena-Power') && energyOfType(s, db, slot, 'Darkness')) hp += 100;
   return hp;
 }
 // the Retreat Cost, with Abilities (Latias ex, Skyliner), Tools, special Energy and Stadiums
@@ -99,6 +100,7 @@ export function retreatCost(s, db, slot) {
   if (p != null && isBasic(t) && passive(s, db, p, 'Latias ex')) return 0;
   if (st === "N's Castle" && /^N's /.test(t.name)) return 0;
   if (t.types.includes('Metal') && energyNames(s, db, slot).includes('Magnetic Metal Energy')) return 0;
+  if (ownAbility(s, db, slot, 'Agile') && !slot.energy.length) return 0;
   if (p != null && ownAbility(s, db, slot, 'Punk Out') && inPlayOf(s, other(p)).some(sl => slotTop(s, db, sl).subtypes.includes('ex'))) return 0;
   let c = t.retreat;
   if (hasTool(s, db, slot, 'Air Balloon')) c -= 2;
@@ -228,6 +230,10 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
     if (ap != null && s.players[ap].proBoostOn === s.turn && a.types.includes('Fighting')) add(30 * (s.players[ap].proBoostN || 1), 'Premium Power Pro');
     if (ap != null && s.players[ap].gladionOn === s.turn && !hasRuleBox(a)) add(80, "Gladion's Final Battle");
     if (/^Cynthia's /.test(a.name)) { const k = abilityCount(s, db, ap, 'Cheer On to Glory'); if (k) add(30 * k, 'Cheer On to Glory'); }
+    if (ownAbility(s, db, attackerSlot, 'Compound Eyes') && d.abilities.length) add(50, 'Compound Eyes');
+    if (ownAbility(s, db, attackerSlot, 'Adrena-Power') && energyOfType(s, db, attackerSlot, 'Darkness')) add(100, 'Adrena-Power');
+    if (a.subtypes.includes('Future') && a.name !== 'Iron Crown ex') { const k = abilityCount(s, db, ap, 'Cobalt Command'); if (k) add(20 * k, 'Cobalt Command'); }
+    if (/^Hop's /.test(a.name) && hasAbility(s, db, ap, 'Extra Helpings')) add(30, 'Extra Helpings');
     if (isEvolution(a) && a.types.includes('Fire')) { const k = abilityCount(s, db, ap, 'Victory Cheer'); if (k) add(10 * k, 'Victory Cheer'); }
     const bx = ap != null && s.players[ap].vsEx;   // Black Belt's Training, Kieran: more damage to the Active Pokémon ex (and V)
     if (bx && bx.on === s.turn) { if (d.subtypes.includes('ex')) add(bx.ex, bx.why); else if (d.subtypes.includes('V') && bx.v) add(bx.v, bx.why); }
@@ -241,6 +247,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   if (dmg > 0 && opts.attack && dp != null && dp !== ap) {
     if (!active && ownAbility(s, db, defenderSlot, 'Storehouse Hideaway')) return { dmg: 0, notes: ['Storehouse Hideaway: nessun danno in panchina'] };
     if (!active && hasAbility(s, db, dp, 'Spherical Shield')) return { dmg: 0, notes: ['Spherical Shield: nessun danno in panchina'] };
+    if (a.abilities.length && ownAbility(s, db, defenderSlot, 'Cornerstone Stance')) return { dmg: 0, notes: ['Cornerstone Stance: nessun danno dai Pokémon con Abilità'] };
     if (a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Mysterious Rock Inn')) return { dmg: 0, notes: ['Mysterious Rock Inn: nessun danno dai Pokémon ex'] };
   }
   // Shaymin, Flower Curtain: no damage to the Benched Pokémon without a Rule Box
@@ -256,6 +263,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   if (dmg > 0 && opts.attack && !opts.ignoreEffects) {
     if (hasTool(s, db, defenderSlot, 'Custom Vest') && !isMegaEx(d) && isMegaEx(a)) { dmg = Math.max(0, dmg - 60); notes.push('−60 Custom Vest'); }
     if (stadiumName(s, db) === 'Full Metal Lab' && d.types.includes('Metal')) { dmg = Math.max(0, dmg - 30); notes.push('−30 Full Metal Lab'); }
+    if (dp != null && dp !== ap && isBasic(d) && d.types.includes('Colorless') && hasAbility(s, db, dp, 'Curly Wall') && inPlayOf(s, dp).filter(sl => slotTop(s, db, sl).name === 'Bouffalant').length >= 2) { dmg = Math.max(0, dmg - 60); notes.push('−60 Curly Wall'); }
     for (const [ab, n] of LESS_DAMAGE) if (ownAbility(s, db, defenderSlot, ab)) { dmg = Math.max(0, dmg - n); notes.push(`−${n} ${ab}`); }
   }
   if (dmg > 0 && !active && opts.attack && d.types.includes('Darkness') && energyNames(s, db, defenderSlot).includes('Shadowy Darkness Energy')) { dmg = 0; notes.push('Shadowy Darkness Energy: nessun danno in panchina'); }
@@ -270,8 +278,11 @@ function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
   if (put >= hp && defSlot.damage === 0 && d.abilities.some(x => x.name === 'Sturdy') && abilitiesOn(s, db, defSlot)) { put = hp - 10; notes.push('Sturdy: resta a 10 PS'); }
   if (opts.attack && defSlot.damage + put >= hp && d.abilities.some(x => x.name === 'Durable Body') && abilitiesOn(s, db, defSlot)) {
     const h = R.coin(s); notes.push(`Durable Body · moneta: ${h ? 'testa, resta a 10 PS' : 'croce'}`); if (h) put = Math.max(0, hp - 10 - defSlot.damage); }
+  if (put > 0 && opts.attack && ownAbility(s, db, defSlot, 'Smooth Coat') && ownerOf(s, attSlot) !== ownerOf(s, defSlot)) {
+    const h = R.coin(s); notes.push(`Smooth Coat · moneta: ${h ? 'testa, nessun danno' : 'croce'}`); if (h) put = 0; }
   defSlot.damage += put;
   const dp = ownerOf(s, defSlot);
+  if (put > 0 && opts.attack && (defSlot.fx || {}).ramOn === s.turn && ownerOf(s, attSlot) !== dp) { attSlot.damage += 60; log.push(`Ready to Ram: 6 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
   if (put > 0 && opts.attack) {
     defSlot.hitOn = s.turn;   // damaged by an attack this turn (for the prizes of Lillie's Pearl, Legendary Summit, Legacy Energy)
     if (dp != null && s.players[dp].active === defSlot && ownerOf(s, attSlot) !== dp) {
@@ -297,8 +308,12 @@ function checkKOs(s, db, log) {
         if (hasTool(s, db, slot, "Lillie's Pearl") && /^Lillie's /.test(top.name)) { prizes--; log.push('Lillie’s Pearl: 1 premio in meno'); }
         if (stadiumName(s, db) === 'Legendary Summit' && top.types.includes('Colorless')) { prizes--; log.push('Legendary Summit: 1 premio in meno'); }
         if (energyNames(s, db, slot).includes('Legacy Energy') && !P.legacyUsed) { prizes--; P.legacyUsed = true; log.push('Legacy Energy: 1 premio in meno'); }
-        prizes = Math.max(0, prizes);
         const O = s.players[other(p)], att = O.active && slotTop(s, db, O.active);
+        if (p !== s.current && att && att.subtypes.includes('ex') && top.types.includes('Darkness') && hasAbility(s, db, p, 'Shadowy Concealment')) { prizes--; log.push('Shadowy Concealment: 1 premio in meno'); }
+        prizes = Math.max(0, prizes);
+        if (zone === 'active' && p !== s.current && s.extraPrize === s.turn) { prizes++; log.push('Mysterious Signal: 1 premio in più'); }
+        if (p !== s.current && /^Hop's /.test(top.name)) P.koHopOn = s.turn;
+        if (p !== s.current && O.active && ownAbility(s, db, slot, 'Fainting Spell')) { const h = R.coin(s); log.push(`Fainting Spell · moneta: ${h ? `testa, ${att.name} va KO` : 'croce'}`); if (h) O.active.damage = Math.max(O.active.damage, hpOf(s, db, O.active)); }
         if (zone === 'active' && O.briarOn === s.turn && other(p) === s.current && att && att.subtypes.includes('Tera')) { prizes++; O.briarOn = 0; log.push('Briar: 1 premio in più'); }
       }
       P.discard.push(...slot.cards, ...slot.energy, ...slot.tools);
@@ -338,7 +353,8 @@ function checkup(s, db, log) {
     const slot = s.players[p].active; if (!slot) continue;
     const c = slot.cond, name = slotTop(s, db, slot).name;
     if (conditionImmune(s, db, slot) && (c.rot || c.poisoned || c.burned)) { slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; log.push(`${name} guarisce dalle condizioni speciali (${conditionImmune(s, db, slot)})`); continue; }
-    if (c.poisoned) { slot.damage += 10; log.push(`${name} è avvelenato: 1 segnalino danno`); }
+    if (c.poisoned) { const o = s.players[other(p)].active, more = o && ownAbility(s, db, o, 'Toxic Subjugation') ? 5 : 0;
+      slot.damage += 10 + 10 * more; log.push(`${name} è avvelenato: ${1 + more} segnalini danno${more ? ' (Toxic Subjugation)' : ''}`); }
     if (c.burned) { slot.damage += 20; const h = R.coin(s); log.push(`${name} è bruciato: 2 segnalini danno · moneta: ${h ? 'testa, guarisce' : 'croce, resta bruciato'}`); if (h) c.burned = false; }
     if (c.rot === 'asleep') { const h = R.coin(s); log.push(`${name} è addormentato · moneta: ${h ? 'testa, si sveglia' : 'croce, continua a dormire'}`); if (h) c.rot = ''; }
     if (c.rot === 'paralyzed' && c.paralyzedOn && s.turn > c.paralyzedOn && p === s.current) { c.rot = ''; c.paralyzedOn = 0; log.push(`${name} non è più paralizzato`); }
@@ -449,6 +465,7 @@ H.attachEnergy = (s, db, a, log) => {
 };
 
 function evolveChecks(s, p, slot, what, into, db) {
+  if (s.players[p].noEvolveOn === s.turn) no('In questo turno non puoi evolvere i Pokémon dalla mano (effetto di un attacco)');
   if (isFirstTurnOf(s, p)) no('Non puoi evolvere i Pokémon durante il tuo primo turno');
   const forest = db && into && stadiumName(s, db) === 'Forest of Vitality' && into.types.includes('Grass') && slotTop(s, db, slot).types.includes('Grass');
   if (slot.playedTurn === s.turn && !forest) no(`Non puoi evolvere un Pokémon messo in gioco in questo turno`);
@@ -492,7 +509,7 @@ H.playTrainer = (s, db, a, log) => {
   if (fx && fx.can) { const w = fx.can(s, db, p, X); if (w) no(w); }
   if (kind === 'Supporter') {
     if (P.used.supporter) no('Hai già giocato una carta Aiuto in questo turno');
-    if (p === s.first && isFirstTurnOf(s, p) && c.name !== "Team Rocket's Proton") no('Chi inizia non può giocare carte Aiuto nel primo turno');
+    if (p === s.first && isFirstTurnOf(s, p) && c.name !== "Team Rocket's Proton" && c.name !== 'Carmine') no('Chi inizia non può giocare carte Aiuto nel primo turno');
     take(P.hand, a.card); P.discard.push(a.card); P.used.supporter = true; if (/Team Rocket/.test(c.name)) P.used.trSupporter = true;
     log.push(`${P.name} gioca ${c.name} (Aiuto)`);
   } else if (kind === 'Stadium') {
@@ -681,6 +698,7 @@ H.attack = (s, db, a, log) => {
   if (lead) log.push(`Festival Lead: ${top.name} potrà attaccare una seconda volta`);
   if (again) log.push(`Festival Lead: ${top.name} attacca di nuovo`);
   s.attacked = true;
+  if (ATTACKS[`${src.name}|${atk.name}`] && ATTACKS[`${src.name}|${atk.name}`].extraPrize) s.extraPrize = s.turn;
   // Boomerang Energy: if an effect of this attack discards it, it comes back to this Pokémon after attacking
   s.boomerang = act.energy.filter(i => card(s, db, i).name === 'Boomerang Energy').length ? { card: act.cards[0], ids: act.energy.filter(i => card(s, db, i).name === 'Boomerang Energy') } : null;
   if (act.cond.rot === 'confused') {

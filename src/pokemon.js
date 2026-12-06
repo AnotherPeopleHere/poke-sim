@@ -100,6 +100,23 @@ const noRetreatDefending = { steps: [onDefending((fx, s, t, log) => { fx.noRetre
 const healSelf = n => ({ do: (s, db, e, X, log) => X.heal(s, db, me(s, e, X), n, log) });
 const drawUntil = n => ({ do: (s, db, e, X, log) => { const P = s.players[e.player], k = X.draw(s, e.player, Math.max(0, n - P.hand.length)); log.push(`${P.name} pesca ${k} ${k === 1 ? 'carta' : 'carte'} (fino a ${n})`); } });
 const shieldNext = (field, what) => ({ do: (s, db, e, X, log) => { const sl = me(s, e, X); (sl.fx || (sl.fx = {}))[field] = s.turn + 1; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} ${what}`); } });
+// on the opponent's Active Pokémon, unless protected from the effects of attacks
+const condOnDefending = (...conds) => ({ do: (s, db, e, X, log) => { const a = oppActive(s, e); if (a) conds.forEach(c => X.setCond(s, db, a, c, log, true)); } });
+// the opponent (the player) can't do something during their next turn
+const oppFlagNext = (field, what) => ({ do: (s, db, e, X, log) => { const O = s.players[opp(e)]; O[field] = s.turn + 1; log.push(`Nel prossimo turno ${O.name} ${what}`); } });
+// switch this (Active) Pokémon with one of the Benched Pokémon (may: min 0)
+const switchSelf = (min = 1) => [{ ...pickSlots('m', { where: 'bench', min, prompt: min ? 'Quale Pokémon della panchina diventa attivo?' : 'Puoi scambiare questo Pokémon con uno della panchina' }), when: (s, e) => s.players[e.player].bench.length }, switchIn('m')];
+const knockOut = (s, db, X, sl, log) => { sl.damage = Math.max(sl.damage, X.hpOf(s, db, sl)); log.push(`${X.top(s, db, sl).name} va KO`); };
+const hasCond = sl => sl && (sl.cond.rot || sl.cond.poisoned || sl.cond.burned);
+// attach basic Energy from the hand to a Pokémon (an Ability)
+const fromHandTo = (filter, slotFilter, prompt) => ({
+  can: (s, db, p, X) => !s.players[p].hand.some(i => filter(X.card(s, db, i))) ? 'Non hai in mano Energie adatte' : X.refs(s, p).some(r => slotFilter(X.top(s, db, X.slot(s, r)), X.slot(s, r), s)) ? null : 'Non hai Pokémon adatti',
+  steps: [pickCards('en', { zone: 'hand', filter, min: 1, max: 1, prompt }), pickSlots('to', { filter: slotFilter, prompt: 'A quale Pokémon?' }),
+    { do: (s, db, e, X, log) => { const i = e.vars.en[0], sl = X.slot(s, e.vars.to[0]); X.take(s.players[e.player].hand, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); } }] });
+// choose 2 of the opponent's Pokémon and hit each of them
+const hitTwo = (n, prompt) => ({ manual: true, steps: [
+  { id: 't', ask: (s, db, e, X) => { const o = X.refs(s, opp(e)); return o.length ? { kind: 'slots', player: e.player, owner: opp(e), options: o, min: Math.min(2, o.length), max: 2, prompt } : null; } },
+  { do: (s, db, e, X, log) => (e.vars.t || []).map(r => X.slot(s, r)).forEach(sl => X.hit(s, db, e, sl, n, log)) }] });
 const noAttackNext = { do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } };
 
 export const ABILITIES = {
@@ -196,6 +213,28 @@ export const ABILITIES = {
       { id: 'to', ask: (s, db, e, X) => { const from = holding(s, X, e.vars.en[0]).sl; return { kind: 'slots', player: e.player, owner: e.player, options: X.refs(s, e.player).filter(r => X.slot(s, r) !== from), min: 1, max: 1, prompt: 'Su quale Pokémon?' }; } },
       { do: (s, db, e, X, log) => { const i = e.vars.en[0], h = holding(s, X, i), to = X.slot(s, e.vars.to[0]); X.take(h.list, i); to.energy.push(i); log.push(`${X.nm(s, db, i)} passa da ${X.top(s, db, h.sl).name} a ${X.top(s, db, to).name}`); } }] },
   'Kakuna|Exoskeleton': { passive: true },
+  'Charmander|Agile': { passive: true },
+  'Oricorio ex|Excited Turbo': {
+    can: (s, db, p, X) => inPlay(s, p).some(sl => { const t = X.top(s, db, sl); return t.types.includes('Fire') && t.subtypes.includes('MEGA') && t.subtypes.includes('ex'); }) ? fromHandTo(basicEnergyOf('Fire'), (c, sl, s) => c.types.includes('Fire') && s.players[0].active !== sl && s.players[1].active !== sl, '').can(s, db, p, X) : 'Serve un Pokémon Mega ex Fuoco in gioco',
+    steps: fromHandTo(basicEnergyOf('Fire'), (c, sl, s) => c.types.includes('Fire') && s.players[0].active !== sl && s.players[1].active !== sl, 'Quale Energia Fuoco base assegni a un Pokémon Fuoco in panchina?').steps },
+  'Bouffalant|Curly Wall': { passive: true },
+  'Galvantula|Compound Eyes': { passive: true },
+  'Okidogi|Adrena-Power': { passive: true },
+  'Barbaracle|Stone Arms': { once: 'self', ...fromHandTo(basicEnergyOf('Fighting'), c => c.types.includes('Fighting'), 'Quale Energia Lotta base assegni?') },
+  'Bloodmoon Ursaluna|Battle-Hardened': { trigger: 'benchFromHand', once: 'self',
+    can: (s, db, p, X) => s.players[p].hand.some(i => basicEnergyOf('Fighting')(X.card(s, db, i))) ? null : 'Non hai Energie Lotta base in mano',
+    steps: [pickCards('en', { zone: 'hand', filter: basicEnergyOf('Fighting'), max: 2, prompt: 'Fino a 2 Energie Lotta base da assegnare a Bloodmoon Ursaluna' }),
+      { do: (s, db, e, X, log) => { const sl = me(s, e, X), en = e.vars.en || []; en.forEach(i => { X.take(s.players[e.player].hand, i); sl.energy.push(i); }); if (en.length) log.push(`${reveal(s, db, X, en)} a Bloodmoon Ursaluna`); } }] },
+  'Pecharunt|Toxic Subjugation': { passive: true },
+  'Iron Crown ex|Cobalt Command': { passive: true },
+  'Volcanion ex|Scalding Steam': { once: 'self', active: true, steps: [{ do: (s, db, e, X, log) => { const a = oppActive(s, e); if (a) X.setCond(s, db, a, 'burned', log); } }] },
+  'Cornerstone Mask Ogerpon ex|Cornerstone Stance': { passive: true },
+  "Hop's Snorlax|Extra Helpings": { passive: true },
+  "Hop's Dubwool|Defiant Horn": { trigger: 'evolveFromHand', once: 'self', can: (s, db, p) => s.players[1 - p].bench.length ? null : 'L’avversario non ha Pokémon in panchina',
+    steps: [pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon della panchina avversaria diventa attivo?' }), switchIn('t', 'opp')] },
+  'Cinccino ex|Smooth Coat': { passive: true },
+  'Gengar ex|Fainting Spell': { passive: true },
+  'Mega Gengar ex|Shadowy Concealment': { passive: true },
   "Marnie's Grimmsnarl ex|Punk Up": { trigger: 'evolveFromHand', once: 'self', steps: [
     pickCards('en', { zone: 'deck', filter: basicEnergyOf('Darkness'), max: 5, prompt: 'Cerca fino a 5 Energie Oscurità base' }),
     ...attachAnyWay('en', 'deck', c => /^Marnie's /.test(c.name), 'Assegna le Energie ai tuoi Pokémon di Marnie'), shuffleDeck()] },
@@ -499,7 +538,84 @@ Object.assign(ATTACKS, {
   'Manectric|Flashing Barrier': { steps: [shieldNext('shieldEvoOn', 'non subisce danni dagli attacchi dei Pokémon Evoluzione')] },
   'Manectric|Sonic Edge': { ignoreEffects: true },
   "Iono's Wattrel|Quick Attack": coinPlus(10, 20),
+  'Arboliva ex|Oil Salvo': { manual: true, noWR: true, steps: [spread('t', 6, (s, db, e, X) => X.refs(s, opp(e)), 'Scegli 6 volte un Pokémon dell’avversario (20 danni ogni volta)'),
+    { do: (s, db, e, X, log) => (e.vars.t || []).forEach(r => { const sl = X.slot(s, r); if (X.ownerOf(s, sl) != null) X.hit(s, db, e, sl, 20, log); }) }] },
+  'Arboliva ex|Aroma Shot': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); sl.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; log.push(`${X.top(s, db, sl).name} guarisce dalle condizioni speciali`); } }] },
+  'Buneary|Run Around': { steps: switchSelf() },
+  'Bronzor|Mirror Attack': { damage: (s, db, e, X) => { const a = oppActive(s, e); return a && X.top(s, db, a).types.includes('Psychic') ? 40 : 10; } },
+  'Bronzong|Evolution Jammer': { steps: [oppFlagNext('noEvolveOn', 'non può evolvere i Pokémon dalla mano')] },
+  'Frillish|Oceanic Gloom': { steps: [oppFlagNext('noItemsOn', 'non può giocare carte Strumento dalla mano')] },
+  'Inkay|Procurement': searchAll(c => c.supertype === 'Trainer' && c.subtypes.includes('Item'), 1, 'Cerca una carta Strumento'),
+  'Mega Malamar ex|Psychic Marionette': { damage: (s, db, e) => 70 * s.players[opp(e)].bench.length },
+  'Mega Malamar ex|Eerie Wave': { steps: [condOnDefending('confused')] },
+  'Mega Charizard Y ex|Explosion Y': { manual: true, steps: [...discardOwn(3), pickSlots('t', { side: 'opp', prompt: 'Quale Pokémon dell’avversario colpisci? (280 danni)' }), hitChosen('t', 280)] },
+  'Mega Charizard X ex|Inferno X': { manual: true, steps: [
+    { id: 'd', ask: (s, db, e, X) => { const o = inPlay(s, e.player).flatMap(sl => sl.energy.filter(i => energyProvides(X.card(s, db, i)).includes('Fire'))); return o.length ? { kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: o, min: 0, max: o.length, prompt: 'Quante Energie Fuoco scarti dai tuoi Pokémon? (90 danni ciascuna)' } : null; } },
+    { do: (s, db, e, X, log) => { const d = e.vars.d || []; d.forEach(i => { const h = holding(s, X, i); X.take(h.list, i); s.players[e.player].discard.push(i); }); log.push(`Scarta ${d.length} Energie Fuoco`); X.hit(s, db, e, oppActive(s, e), 90 * d.length, log); } }] },
+  'Ho-Oh|Flames of Revival': { steps: [
+    { id: 'b', ask: (s, db, e, X) => { const room = X.benchMax(s, db, e.player) - s.players[e.player].bench.length; return room > 0 ? { kind: 'cards', player: e.player, owner: e.player, zone: 'discard', options: s.players[e.player].discard.filter(i => isBasic(X.card(s, db, i))), min: 0, max: Math.min(3, room), prompt: 'Fino a 3 Pokémon Base dagli scarti in panchina' } : null; } },
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], b = e.vars.b || []; b.forEach(i => { X.take(P.discard, i); X.bench(s, db, e.player, i, log); }); if (b.length) log.push(`${reveal(s, db, X, b)} dagli scarti in panchina`); } }] },
+  'Ho-Oh|Bright Wing': { steps: discardOwn(1, 'Fire') },
+  'Bouffalant|Boundless Power': { steps: [noAttackNext] },
+  'Bouffalant|Ready to Ram': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); (sl.fx || (sl.fx = {})).ramOn = s.turn + 1; log.push('Nel prossimo turno chi danneggia questo Pokémon con un attacco riceve 6 segnalini danno'); } }] },
+  'Bouffalant|Smashing Headbutt': { steps: discardOwn(2) },
+  'Joltik|Jolting Charge': { steps: [
+    pickCards('g', { zone: 'deck', filter: basicEnergyOf('Grass'), max: 2, prompt: 'Fino a 2 Energie Erba base' }),
+    pickCards('l', { zone: 'deck', filter: basicEnergyOf('Lightning'), max: 2, prompt: 'Fino a 2 Energie Lampo base' }),
+    { do: (s, db, e) => { e.vars.en = [...(e.vars.g || []), ...(e.vars.l || [])]; } },
+    ...attachAnyWay('en', 'deck', () => true, 'Assegna le Energie ai tuoi Pokémon'), shuffleDeck()] },
+  'Galvantula|Shocking Web': { damage: (s, db, e, X) => X.energyOfType(s, db, me(s, e, X), 'Lightning') ? 130 : 50 },
+  'Binacle|Double Draw': drawOne(2),
+  'Bloodmoon Ursaluna|Mad Bite': { damage: (s, db, e) => 100 + 30 * counterCount(oppActive(s, e)) },
+  'Charcadet|Gather Strength': searchAll(isBasicEnergy, 2, 'Cerca fino a 2 Energie base'),
+  'Ceruledge ex|Abyssal Flames': { damage: (s, db, e, X) => 30 + 20 * s.players[e.player].discard.filter(i => X.card(s, db, i).supertype === 'Energy').length },
+  'Ceruledge ex|Raging Amethyst': { steps: [allEnergy('discard')] },
+  'Armarouge|Flame Legion': { damage: (s, db, e, X) => 40 + 40 * s.players[e.player].bench.filter(b => X.energyOfType(s, db, b, 'Fire')).length },
+  'Chi-Yu|Whirling Envy': { noWeak: true, damage: (s, db, e, X) => me(s, e, X).damage >= 20 ? 110 : 20 },
+  "Team Rocket's Sneasel|Strike the Sleeper": { manual: true, steps: [{ ...pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon in panchina colpisci? (20 danni per segnalino)' }), when: (s, e) => s.players[opp(e)].bench.length },
+    { do: (s, db, e, X, log) => { const r = (e.vars.t || [])[0]; if (r) X.hit(s, db, e, X.slot(s, r), 20 * counterCount(X.slot(s, r)), log); } }] },
+  'Pecharunt|Poison Chain': { steps: [condOnDefending('poisoned'), ...noRetreatDefending.steps] },
+  'Mega Absol ex|Terminal Period': { steps: [{ do: (s, db, e, X, log) => { const a = oppActive(s, e); if (!a) return; if (X.shielded(s, db, a)) return log.push(`${X.top(s, db, a).name} è protetto dagli effetti degli attacchi`);
+    if (a.damage === 60) knockOut(s, db, X, a, log); else log.push(`${X.top(s, db, a).name} non ha esattamente 6 segnalini danno: niente`); } }] },
+  'Mega Absol ex|Claw of Darkness': { steps: [
+    { do: (s, db, e, X, log) => { const O = s.players[opp(e)]; log.push(`${O.name} mostra la mano: ${reveal(s, db, X, O.hand) || 'vuota'}`); } },
+    pickCards('d', { zone: 'hand', who: 'opp', min: 1, max: 1, prompt: 'Quale carta della mano dell’avversario scarti?' }),
+    { do: (s, db, e, X, log) => { const O = s.players[opp(e)], i = (e.vars.d || [])[0]; if (!i) return; X.take(O.hand, i); O.discard.push(i); log.push(`${O.name} scarta ${X.nm(s, db, i)}`); } }] },
+  'Brute Bonnet|Poison Spray': { steps: [condOnDefending('poisoned')] },
+  'Brute Bonnet|Relentless Punches': { damage: (s, db, e) => 50 + 50 * counterCount(oppActive(s, e)) },
+  'Mega Latias ex|Strafe': { steps: switchSelf(0) },
+  'Mega Latias ex|Illusory Impulse': { steps: [allEnergy('discard')] },
+  'Jirachi ex|Wish Granter': { steps: [drawUntil(7)] },
+  'Jirachi ex|Swift': { noWR: true, ignoreEffects: true },
+  'Iron Crown ex|Twin Shotels': { ...hitTwo(50, 'Scegli 2 Pokémon dell’avversario (50 danni a ciascuno)'), noWR: true, ignoreEffects: true },
+  'Unown|Mysterious Signal': { extraPrize: true },
+  'Mega Darkrai ex|Dusk Raid': { damage: (s, db, e) => s.players[e.player].bench.some(b => b.damage) ? 220 : 110 },
+  'Mega Darkrai ex|Abyss Eye': { steps: [{ do: (s, db, e, X, log) => { const a = oppActive(s, e); if (!a) return; if (X.shielded(s, db, a)) return log.push(`${X.top(s, db, a).name} è protetto dagli effetti degli attacchi`);
+    if (hasCond(a)) knockOut(s, db, X, a, log); else log.push(`${X.top(s, db, a).name} non ha condizioni speciali: niente`); } }] },
+  'Okidogi ex|Poisonous Musculature': { steps: [pickCards('en', { zone: 'deck', filter: basicEnergyOf('Darkness'), max: 2, prompt: 'Fino a 2 Energie Oscurità base per Okidogi ex' }),
+    { do: (s, db, e, X, log) => { const sl = me(s, e, X), en = e.vars.en || []; en.forEach(i => { X.take(s.players[e.player].deck, i); sl.energy.push(i); }); if (!en.length) return;
+      log.push(`${reveal(s, db, X, en)} a Okidogi ex`); X.setCond(s, db, sl, 'poisoned', log); } }, shuffleDeck()] },
+  'Okidogi ex|Chain-Crazed': { damage: (s, db, e, X) => me(s, e, X).cond.poisoned ? 260 : 130 },
+  'Volcanion ex|Scorching Cyclone': { steps: energyToBench() },
+  'Mega Audino ex|Kaleidowaltz': { steps: [
+    { do: (s, db, e, X, log) => { let h = 0; for (let k = 0; k < 3; k++) h += X.coin(s) ? 1 : 0; e.vars.h = h; log.push(`3 monete: ${h} ${h === 1 ? 'testa' : 'teste'}`); } },
+    { id: 'en', when: (s, e) => e.vars.h, ask: (s, db, e, X) => pickCards('en', { zone: 'deck', filter: isBasicEnergy, max: 2 * e.vars.h, prompt: `Fino a ${2 * e.vars.h} Energie base da assegnare` }).ask(s, db, e, X) },
+    ...attachAnyWay('en', 'deck', () => true, 'Assegna le Energie ai tuoi Pokémon'), shuffleDeck()] },
+  'Mega Audino ex|Ear Force': { damage: (s, db, e) => 20 + 80 * ((oppActive(s, e) || { energy: [] }).energy.length) },
+  'Cornerstone Mask Ogerpon ex|Demolish': { noWR: true, ignoreEffects: true },
+  "Hop's Phantump|Splashing Dodge": { steps: coinShield },
+  "Hop's Trevenant|Horrifying Revenge": { damage: (s, db, e) => s.players[e.player].koHopOn === s.turn - 1 ? 130 : 30 },
+  "Hop's Trevenant|Corner": noRetreatDefending,
+  "Hop's Snorlax|Dynamic Press": { steps: [selfDmg(80)] },
+  "Hop's Cramorant|Fickle Spitting": { damage: (s, db, e, X, log) => { const n = s.players[opp(e)].prizes.length, ok = n === 3 || n === 4; if (!ok) log.push(`L’avversario ha ${n} premi (non 3 o 4): l’attacco non fa nulla`); return ok ? 120 : 0; } },
+  'Minccino|Take Down': { steps: [selfDmg(10)] },
+  'Cinccino ex|Energized Slap': { damage: (s, db, e, X) => 40 * me(s, e, X).energy.length },
+  'Gengar ex|Chaotic Pain': { steps: [pickSlots('t', { side: 'opp', prompt: 'Su quale Pokémon dell’avversario metti 13 segnalini danno?' }),
+    { do: (s, db, e, X, log) => { const r = (e.vars.t || [])[0]; if (r) counters(s, db, X, X.slot(s, r), 13, log); } }] },
+  'Mega Gengar ex|Void Gale': { steps: energyToBench() },
   'Fan Rotom|Assault Landing': { damage: (s, db, e, X, log) => { if (!s.stadium) log.push('Non c’è uno Stadio in gioco: l’attacco non fa nulla'); return s.stadium ? 70 : 0; } },
 });
+
+ATTACKS['Gastly|Mysterious Beam'] = ATTACKS['Goldeen|Whirlpool'];   // the same: a coin, heads discards an Energy from the opponent's Active Pokémon
 
 export const AUTO_POKEMON = new Set([...Object.keys(ABILITIES), ...Object.keys(ATTACKS)].map(k => k.split('|')[0]));
