@@ -25,6 +25,8 @@ export const ZOROARK = {
     if (H.isBasic(c) && H.futureForms(s, db, p, c).some(H.copier) && lines(s, db, p, H) + zHand < 2) return 9.5;
     if (H.copySource(c)) return H.inPlayOf(s, db, p, H.copySource) ? 7.5 : lines(s, db, p, H) + zHand >= 1 ? 10 : 8.5;   // N's Zekrom: the damage of the deck
     if (c.name === 'Night Stretcher') return 7.5;
+    // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
+    if (c.supertype === 'Energy' && /Darkness/.test(c.name) && readyLines(s, db, p, H) < 2) return 8;
     // the cards of the knock out (Gravity Mountain, Black Belt's Training, Binding Mochi): kept for their turn, not traded away
     // Against a Pokémon that Rampaging Thunder (250) does not knock out by itself (Dragapult ex, 320) they are the knock out:
     // both copies of Binding Mochi kept, no Ultra Ball discards them (a note of the group: two Mochi discarded on turn 6,
@@ -110,10 +112,14 @@ export const ZOROARK = {
   energy(s, db, p, ref, t, H) {
     if (H.copySource(t) && ref.includes('bench')) return 0;   // N's Zekrom lends its attack: it needs no Energy
     if (H.pivot(t)) return 0;   // Pecharunt ex brings Zoroark in, it does not attack
-    if (!H.copier(t)) return;
-    // the Energy goes on N's Zoroark ex; when one is ready, on the next one (they attack in turns)
-    const ready = r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return H.copier(u) && H.attacksOf(s, db, x).some(a => H.COPY_N.has(a.name) && H.canAttack(s, db, x, a)); };
-    return { bonus: H.refsOf(s, p).some(r => r !== ref && ready(r)) ? 60 : 25 };
+    // Munkidori (one Darkness Energy for Adrena-Brain) after the first attacker: the Energy is short in this deck
+    if (H.mover(t) && !H.slotOf(s, ref).energy.length && !readyLines(s, db, p, H)) return 5;
+    if (!H.copier(t) && !H.futureForms(s, db, p, t).some(H.copier)) return;
+    // the Energy goes on N's Zoroark ex (or the Zorua that becomes one); when one is ready for next turn, on the next one:
+    // Rampaging Thunder stops the attacker for a turn, two loaded Zoroark attack in turns
+    const others = readyLines(s, db, p, H, ref);
+    if (H.slotOf(s, ref).energy.length >= 2) return others ? 0 : 1;   // a third Energy waits for nothing
+    return { bonus: others ? 60 : 25 };
   },
 };
 
@@ -124,6 +130,9 @@ const deadHand = (s, db, p, H) => { const P = s.players[p];
 // the lines of N's Zoroark ex in play (Zorua and Zoroark)
 // the opponent's deck has a Pokémon ex that the copied attack (250) does not knock out alone
 const bigOpp = (s, db, p, H) => H.oppSeen(s, db, p).some(c => H.isEx(c) && (c.hp || 0) > 250);
+// Zorua and Zoroark ex with the two Energy of Night Joker and free to attack next turn (not stopped by Rampaging Thunder)
+const readyLines = (s, db, p, H, skip) => H.refsOf(s, p).filter(r => { if (r === skip) return false; const x = H.slotOf(s, r), u = H.top(s, db, x);
+  return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length >= 2 && (x.fx || {}).noAttackOn !== s.turn + 2; }).length;
 const lines = (s, db, p, H) => H.inPlayOf(s, db, p, x => H.copier(x) || H.futureForms(s, db, p, x).some(H.copier));
 // a Colorless Pokémon of the opponent in play with an Ability (Team Rocket's Watchtower takes it away)
 const oppColorlessAbility = (s, db, p, H) => { const O = s.players[1 - p];

@@ -303,7 +303,9 @@ function rankOwn(s, db, p, refs, prompt = '', mem = null) {
     if (/attivo|attiva/i.test(prompt)) { const b = oa ? bestAttack(s, db, p, r, oa) : null; return (b ? b.score + 100 : 0) + potential(s, db, p, t) / 4 + left(s, db, sl) / 50 - retreatCost(s, db, sl) * 5; }
     if (/cur|PS|segnalini/i.test(prompt)) return sl.damage + potential(s, db, p, t) / 10;
     if (/Energi|sposti|assegn|^A quale|^Su quale/i.test(prompt) && s.pending && s.effect) {   // an Energy that moves here: where it helps the most
-      const en = Object.values(s.effect.vars).flat().find(x => typeof x === 'string' && s.instances[x] && isEnergy(card(s, db, x)));
+      // the Energy may be chosen after the Pokémon (N's PP Up: first where, then which one from the discard pile): a basic one of the discard
+      const en = Object.values(s.effect.vars).flat().find(x => typeof x === 'string' && s.instances[x] && isEnergy(card(s, db, x)))
+        || (/^A quale/i.test(prompt) ? s.players[p].discard.find(i => isBasicEnergy(card(s, db, i))) : undefined);
       if (en) return energyGain(s, db, p, r, en) + potential(s, db, p, t) / 20; }
     return potential(s, db, p, t) + (r.includes('active') ? 15 : 0) + sl.energy.length * 5; };
   return [...refs].sort((a, b) => score(b) - score(a));
