@@ -616,7 +616,9 @@ function candidates(s, db, p) {
   const isGust = a => a.type === 'playTrainer' && GUST.has(card(s, db, a.card).name) && card(s, db, a.card).name !== 'Cyrano';   // Cyrano searches, it does not gust
   const gustOk = out.some(isGust) ? koable() : false;
   const pl = planOf(s, db, p), held = a => a.type === 'playTrainer' && pl && pl.hold && pl.hold(s, db, p, card(s, db, a.card), H);
-  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && legal(s, db, a));
+  // nor a second copy of what the plan keeps once in play (Pecharunt ex for N's Zoroark: a note of the group)
+  const kept = a => a.type === 'bench' && pl && pl.pivot1 && pl.pivot1(s, db, p, card(s, db, a.card), H);
+  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && legal(s, db, a));
   if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }

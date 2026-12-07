@@ -18,10 +18,19 @@ export const ZOROARK = {
 
   // how much the bot wants a card (searches, discards, Trade)
   want(s, db, p, c, H) {
-    if (H.copySource(c)) return H.inPlayOf(s, db, p, H.copySource) ? 7.5 : 10;   // N's Zekrom: the damage of the deck
+    // Zorua first, always: evolved into N's Zoroark ex it is the engine (Trade) and the attacker of the deck; N's Zekrom
+    // (the damage Zoroark copies) after the first Zorua (a note of the group: Poké Pad took Zekrom with no Zorua in play)
+    // Zorua is searched first until two are in play or in the hand (counted with the hand: extra copies are ordinary cards)
+    const zHand = s.players[p].hand.filter(i => { const h = H.card(s, db, i); return H.isBasic(h) && H.futureForms(s, db, p, h).some(H.copier); }).length;
+    if (H.isBasic(c) && H.futureForms(s, db, p, c).some(H.copier) && lines(s, db, p, H) + zHand < 2) return 9.5;
+    if (H.copySource(c)) return H.inPlayOf(s, db, p, H.copySource) ? 7.5 : lines(s, db, p, H) + zHand >= 1 ? 10 : 8.5;   // N's Zekrom: the damage of the deck
     if (c.name === 'Night Stretcher') return 7.5;
     // the cards of the knock out (Gravity Mountain, Black Belt's Training, Binding Mochi): kept for their turn, not traded away
-    if (ZOROARK.finisher.has(c.name)) return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 2 ? 4.5 : 6.5;
+    // Against a Pokémon that Rampaging Thunder (250) does not knock out by itself (Dragapult ex, 320) they are the knock out:
+    // both copies of Binding Mochi kept, no Ultra Ball discards them (a note of the group: two Mochi discarded on turn 6,
+    // and no knock out on Dragapult ex later)
+    if (ZOROARK.finisher.has(c.name)) { const two = s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 2;
+      return bigOpp(s, db, p, H) ? (two ? 6.5 : 7.5) : two ? 4.5 : 6.5; }
     if (H.GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
     if (H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot)) return 6.5;
     // N's PP Up: the Energy of the deck from the discard pile, for the whole game. Discarded (Secret Box, Trade) only once
@@ -113,6 +122,8 @@ const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Su
 const deadHand = (s, db, p, H) => { const P = s.players[p];
   return !P.used.supporter && !P.hand.some(i => { const c = H.card(s, db, i); return H.trainerKind(c) === 'Supporter' && !H.GUST.has(c.name); }); };
 // the lines of N's Zoroark ex in play (Zorua and Zoroark)
+// the opponent's deck has a Pokémon ex that the copied attack (250) does not knock out alone
+const bigOpp = (s, db, p, H) => H.oppSeen(s, db, p).some(c => H.isEx(c) && (c.hp || 0) > 250);
 const lines = (s, db, p, H) => H.inPlayOf(s, db, p, x => H.copier(x) || H.futureForms(s, db, p, x).some(H.copier));
 // a Colorless Pokémon of the opponent in play with an Ability (Team Rocket's Watchtower takes it away)
 const oppColorlessAbility = (s, db, p, H) => { const O = s.players[1 - p];
