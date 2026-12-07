@@ -24,16 +24,23 @@ export const ZOROARK = {
     if (ZOROARK.finisher.has(c.name)) return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 2 ? 4.5 : 6.5;
     if (H.GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
     if (H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot)) return 6.5;
-    // against Dragapult two lines of Zoroark are enough (Vinícius): a third Zorua is not searched, and it is the first card to Trade away
-    if (H.isBasic(c) && H.futureForms(s, db, p, c).some(H.copier) && H.spreadOpp(s, db, p) && lines(s, db, p, H) >= 2) return 0;   // the first Pecharunt ex: Zoroark comes in for free every turn
+    // N's PP Up: the Energy of the deck from the discard pile, for the whole game: not traded away while few copies are left
+    if (c.name === "N's PP Up") return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 3 ? 5 : 6.5;
+    // more N's Zoroark ex in the hand than Zorua to evolve (in play and in the hand): the extra copies are what to discard
+    if (H.copier(c) && !H.isBasic(c)) { const P = s.players[p], inHand = P.hand.filter(i => H.card(s, db, i).name === c.name).length;
+      const targets = H.inPlayOf(s, db, p, x => x.name === c.evolvesFrom) + P.hand.filter(i => H.card(s, db, i).name === c.evolvesFrom).length;
+      if (inHand > Math.max(1, targets)) return 3.5; }
     if (H.isEx(c) && H.isBasic(c) && !H.copier(c) && c.hp <= 210 && H.spreadOpp(s, db, p)) return 2;   // Meowth, Pecharunt, Fezandipiti against Dragapult: easy prizes
-    if (/Poffin|Nest Ball/.test(c.name) && lines(s, db, p, H) >= (H.spreadOpp(s, db, p) ? 2 : 3)) return 1;   // the board is there: the first card to Trade away
+    if (/Poffin|Nest Ball/.test(c.name) && lines(s, db, p, H) >= 3) return 1;   // the board is there: the first card to Trade away
     // the pieces of the knock out are in the prizes (seen in a search of the deck): the damage comes from Munkidori and Binding Mochi
     const pr = H.prized(s, db, p), lost = ['Gravity Mountain', "Black Belt's Training"].filter(n => pr.has(n)).length;
     if (lost && (H.mover(c) || c.name === 'Binding Mochi')) return 6.5 + lost;
   },
 
   // a Basic Pokémon that waits in the hand instead of going onto the Bench
+  // kept once in play: a second Pecharunt ex is a Bench place and two prizes for nothing
+  pivot1: (s, db, p, c, H) => H.pivot(c) && H.inPlayOf(s, db, p, H.pivot) > 0,
+
   spare(s, db, p, c, H) {
     const P = s.players[p], n = P.bench.length, noSource = !H.inPlayOf(s, db, p, H.copySource);
     // Meowth ex (Last-Ditch Catch, a Supporter from the deck): only with a dead hand, no Supporter to play this turn (Vinícius)
@@ -44,8 +51,8 @@ export const ZOROARK = {
     if (n >= H.benchMax(s, db, p) - (noSource ? 2 : 1) && !H.copySource(c) && !H.futureForms(s, db, p, c).some(H.copier) && !(H.mover(c) && !H.inPlayOf(s, db, p, x => x.name === c.name))) return true;
     // against Dragapult small Pokémon ex are easy prizes; the first Pecharunt ex goes down all the same (Vinícius: always Pecharunt and Zekrom on the Bench)
     if (H.spreadOpp(s, db, p) && n >= 2 && H.isEx(c) && c.hp <= 210 && !H.copier(c) && !(H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot))) return true;
-    // against Dragapult two Zoroark are enough, loaded and in turns (Vinícius): a third Zorua is a prize for Phantom Dive
-    if (H.spreadOpp(s, db, p) && n >= 3 && H.futureForms(s, db, p, c).some(H.copier) && lines(s, db, p, H) >= 2) return true;
+    // one Pecharunt ex is enough: a second one is a Bench place and two prizes for nothing
+    if (H.pivot(c) && H.inPlayOf(s, db, p, H.pivot)) return true;
     // one N's Zekrom is enough
     if (H.copySource(c) && !noSource && n >= 2) return true;
     return false;
@@ -73,6 +80,19 @@ export const ZOROARK = {
     if (ko && O.hand.length >= 4) return 9.5;
     // behind in the prize race, against a full hand: the comeback of the deck (Judge, Special Red Card, Watchtower)
     if (s.players[p].prizes.length > O.prizes.length && O.hand.length >= 5) return 8.5;
+  },
+
+  // a Benched Pokémon worth more in the Active Spot than its damage says: Budew early in the game, Itchy Pollen locks the
+  // opponent's Items (Poffin, Ultra Ball, Crushing Hammer) for a turn; worth a cheap retreat (a note of the group)
+  activeBonus(s, db, p, ref, H) {
+    const t = H.top(s, db, H.slotOf(s, ref));
+    if (s.turn <= 8 && t.attacks.some(a => H.LOCK.test(a.text || ''))) return 80;
+  },
+
+  // Binding Mochi only on a Zorua or a Zoroark ex: the attacker that plays every turn (not on N's Zekrom, a note of the group)
+  toolOn(s, db, p, c, ref, H) {
+    if (/Mochi/.test(c.name)) return H.futureForms(s, db, p, H.top(s, db, H.slotOf(s, ref))).some(H.copier) || H.copier(H.top(s, db, H.slotOf(s, ref)));
+    return true;
   },
 
   // the value of an Energy on this Pokémon: a number replaces the value of the general bot, { bonus } adds to it

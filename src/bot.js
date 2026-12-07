@@ -83,10 +83,14 @@ function estimate(s, db, p, attRef, defRef, atk, srcName) {
 // N's Zoroark ex, Night Joker: the best attack of a Benched N's Pokémon (its Energy is not needed)
 const COPY_N = new Set(['Night Joker']);
 const SELF_LOCK = /this Pokémon can't (use )?attack/i;
+// the value of an attack from its estimate: a knock out first (damage beyond it counts for nothing, so the attack that
+// knocks out without a cost wins: Shred over Rampaging Thunder), then the damage; an attack that keeps the attacker from
+// attacking next turn pays for it
+const atkScore = (e, a) => (e.ko ? 1000 + e.prizes * 200 + Math.min(e.dmg, e.hp ?? e.dmg) : e.dmg) - (SELF_LOCK.test(a.text || '') ? 150 : 0);
 function copyBest(s, db, p, attRef, defRef, only = null) {
   let best = null;
   refsOf(s, p).filter(r => r.includes('bench') && r !== attRef && (!only || r === only)).forEach(r => { const c = top(s, db, slotOf(s, r)); if (!/^N's /.test(c.name)) return;
-    for (const a of c.attacks) { if (COPY_N.has(a.name)) continue; const e = estimate(s, db, p, attRef, defRef, a, c.name), sc = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg - (SELF_LOCK.test(a.text || '') ? 150 : 0);
+    for (const a of c.attacks) { if (COPY_N.has(a.name)) continue; const e = estimate(s, db, p, attRef, defRef, a, c.name), sc = atkScore(e, a);
       if (!best || sc > best.sc) best = { sc, e, ref: r, atk: a.name }; } });
   return best;
 }
@@ -129,7 +133,7 @@ function bestAttack(s, db, p, attRef, defRef) {
   for (const atk of attacksOf(s, db, sl)) {
     if (!canAttack(s, db, sl, atk) || (fx.lock && fx.lock.on === s.turn && fx.lock.name === atk.name)) continue;
     const e = estimate(s, db, p, attRef, defRef, atk);
-    const score = (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg;
+    const score = atkScore(e, atk);
     if (!best || score > best.score) best = { atk, score, ...e };
   }
   return best;
@@ -225,7 +229,7 @@ function choose(s, db, p, mem) {
     // the attack of another Pokémon (Night Joker): the one that does the most against the Active
     const cm = /^Quale attacco di (.+) usi\?$/.exec(q.prompt || ''), act = P.active ? `${p}:active` : null, oa = s.players[other(p)].active ? `${other(p)}:active` : null;
     if (cm && act && oa) { const c = db.byName(cm[1]);
-      if (c) { const sc = n => { const a = c.attacks.find(x => x.name === n); if (!a) return -1; const e = estimate(s, db, p, act, oa, a, c.name); return (e.ko ? 1000 + e.prizes * 200 : 0) + e.dmg - (SELF_LOCK.test(a.text || '') ? 150 : 0); };
+      if (c) { const sc = n => { const a = c.attacks.find(x => x.name === n); if (!a) return -1; const e = estimate(s, db, p, act, oa, a, c.name); return atkScore(e, a); };
         for (const o of [...opts].sort((a, b) => sc(b) - sc(a))) { const r = tryPicks([o]); if (r) return r; } } }
     // the names of attacks: the one that does the most damage
     const src = s.effect ? card(s, db, s.effect.card) : null;
@@ -333,7 +337,9 @@ function setup(s, db, p, mem) {
   // not the Pokémon whose Ability works only when played from the hand onto the Bench (Meowth ex, Mega Rayquaza ex…):
   // put down now they lose it, and a Pokémon ex is two prizes on the Bench for nothing
   const later = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).trigger === 'benchFromHand');
-  for (const i of basics) { const c = card(s, db, i); if (!isBasic(c) || later(c) || P.bench.length >= benchMax(s, db, p)) continue; const a = { type: 'bench', player: p, card: i }; if (legal(s, db, a)) return a; }
+  // nor a second copy of what the plan of the deck keeps once (Pecharunt ex for N's Zoroark)
+  const pl = planOf(s, db, p), once = c => pl && pl.pivot1 && pl.pivot1(s, db, p, c, H);
+  for (const i of basics) { const c = card(s, db, i); if (!isBasic(c) || later(c) || once(c) || P.bench.length >= benchMax(s, db, p)) continue; const a = { type: 'bench', player: p, card: i }; if (legal(s, db, a)) return a; }
   return null;
 }
 
@@ -428,7 +434,7 @@ function turn(s, db, p, mem) {
   function attackOrEnd() {
     if (myAct && oppAct) {
       const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
-        .map(x => ({ ...x, score: (x.e.ko ? 1000 + x.e.prizes * 200 : 0) + x.e.dmg + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) }))
+        .map(x => ({ ...x, score: atkScore(x.e, x.atk) + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) }))
         .sort((a, b) => b.score - a.score);
       for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
     }
@@ -535,7 +541,7 @@ function turn(s, db, p, mem) {
     const moves = t => { const Q = t.players[p], out = [], hc = f => Q.hand.filter(i => f(card(t, db, i)));
       hc(c => trainerKind(c) === 'Stadium' && pl.finisher.has(c.name)).forEach(i => out.push([{ type: 'playTrainer', card: i }]));
       if (!Q.used.supporter) hc(c => trainerKind(c) === 'Supporter' && pl.finisher.has(c.name)).forEach(i => out.push([{ type: 'playTrainer', card: i }]));
-      hc(c => trainerKind(c) === 'Pokémon Tool' && pl.finisher.has(c.name)).forEach(i => refsOf(t, p).filter(r => !slotOf(t, r).tools.length).forEach(r => out.push([{ type: 'playTrainer', card: i, target: r }])));
+      hc(c => trainerKind(c) === 'Pokémon Tool' && pl.finisher.has(c.name)).forEach(i => refsOf(t, p).filter(r => !slotOf(t, r).tools.length && (!pl.toolOn || pl.toolOn(t, db, p, card(t, db, i), r, H))).forEach(r => out.push([{ type: 'playTrainer', card: i, target: r }])));
       // the free switch only towards a Pokémon with Binding Mochi (it comes in Poisoned)
       refsOf(t, p).forEach(r => top(t, db, slotOf(t, r)).abilities.filter(ab => SWITCH_AB.has(ab.name)).forEach(ab => Q.bench.forEach((b, k) => mochi(b) && out.push([{ type: 'ability', target: r, name: ab.name }, { type: 'choose', picks: [`${p}:bench:${k}`] }]))));
       return out; };
@@ -555,7 +561,9 @@ function turn(s, db, p, mem) {
     if (!myAct || !oppAct || !P.bench.length) return null;
     const now = bestAttack(s, db, p, myAct, oppAct), nowSc = now ? now.score : 0;
     let best = null;
-    P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b = bestAttack(s, db, p, r, oppAct); if (b && b.score > (now ? nowSc + 20 : 0) && (!best || b.score > best.b.score)) best = { k, r, b }; });
+    const bonus = r => (pl && pl.activeBonus && pl.activeBonus(s, db, p, r, H)) || 0;
+    P.bench.forEach((_, k) => { const r = `${p}:bench:${k}`, b0 = bestAttack(s, db, p, r, oppAct), b = b0 && { ...b0, score: b0.score + bonus(r) };
+      if (b && b.score > (now ? nowSc + 20 : 0) && (!best || b.score > best.b.score)) best = { k, r, b }; });
     if (!best && !now) return guardMove() || engineMove();
     if (!best) return null;
     mem.plan.active = best.r;
@@ -605,7 +613,8 @@ function candidates(s, db, p) {
     return O.bench.some((_, k) => mine.some(r => { const b = bestAttack(s, db, p, r, `${other(p)}:bench:${k}`); return b && b.ko; })); };
   const isGust = a => a.type === 'playTrainer' && GUST.has(card(s, db, a.card).name) && card(s, db, a.card).name !== 'Cyrano';   // Cyrano searches, it does not gust
   const gustOk = out.some(isGust) ? koable() : false;
-  const ok = out.filter(a => !(isGust(a) && !gustOk) && legal(s, db, a));
+  const pl = planOf(s, db, p), held = a => a.type === 'playTrainer' && pl && pl.hold && pl.hold(s, db, p, card(s, db, a.card), H);
+  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && legal(s, db, a));
   if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }
