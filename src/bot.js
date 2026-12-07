@@ -6,7 +6,7 @@
 //
 //   botMove(state, db, p, mem) → the next action for player p, or null when it has nothing to do now
 // mem is a small object kept between calls (what it already tried in this turn, its plan): pass the same one every time.
-import { apply, RuleError, X, attacksOf, attackCost, canAttack, canPay, damageAgainst, hpOf, retreatCost, benchMax } from './engine.js';
+import { apply, clone, RuleError, X, attacksOf, attackCost, canAttack, canPay, damageAgainst, hpOf, retreatCost, benchMax } from './engine.js';
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
 import { EFFECTS, STADIUM_USES, isEx } from './effects.js';
 import { ABILITIES, ATTACKS } from './pokemon.js';
@@ -17,7 +17,10 @@ const other = p => 1 - p;
 const card = (s, db, iid) => db.get(s.instances[iid]);
 const top = (s, db, slot) => card(s, db, slot.cards[slot.cards.length - 1]);
 const refsOf = (s, p) => [...(s.players[p].active ? [`${p}:active`] : []), ...s.players[p].bench.map((_, i) => `${p}:bench:${i}`)];
-const slotOf = (s, ref) => { const [p, z, i] = ref.split(':'); return z === 'active' ? s.players[+p].active : s.players[+p].bench[+i]; };
+// '0:active', '1:bench:2' → the slot; the refs are few and always the same: read once
+const REF = new Map();
+const slotOf = (s, ref) => { let r = REF.get(ref); if (!r) { const [p, z, i] = ref.split(':'); REF.set(ref, r = [+p, z === 'active', +i]); }
+  return r[1] ? s.players[r[0]].active : s.players[r[0]].bench[r[2]]; };
 const left = (s, db, slot) => Math.max(0, hpOf(s, db, slot) - slot.damage);
 
 // would the engine accept this action now? (the result is not looked at: only yes or no)
@@ -38,9 +41,10 @@ function printed(c, a) {
 }
 const bestPrinted = c => isPokemon(c) ? Math.max(0, ...c.attacks.map(a => printed(c, a))) : 0;
 // the cards of its own deck that the bot knows it has (the list of the deck: hand + deck + prizes, not their order)
-const ownCards = (s, db, p) => { const P = s.players[p]; return [...P.hand, ...P.deck, ...P.prizes].map(i => card(s, db, i)); };
+const ownCards = (s, db, p) => once1(s, 'own' + p, () => { const P = s.players[p]; return [...P.hand, ...P.deck, ...P.prizes].map(i => card(s, db, i)); });
 // what a Pokémon in play can become (its evolutions in the deck list)
-function futureForms(s, db, p, c) {
+function futureForms(s, db, p, c) { return once1(s, `ff${p}|${c.name}`, () => futureForms0(s, db, p, c)); }
+function futureForms0(s, db, p, c) {
   const all = ownCards(s, db, p), out = [];
   for (const e of all) if (isEvolution(e) && e.evolvesFrom === c.name && !out.some(x => x.name === e.name)) out.push(e);
   for (const e of [...out]) for (const f of all) if (isEvolution(f) && f.evolvesFrom === e.name && !out.some(x => x.name === f.name)) out.push(f);
@@ -48,7 +52,8 @@ function futureForms(s, db, p, c) {
 }
 // the Energy types of the bot's whole deck (its own list, which it knows): an attack that needs a type it does not play
 // will never be used, so no Energy goes to it
-function deckTypes(s, db, p) {
+function deckTypes(s, db, p) { return once1(s, 'types' + p, () => deckTypes0(s, db, p)); }
+function deckTypes0(s, db, p) {
   const P = s.players[p], all = [...P.hand, ...P.deck, ...P.prizes, ...P.discard, ...[P.active, ...P.bench].filter(Boolean).flatMap(sl => sl.energy)];
   const t = new Set(); for (const i of all) { const c = card(s, db, i); if (isEnergy(c)) for (const x of energyProvides(c)) t.add(x); }
   return t;
@@ -61,7 +66,7 @@ const potential = (s, db, p, c) => { const T = deckTypes(s, db, p); return Math.
 // attRef attacks defRef with the attack atk: both are moved to the Active Spot in a copy of the game if needed
 function estimate(s, db, p, attRef, defRef, atk, srcName) {
   if (!srcName && COPY_N.has(atk.name)) { const c = copyBest(s, db, p, attRef, defRef); return c ? c.e : { dmg: 0, ko: false, prizes: 0 }; }
-  const c = structuredClone(s); c.rng = 0x5eed ^ (s.turn * 7919);   // a different generator: no peeking at the real coins
+  const c = clone(s); c.rng = 0x5eed ^ (s.turn * 7919);   // a different generator: no peeking at the real coins
   const P = c.players[p], O = c.players[other(p)];
   const swap = (Q, ref) => { if (!ref.includes('bench')) return; const i = +ref.split(':')[2], b = Q.bench[i]; Q.bench[i] = Q.active; Q.active = b; if (!Q.bench[i]) Q.bench.splice(i, 1); };
   swap(P, attRef); swap(O, defRef);
@@ -274,8 +279,9 @@ function choose(s, db, p, mem) {
   const cheap = lose && /scart/i.test(q.prompt || '') && fromDiscard(s, db, p);   // Energy it gets back from the discard pile anyway
   const util = i => { const h = attachedOwn(i); if (h) return -slotValue(s, db, p, h) / 100;
     const own = ownerOfCard(s, i) === p, v = want(s, db, own ? p : other(p), i) - (own && cheap && isBasicEnergy(card(s, db, i)) ? 5 : 0); return (own ? 1 : -1) * (lose && !boost ? -1 : 1) * v; };
-  const ranked = [...q.options].sort((a, b) => util(b) - util(a));
-  const good = ranked.filter(i => util(i) > 0).length;
+  const U = new Map(q.options.map(i => [i, util(i)]));   // once per option (the sort would ask many times)
+  const ranked = [...q.options].sort((a, b) => U.get(b) - U.get(a));
+  const good = ranked.filter(i => U.get(i) > 0).length;
   const n = boost ? q.max : Math.min(q.max, Math.max(q.min, good));   // what is worth taking (own cards to keep, the opponent's to remove), at least the minimum
   for (let k = n; k >= q.min; k--) { const r = tryPicks(ranked.slice(0, k)); if (r) return r; }
   for (let k = q.min; k <= q.max; k++) { const r = tryPicks(ranked.slice(0, k)); if (r) return r; }
@@ -604,7 +610,7 @@ function candidates(s, db, p) {
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }
 function determinize(s, p, seed, keep = new Set()) {
-  const t = structuredClone(s); let r = seed >>> 0 || 1;
+  const t = clone(s); t.instances = { ...s.instances }; let r = seed >>> 0 || 1;   // its own instances: they are dealt again
   const rnd = n => { const x = R.next(r); r = x.seed; return Math.floor(x.value * n); };
   // the cards are sorted before dealing: the result depends only on which cards are hidden, never on where they really are
   const mix = all => { const iids = all.filter(i => !keep.has(i)), ids = iids.map(i => t.instances[i]).sort(); for (let k = ids.length - 1; k > 0; k--) { const j = rnd(k + 1); [ids[k], ids[j]] = [ids[j], ids[k]]; } iids.forEach((i, n) => { t.instances[i] = ids[n]; }); };

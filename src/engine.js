@@ -15,7 +15,10 @@ import { EFFECTS, STADIUM_USES, ON_ATTACH, TOOL_USES } from './effects.js';
 import { ABILITIES, ATTACKS } from './pokemon.js';
 import { isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind, prizeValue, energyProvides } from './cards.js';
 
-export class RuleError extends Error {}
+// a move the rules do not allow. Thrown very often while the bot asks what is legal: no stack trace (the costly part)
+export class RuleError extends Error {
+  constructor(msg) { const l = Error.stackTraceLimit; Error.stackTraceLimit = 0; super(msg); Error.stackTraceLimit = l; }
+}
 const no = msg => { throw new RuleError(msg); };
 
 export const ZONES = ['deck', 'hand', 'discard', 'lost', 'prizes'];
@@ -35,7 +38,15 @@ export function newState({ decks, names = ['Giocatore 1', 'Giocatore 2'], seed =
 }
 
 /* ---------- small helpers ---------- */
-const clone = s => structuredClone(s);
+// a copy of the game for the next position. instances (which card each iid is) never changes during a game: shared, not
+// copied (the bot's determinize makes its own copy before changing it). The rest is plain data (no functions, no cycles):
+// copied by hand, several times faster than structuredClone, the most frequent thing the bot does
+const copy = v => {
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) { const n = v.length, a = new Array(n); for (let i = 0; i < n; i++) a[i] = copy(v[i]); return a; }
+  const o = {}; for (const k in v) o[k] = copy(v[k]); return o;
+};
+export const clone = s => { const c = {}; for (const k in s) c[k] = k === 'instances' ? s.instances : copy(s[k]); return c; };
 const card = (s, db, iid) => db.get(s.instances[iid]);
 const nm = (s, db, iid) => (card(s, db, iid) || { name: '?' }).name;
 const other = p => 1 - p;
