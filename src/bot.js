@@ -544,8 +544,14 @@ function turn(s, db, p, mem) {
       hc(c => trainerKind(c) === 'Stadium' && pl.finisher.has(c.name)).forEach(i => out.push([{ type: 'playTrainer', card: i }]));
       if (!Q.used.supporter) hc(c => trainerKind(c) === 'Supporter' && pl.finisher.has(c.name)).forEach(i => out.push([{ type: 'playTrainer', card: i }]));
       hc(c => trainerKind(c) === 'Pokémon Tool' && pl.finisher.has(c.name)).forEach(i => refsOf(t, p).filter(r => !slotOf(t, r).tools.length && (!pl.toolOn || pl.toolOn(t, db, p, card(t, db, i), r, H))).forEach(r => out.push([{ type: 'playTrainer', card: i, target: r }])));
-      // the free switch only towards a Pokémon with Binding Mochi (it comes in Poisoned)
-      refsOf(t, p).forEach(r => top(t, db, slotOf(t, r)).abilities.filter(ab => SWITCH_AB.has(ab.name)).forEach(ab => Q.bench.forEach((b, k) => mochi(b) && out.push([{ type: 'ability', target: r, name: ab.name }, { type: 'choose', picks: [`${p}:bench:${k}`] }]))));
+      // a switch towards a Pokémon with Binding Mochi (the free one Poisons it), or towards a Benched Pokémon that can attack
+      // (the Active cannot: Rampaging Thunder last turn; a note of the group: Gravity Mountain and Black Belt's Training in the
+      // hand, the loaded Zoroark ex on the Bench, and no knock out)
+      const oa = `${other(p)}:active`, goes = k => mochi(Q.bench[k]) || !!bestAttack(t, db, p, `${p}:bench:${k}`, oa);
+      refsOf(t, p).forEach(r => top(t, db, slotOf(t, r)).abilities.filter(ab => SWITCH_AB.has(ab.name)).forEach(ab => Q.bench.forEach((b, k) => goes(k) && out.push([{ type: 'ability', target: r, name: ab.name }, { type: 'choose', picks: [`${p}:bench:${k}`] }]))));
+      if (!Q.used.retreat && Q.active) { const cost = retreatCost(t, db, Q.active);
+        if (cost <= Q.active.energy.length) { const pay = [...Q.active.energy].sort((a, b) => want(t, db, p, a) - want(t, db, p, b)).slice(0, cost);
+          Q.bench.forEach((b, k) => !mochi(b) && bestAttack(t, db, p, `${p}:bench:${k}`, oa) && out.push([{ type: 'retreat', bench: k, energies: pay }])); } }
       return out; };
     const run = (t, seq) => { try { for (const a of seq) t = apply(t, a, db).state; return t.pending ? null : t; } catch (e) { return null; } };
     let best = null;
@@ -706,7 +712,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p), deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
+const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
