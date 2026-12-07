@@ -24,8 +24,10 @@ export const ZOROARK = {
     if (ZOROARK.finisher.has(c.name)) return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 2 ? 4.5 : 6.5;
     if (H.GUST.has(c.name) && c.name !== 'Cyrano') return 7;   // Boss's Orders: not a card to Trade away
     if (H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot)) return 6.5;
-    // N's PP Up: the Energy of the deck from the discard pile, for the whole game: not traded away while few copies are left
-    if (c.name === "N's PP Up") return s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length >= 3 ? 5 : 6.5;
+    // N's PP Up: the Energy of the deck from the discard pile, for the whole game. Discarded (Secret Box, Trade) only once
+    // a search has shown that copies are left in the deck: before, the others may be prized (a note of the group)
+    if (c.name === "N's PP Up") { const k = H.deckLeft(s, db, p, c.name), h = s.players[p].hand.filter(i => H.card(s, db, i).name === c.name).length;
+      return k === null ? (h >= 3 ? 5.5 : 6.5) : k >= 2 ? 4.5 : k === 1 ? (h >= 2 ? 5.5 : 6.5) : 7; }
     // more N's Zoroark ex in the hand than Zorua to evolve (in play and in the hand): the extra copies are what to discard
     if (H.copier(c) && !H.isBasic(c)) { const P = s.players[p], inHand = P.hand.filter(i => H.card(s, db, i).name === c.name).length;
       const targets = H.inPlayOf(s, db, p, x => x.name === c.evolvesFrom) + P.hand.filter(i => H.card(s, db, i).name === c.evolvesFrom).length;

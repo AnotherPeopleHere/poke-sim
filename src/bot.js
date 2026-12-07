@@ -208,7 +208,9 @@ function fromDiscard(s, db, p) {
 const BROAD = new Set(['Supporter', 'Stadium']);
 const visibleNames = (s, db, p) => { const P = s.players[p]; return new Set([...P.hand, ...P.discard, ...[P.active, ...P.bench].filter(Boolean).flatMap(sl => [...sl.cards, ...sl.tools])].map(i => card(s, db, i).name)); };
 function notePrized(s, db, p, q, mem) {
-  if (!mem || q.kind !== 'cards' || q.zone !== 'deck' || q.owner !== p || !q.options.length) return;
+  if (!mem || q.kind !== 'cards' || q.zone !== 'deck' || q.owner !== p) return;
+  mem.deckSeen = true;   // a search shows the whole deck: from then on the player knows what is left in it (and so in the prizes)
+  if (!q.options.length) return;
   const shown = q.options.map(i => card(s, db, i)), kinds = new Set(shown.map(c => trainerKind(c)).filter(k => BROAD.has(k)));
   if (!kinds.size) return;
   const seen = visibleNames(s, db, p); shown.forEach(c => seen.add(c.name));
@@ -702,7 +704,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p), oppSeen };
+const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p), deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
@@ -720,6 +722,8 @@ export const BOT_LEVELS = {
 const coin = (mem, p) => { mem.mixN = (mem.mixN || 0) + 1; let h = Math.imul(mem.mixN * 2654435761 + (mem.turn || 0) * 97 + p, 0x9E3779B1); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000; };
 // the notes of the bot that is moving now (what it remembers of its prizes), for the plans
 let MEM_NOW = null;
+// how many copies of a card are left in its own deck, once a search has shown the deck (null before: they may be prized)
+const deckLeft = (s, db, p, name) => MEM_NOW && MEM_NOW.p === p && MEM_NOW.deckSeen ? s.players[p].deck.filter(i => card(s, db, i).name === name).length : null;
 const prizedOf = (s, db, p) => { const v = visibleNames(s, db, p); return new Set(((MEM_NOW && MEM_NOW.p === p && MEM_NOW.prized) || []).filter(n => !v.has(n))); };
 export function botMove(s, db, p, mem = {}, opts = {}) {
   const before = MEM_NOW; MEM_NOW = mem; mem.p = p; if (opts.openList) mem.openList = true;
