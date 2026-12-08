@@ -9,3 +9,5 @@
 - **I dati delle carte.** `data/cards.json` è una copia di quello di Poke Report: aggiornalo copiando il file da
   lì, non modificarlo a mano.
 - **I commit.** Un commit per funzione, con il messaggio in italiano.
+- **Le cose da finire.** L'elenco è in `DA-FARE.md` del repository poke-report (vale per il sito e per il simulatore):
+  quando un punto si chiude o ne nasce uno nuovo, aggiornalo nello stesso giro di lavoro.
