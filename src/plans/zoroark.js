@@ -33,6 +33,11 @@ export const ZOROARK = {
     // Determination) before a second Zorua, also on turn 1 going first (a note of the group: turn 1 ended with no cards)
     if (searchesSupporter(c) && !H.inPlayOf(s, db, p, searchesSupporter) && deadHand(s, db, p, H) && s.players[p].hand.length <= 1
       && s.players[p].bench.length < H.benchMax(s, db, p)) return 9.7;
+    // otherwise Meowth ex only with a dead hand: no Supporter and nothing left to go on with the setup (Poffin, Ultra Ball,
+    // Poké Pad, Secret Box); an Ultra Ball spent on it early is better spent on Budew (a note of the group)
+    if (searchesSupporter(c) && !(deadHand(s, db, p, H) && !s.players[p].hand.some(i => SETUP.test(H.card(s, db, i).name)))) return 3;
+    // Budew early in the game: Itchy Pollen locks the Items the opponent sets up with (Poké Pad, Fighting Gong, Premium Power Pro…)
+    if (s.turn <= 6 && c.attacks.some(a => H.LOCK.test(a.text || '')) && !H.inPlayOf(s, db, p, x => x.name === c.name)) return 9;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     // the Energy of this turn (not attached yet) is never what Trade or Ultra Ball throws away
@@ -138,6 +143,10 @@ export const ZOROARK = {
   // opponent's Items (Poffin, Ultra Ball, Crushing Hammer) for a turn; worth a cheap retreat (a note of the group)
   activeBonus(s, db, p, ref, H) {
     const t = H.top(s, db, H.slotOf(s, ref));
+    // Pecharunt ex in the Active Spot against an Active of the type of its Weakness (Fighting: Mega Lucario ex) is a knock out and
+    // two prizes for the opponent: it stays on the Bench, where Subjugating Chains brings Zoroark in (a note of the group)
+    if (H.pivot(t)) { const O = s.players[1 - p], oa = O.active && H.top(s, db, O.active);
+      if (oa && (t.weakness || []).some(w => oa.types.includes(w.type))) return -150; }
     // and later too while no Zoroark ex is ready to attack: it slows the opponent while the deck sets up again (a note of the group)
     if ((s.turn <= 8 || !readyLines(s, db, p, H)) && t.attacks.some(a => H.LOCK.test(a.text || ''))) return 80;
   },
@@ -166,6 +175,7 @@ export const ZOROARK = {
 };
 
 const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Supporter/i.test(ab.text || ''));
+const SETUP = /Poffin|Ultra Ball|Poké Pad|Nest Ball|Secret Box/;
 const stadiumIs = (s, db, H, name) => !!s.stadium && H.card(s, db, s.stadium.card).name === name;
 // Meowth ex in the hand, about to be played for its Supporter (a hand with no Supporter, a free place on the Bench)
 const meowthFirst = (s, db, p, H) => { const P = s.players[p];

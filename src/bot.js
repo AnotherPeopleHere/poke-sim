@@ -300,7 +300,9 @@ function rankOwn(s, db, p, refs, prompt = '', mem = null) {
   const O = s.players[other(p)], oa = O.active ? `${other(p)}:active` : null, plan = /attivo|attiva/i.test(prompt) && mem && mem.plan && mem.plan.active;
   const to = /sposti/i.test(prompt) && mem && mem.plan && mem.plan.energyTo;
   const score = r => { if (r === plan || r === to) return 1e6; const sl = slotOf(s, r), t = top(s, db, sl);
-    if (/attivo|attiva/i.test(prompt)) { const b = oa ? bestAttack(s, db, p, r, oa) : null; return (b ? b.score + 100 : 0) + potential(s, db, p, t) / 4 + left(s, db, sl) / 50 - retreatCost(s, db, sl) * 5; }
+    // the new Active also asks the plan of the deck (plans/: activeBonus), as a retreat does
+    if (/attivo|attiva/i.test(prompt)) { const b = oa ? bestAttack(s, db, p, r, oa) : null, pl = planOf(s, db, p), pb = (pl && pl.activeBonus && pl.activeBonus(s, db, p, r, H)) || 0;
+      return (b ? b.score + 100 : 0) + potential(s, db, p, t) / 4 + left(s, db, sl) / 50 - retreatCost(s, db, sl) * 5 + pb; }
     if (/cur|PS|segnalini/i.test(prompt)) return sl.damage + potential(s, db, p, t) / 10;
     if (/Energi|sposti|assegn|^A quale|^Su quale/i.test(prompt) && s.pending && s.effect) {   // an Energy that moves here: where it helps the most
       // the Energy may be chosen after the Pokémon (N's PP Up: first where, then which one from the discard pile): a basic one of the discard

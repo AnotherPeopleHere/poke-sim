@@ -131,3 +131,16 @@ test('Zoroark: con Meowth ex bloccato attivo, l’unica Energia paga la ritirata
   assert.ok(!seq.includes('ability:Trade'), seq.join(' '));
   assert.deepEqual(moves.filter(m => ['attachEnergy', 'retreat', 'attack'].includes(m.type)).map(m => m.type), ['attachEnergy', 'retreat', 'attack'], seq.join(' '));
 });
+
+test('Zoroark contro Lucario: Meowth ex solo a mano morta, Budew presto, Pecharunt ex non attivo contro la sua debolezza', () => {
+  let s = start([['Riolu', 4], ['Mega Lucario ex', 2]], { active: ['Munkidori', 'Riolu'], bench: [["N's Zorua", "N's Zorua"], []] });
+  // turn 2 of the log: a hand that can still set up (Ultra Ball, Poffin), no Supporter
+  handOf(s, 0, ['Ultra Ball', 'Buddy-Buddy Poffin', 'Darkness Energy']);
+  const w = n => ZOROARK.want(s, db, 0, db.byName(n), H);
+  assert.ok(w('Budew') > w('Meowth ex'), `Budew ${w('Budew')} contro Meowth ex ${w('Meowth ex')}`);
+  // Pecharunt ex against a Fighting Active: worth far less as the new Active
+  s = start([['Riolu', 4], ['Mega Lucario ex', 2]], { active: ['Munkidori', 'Riolu'], bench: [['Pecharunt ex', "N's Zekrom"], []] });
+  become(s, s.players[1].active, 'Mega Lucario ex');
+  assert.equal(ZOROARK.activeBonus(s, db, 0, '0:bench:0', H), -150);
+  assert.ok(!ZOROARK.activeBonus(s, db, 0, '0:bench:1', H));
+});
