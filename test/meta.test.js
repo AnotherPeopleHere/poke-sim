@@ -178,6 +178,17 @@ test('Metagross: Bounce Back fa scegliere all’avversario, Metallic Hammer scar
   assert.equal(t.players[1].active, null); assert.equal(t.players[0].active.energy.length, 1);   // 300 damage: Mega Kangaskhan ex (300 HP) is Knocked Out
 });
 
+test('Metallic Hammer: il bonus vale anche con meno di 3 Metallo, perfino nessuna (ruling di Slowking)', () => {
+  const M = withText('Metagross', 'Bounce Back');
+  const mk = metal => { const t = at([['Beldum', 2], 'Metang', [M, 2], ['Metal Energy', 4], ['Psychic Energy', 4]], [['Mega Kangaskhan ex', 3]], ['Beldum', 'Mega Kangaskhan ex']);
+    onTop(onTop(t, '0:active', 'Metang'), '0:active', 'Metagross'); if (metal) energize(t, '0:active', 'Metal Energy', metal); energize(t, '0:active', 'Psychic Energy', 2); return t; };
+  let t = atk(mk(0), 'Metallic Hammer'); assert.match(t.pending.prompt, /non ci sono Energie Metallo/); t = choose(t, ['si']);
+  assert.equal(t.players[1].active, null); assert.equal(t.players[0].active.energy.length, 2);    // 300 damage with no Metal Energy, the Psychic stay
+  let u = atk(mk(2), 'Metallic Hammer'); assert.match(u.pending.prompt, /2 Energie Metallo/); u = choose(u, ['si']);
+  assert.equal(u.players[1].active, null); assert.equal(u.players[0].active.energy.length, 2);    // both Metal discarded, the Psychic stay
+  let v = atk(mk(0), 'Metallic Hammer'); v = choose(v, ['no']); assert.ok(v.players[1].active);  // without the bonus: 150, not a KO
+});
+
 test('Mew ex: Memory Helix usa gli attacchi della panchina, Teleportation Burst scambia', () => {
   let s = at([['Mew ex', 2], ['Mega Kangaskhan ex', 2]], [['Budew', 4]], ['Mew ex', 'Budew'], [['Mega Kangaskhan ex'], []]);
   s = A(s, { type: 'attack', name: 'Rapid-Fire Combo', from: '0:bench:0', force: true }).state;

@@ -401,10 +401,14 @@ Object.assign(ATTACKS, {
   'Slowpoke|Well-Hidden': { steps: coinShield },
   'Metagross|Bounce Back': { steps: oppSwitches },
   'Bayleef|Push Down': { steps: oppSwitches },
+  // "You may discard 3 Metal Energy ... and have this attack do 150 more damage": you discard as many as you can (up to 3),
+  // even none, so a Slowking or a Mew ex that copies it with no Metal Energy still does 300 (official ruling)
   'Metagross|Metallic Hammer': { manual: true, steps: [
-    { id: 'd', ask: (s, db, e, X) => metalOn(s, db, e, X).length >= 3 ? { kind: 'option', player: e.player, options: ['si', 'no'], labels: ['Sì', 'No'], min: 1, max: 1, prompt: 'Scarti 3 Energie Metallo da Metagross per fare 150 danni in più?' } : null },
+    { id: 'd', ask: (s, db, e, X) => { const n = Math.min(3, metalOn(s, db, e, X).length);
+      return { kind: 'option', player: e.player, options: ['si', 'no'], labels: ['Sì', 'No'], min: 1, max: 1,
+        prompt: n ? `Scarti ${n === 1 ? 'l’Energia Metallo' : `${n} Energie Metallo`} per fare 150 danni in più?` : 'Fai 150 danni in più? (non ci sono Energie Metallo da scartare)' }; } },
     { do: (s, db, e, X, log) => { const sl = me(s, e, X), P = s.players[e.player];
-      let n = 150; if (yes(e, 'd')) { const d = metalOn(s, db, e, X).slice(0, 3); d.forEach(i => { X.take(sl.energy, i); P.discard.push(i); }); log.push(`Metagross scarta ${reveal(s, db, X, d)}`); n = 300; }
+      let n = 150; if (yes(e, 'd')) { const d = metalOn(s, db, e, X).slice(0, 3); d.forEach(i => { X.take(sl.energy, i); P.discard.push(i); }); if (d.length) log.push(`${X.top(s, db, sl).name} scarta ${reveal(s, db, X, d)}`); n = 300; }
       X.hit(s, db, e, s.players[opp(e)].active, n, log); } }] },
   'Mew ex|Teleportation Burst': { steps: [pickSlots('m', { where: 'bench', min: 0, prompt: 'Puoi scambiare Mew ex con un Pokémon della panchina' }), switchIn('m')] },
   'Bloodmoon Ursaluna ex|Blood Moon': { steps: [noAttackNext] },
