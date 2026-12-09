@@ -89,3 +89,24 @@ test('Zoroark: Budew resta prezioso come attivo anche dopo il turno 8, finché n
   z.energy.push(...s.players[0].hand.splice(0, 2));
   assert.equal(ZOROARK.activeBonus(s, db, 0, '0:bench:0', H), undefined);
 });
+
+test('Zoroark: con la mano vuota e senza Aiuto, Meowth ex prima del secondo Zorua (per Lillie’s il turno dopo)', () => {
+  let s = start([['Drilbur', 4]], { active: ['Munkidori', 'Drilbur'], bench: [["N's Zorua"], []] });
+  handOf(s, 0, []);
+  const w = n => ZOROARK.want(s, db, 0, db.byName(n), H);
+  assert.ok(w('Meowth ex') > w("N's Zorua"), `${w('Meowth ex')} contro ${w("N's Zorua")}`);
+  // with a Supporter in the hand Meowth ex is not needed
+  handOf(s, 0, ["Lillie's Determination"]);
+  assert.ok(!(w('Meowth ex') > w("N's Zorua")));
+});
+
+test('Zoroark: N’s PP Up resta in mano senza uno Zorua in panchina, niente Energia su Meowth ex in panchina', () => {
+  let s = start([['Drilbur', 4]], { active: ['Pecharunt ex', 'Drilbur'], bench: [["N's Zekrom", 'Meowth ex'], []] });
+  const pp = db.byName("N's PP Up");
+  assert.equal(ZOROARK.hold(s, db, 0, pp, H), true);
+  handOf(s, 0, ['Darkness Energy']); const e = s.players[0].hand[0];
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'attachEnergy', card: e, target: '0:bench:1' }, H), true);    // Meowth ex
+  // a Zorua on the Bench: N's PP Up has its target
+  s = start([['Drilbur', 4]], { active: ['Pecharunt ex', 'Drilbur'], bench: [["N's Zekrom", "N's Zorua"], []] });
+  assert.equal(ZOROARK.hold(s, db, 0, pp, H), false);
+});

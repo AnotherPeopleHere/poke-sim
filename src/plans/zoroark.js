@@ -29,6 +29,10 @@ export const ZOROARK = {
     // took Black Belt's Training on turn 4 with no knock out on Dragapult ex in sight)
     if (c.name === "Lillie's Determination" && !readyLines(s, db, p, H)) return 8.5;
     if (c.name === "Black Belt's Training" && !readyLines(s, db, p, H) && !s.players[p].hand.some(i => H.card(s, db, i).name === c.name)) return 5;
+    // a hand left empty with no Supporter for next turn: Meowth ex (Last-Ditch Catch, a Supporter from the deck: Lillie's
+    // Determination) before a second Zorua, also on turn 1 going first (a note of the group: turn 1 ended with no cards)
+    if (searchesSupporter(c) && !H.inPlayOf(s, db, p, searchesSupporter) && deadHand(s, db, p, H) && s.players[p].hand.length <= 1
+      && s.players[p].bench.length < H.benchMax(s, db, p)) return 9.7;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     if (c.supertype === 'Energy' && /Darkness/.test(c.name) && readyLines(s, db, p, H) < 2) return 8;
@@ -83,6 +87,8 @@ export const ZOROARK = {
   // (Shred) knocks out nothing without a Boss's Orders, the Energy is worth more on the attacker of next turn (a note of the group)
   skip(s, db, p, a, H) {
     if (a.type === 'attachEnergy') { const t = H.top(s, db, H.slotOf(s, a.target));
+      // nor Meowth ex and Pecharunt ex on the Bench: they never attack (a note of the group: a Darkness Energy on Meowth ex)
+      if (a.target.includes('bench') && (searchesSupporter(t) || H.pivot(t))) return true;
       return H.copySource(t) && H.refsOf(s, p).some(r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length < 2; }); }
     if (a.type !== 'bench') return false;
     const c = H.card(s, db, a.card);
@@ -97,6 +103,9 @@ export const ZOROARK = {
     // Team Rocket's Watchtower only against Colorless Pokémon with Abilities (Kangaskhan, Talonflame, Meowth…): it never touches Zoroark
     // and after Meowth ex: played first, the Stadium takes away the Ability Meowth is played for (a note of the group)
     if (c.name === "Team Rocket's Watchtower") return !tower || meowthFirst(s, db, p, H);
+    // N's PP Up gives an Energy to a Benched N's Pokémon: kept until a Zorua or a Zoroark ex on the Bench can use it, never
+    // on N's Zekrom (a note of the group: N's PP Up on Zekrom with no Zoroark left)
+    if (c.name === "N's PP Up") return !s.players[p].bench.some(sl => { const u = H.top(s, db, sl); return H.copier(u) || H.futureForms(s, db, p, u).some(H.copier); });
     // N's Castle (no Retreat Cost for N's Pokémon) is the Stadium of every other turn
     if (c.name === "N's Castle") return tower && P.hand.some(i => H.card(s, db, i).name === "Team Rocket's Watchtower");
     // Special Red Card: against a hand worth taking away (3 cards back in exchange)
