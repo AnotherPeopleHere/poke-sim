@@ -35,6 +35,8 @@ export const ZOROARK = {
       && s.players[p].bench.length < H.benchMax(s, db, p)) return 9.7;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
+    // the Energy of this turn (not attached yet) is never what Trade or Ultra Ball throws away
+    if (c.supertype === 'Energy' && /Darkness/.test(c.name) && !s.players[p].used.energy) return 8.5;
     if (c.supertype === 'Energy' && /Darkness/.test(c.name) && readyLines(s, db, p, H) < 2) return 8;
     // the cards of the knock out (Gravity Mountain, Black Belt's Training, Binding Mochi): kept for their turn, not traded away
     // Against a Pokémon that Rampaging Thunder (250) does not knock out by itself (Dragapult ex, 320) they are the knock out:
@@ -94,7 +96,11 @@ export const ZOROARK = {
       return H.copySource(t) && H.refsOf(s, p).some(r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length < 2; }); }
     // Trade (discard 1, draw 2) stops when the deck is almost over: the game was lost by having no card to draw on turn 23
     // after Trade on turn 22 drew nothing (a log of the group)
-    if (a.type === 'ability' && a.name === 'Trade') return s.players[p].deck.length <= 4;
+    // nor when the hand is just the Energy of this turn: Trade would discard it, and with it the retreat of a stuck Active
+    // (Meowth ex brought in by Boss's Orders) and the attack of a loaded Zoroark ex (a note of the group: Trade discarded the
+    // only Darkness Energy, then four turns with Meowth ex stuck in the Active Spot)
+    if (a.type === 'ability' && a.name === 'Trade') { const P = s.players[p];
+      return P.deck.length <= 4 || (!P.used.energy && P.hand.length === 1 && H.card(s, db, P.hand[0]).supertype === 'Energy'); }
     if (a.type !== 'bench') return false;
     const c = H.card(s, db, a.card);
     return searchesSupporter(c) && (stadiumIs(s, db, H, "Team Rocket's Watchtower") || !!s.players[p].used.supporter);

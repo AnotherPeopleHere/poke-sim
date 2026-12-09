@@ -113,11 +113,21 @@ test('Zoroark: N’s PP Up resta in mano senza uno Zorua in panchina, niente Ene
 
 test('Zoroark: mai Energie su Budew; Trade si ferma quando il mazzo sta finendo', () => {
   let s = start([['Dreepy', 4]], { active: ['Budew', 'Dreepy'], bench: [["N's Zorua"], []] });
-  handOf(s, 0, ['Darkness Energy']); const e = s.players[0].hand[0];
+  handOf(s, 0, ['Darkness Energy', 'Poké Pad']); const e = s.players[0].hand[0];
   assert.equal(ZOROARK.skip(s, db, 0, { type: 'attachEnergy', card: e, target: '0:active' }, H), true);     // Budew
   assert.equal(ZOROARK.skip(s, db, 0, { type: 'attachEnergy', card: e, target: '0:bench:0' }, H), false);   // Zorua
   const trade = { type: 'ability', target: '0:bench:0', name: 'Trade' };
   assert.equal(ZOROARK.skip(s, db, 0, trade, H), false);
   s.players[0].deck = s.players[0].deck.slice(0, 4);
   assert.equal(ZOROARK.skip(s, db, 0, trade, H), true);
+});
+
+test('Zoroark: con Meowth ex bloccato attivo, l’unica Energia paga la ritirata e Zoroark attacca (niente Trade prima)', () => {
+  let s = start([['Budew', 4], ['Dreepy', 4]], { active: ['Meowth ex', 'Budew'], bench: [["N's Zorua", "N's Zekrom"], ['Dreepy']] });
+  const P = s.players[0]; become(s, P.bench[0], "N's Zoroark ex");
+  handOf(s, 0, ['Darkness Energy', 'Darkness Energy', 'Darkness Energy']); P.bench[0].energy.push(P.hand.pop(), P.hand.pop());
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'ability', target: '0:bench:0', name: 'Trade' }, H), true);
+  const { moves } = turn(s), seq = moves.map(m => m.type + ':' + (m.cardName || m.name || ''));
+  assert.ok(!seq.includes('ability:Trade'), seq.join(' '));
+  assert.deepEqual(moves.filter(m => ['attachEnergy', 'retreat', 'attack'].includes(m.type)).map(m => m.type), ['attachEnergy', 'retreat', 'attack'], seq.join(' '));
 });
