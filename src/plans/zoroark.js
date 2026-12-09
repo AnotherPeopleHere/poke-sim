@@ -24,6 +24,11 @@ export const ZOROARK = {
     const zHand = s.players[p].hand.filter(i => { const h = H.card(s, db, i); return H.isBasic(h) && H.futureForms(s, db, p, h).some(H.copier); }).length;
     if (H.isBasic(c) && H.futureForms(s, db, p, c).some(H.copier) && lines(s, db, p, H) + zHand < 2) return 9.5;
     if (H.copySource(c)) return H.inPlayOf(s, db, p, H.copySource) ? 7.5 : lines(s, db, p, H) + zHand >= 1 ? 10 : 8.5;   // N's Zekrom: the damage of the deck
+    // while no Zoroark ex is loaded the deck is still setting up: Lillie's Determination (6 or 8 new cards, the Zorua and the
+    // Basic Pokémon still missing) comes before the cards of a knock out that is not there yet (a note of the group: Meowth ex
+    // took Black Belt's Training on turn 4 with no knock out on Dragapult ex in sight)
+    if (c.name === "Lillie's Determination" && !readyLines(s, db, p, H)) return 8.5;
+    if (c.name === "Black Belt's Training" && !readyLines(s, db, p, H) && !s.players[p].hand.some(i => H.card(s, db, i).name === c.name)) return 5;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     if (c.supertype === 'Energy' && /Darkness/.test(c.name) && readyLines(s, db, p, H) < 2) return 8;
@@ -57,7 +62,8 @@ export const ZOROARK = {
   spare(s, db, p, c, H) {
     const P = s.players[p], n = P.bench.length, noSource = !H.inPlayOf(s, db, p, H.copySource);
     // Meowth ex (Last-Ditch Catch, a Supporter from the deck): only with a dead hand, no Supporter to play this turn (Vinícius)
-    if (searchesSupporter(c)) return !deadHand(s, db, p, H);
+    // and never under Team Rocket's Watchtower, which takes that Ability away (see skip)
+    if (searchesSupporter(c)) return !deadHand(s, db, p, H) || stadiumIs(s, db, H, "Team Rocket's Watchtower");
     // Budew attacks from the Active Spot (Itchy Pollen): on the Bench it takes the place of a Zorua; never with a dead hand
     if (c.attacks.some(a => H.LOCK.test(a.text || '')) && (n >= 2 || deadHand(s, db, p, H))) return true;
     // the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities (one Munkidori is welcome)
@@ -71,13 +77,26 @@ export const ZOROARK = {
     return false;
   },
 
+  // moves never made: Meowth ex onto the Bench when its Ability can do nothing (Team Rocket's Watchtower in play, or the
+  // Supporter of the turn already played): there it is only two prizes for the opponent (a note of the group)
+  // N's Zekrom gets no Energy from the hand while a Zorua or a Zoroark ex still needs one for Night Joker: its own attack
+  // (Shred) knocks out nothing without a Boss's Orders, the Energy is worth more on the attacker of next turn (a note of the group)
+  skip(s, db, p, a, H) {
+    if (a.type === 'attachEnergy') { const t = H.top(s, db, H.slotOf(s, a.target));
+      return H.copySource(t) && H.refsOf(s, p).some(r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length < 2; }); }
+    if (a.type !== 'bench') return false;
+    const c = H.card(s, db, a.card);
+    return searchesSupporter(c) && (stadiumIs(s, db, H, "Team Rocket's Watchtower") || !!s.players[p].used.supporter);
+  },
+
   // cards kept in the hand for the turn they make a knock out (see finisher)
   finisher: new Set(['Gravity Mountain', "Black Belt's Training", 'Binding Mochi']),
   hold(s, db, p, c, H) {
     if (ZOROARK.finisher.has(c.name)) return true;
     const P = s.players[p], O = s.players[1 - p], tower = oppColorlessAbility(s, db, p, H);
     // Team Rocket's Watchtower only against Colorless Pokémon with Abilities (Kangaskhan, Talonflame, Meowth…): it never touches Zoroark
-    if (c.name === "Team Rocket's Watchtower") return !tower;
+    // and after Meowth ex: played first, the Stadium takes away the Ability Meowth is played for (a note of the group)
+    if (c.name === "Team Rocket's Watchtower") return !tower || meowthFirst(s, db, p, H);
     // N's Castle (no Retreat Cost for N's Pokémon) is the Stadium of every other turn
     if (c.name === "N's Castle") return tower && P.hand.some(i => H.card(s, db, i).name === "Team Rocket's Watchtower");
     // Special Red Card: against a hand worth taking away (3 cards back in exchange)
@@ -99,7 +118,8 @@ export const ZOROARK = {
   // opponent's Items (Poffin, Ultra Ball, Crushing Hammer) for a turn; worth a cheap retreat (a note of the group)
   activeBonus(s, db, p, ref, H) {
     const t = H.top(s, db, H.slotOf(s, ref));
-    if (s.turn <= 8 && t.attacks.some(a => H.LOCK.test(a.text || ''))) return 80;
+    // and later too while no Zoroark ex is ready to attack: it slows the opponent while the deck sets up again (a note of the group)
+    if ((s.turn <= 8 || !readyLines(s, db, p, H)) && t.attacks.some(a => H.LOCK.test(a.text || ''))) return 80;
   },
 
   // Binding Mochi only on a Zorua or a Zoroark ex: the attacker that plays every turn (not on N's Zekrom, a note of the group)
@@ -110,7 +130,9 @@ export const ZOROARK = {
 
   // the value of an Energy on this Pokémon: a number replaces the value of the general bot, { bonus } adds to it
   energy(s, db, p, ref, t, H) {
-    if (H.copySource(t) && ref.includes('bench')) return 0;   // N's Zekrom lends its attack: it needs no Energy
+    // N's Zekrom lends its attack: it needs no Energy, on the Bench nor in the Active Spot while a Zorua or a Zoroark ex can take
+    // it (a note of the group: a Darkness Energy on the Active Zekrom, with no Boss's Orders for a knock out)
+    if (H.copySource(t) && (ref.includes('bench') || lines(s, db, p, H))) return 0;
     if (H.pivot(t)) return 0;   // Pecharunt ex brings Zoroark in, it does not attack
     // Munkidori (one Darkness Energy for Adrena-Brain) after the first attacker: the Energy is short in this deck
     if (H.mover(t) && !H.slotOf(s, ref).energy.length && !readyLines(s, db, p, H)) return 5;
@@ -124,6 +146,10 @@ export const ZOROARK = {
 };
 
 const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Supporter/i.test(ab.text || ''));
+const stadiumIs = (s, db, H, name) => !!s.stadium && H.card(s, db, s.stadium.card).name === name;
+// Meowth ex in the hand, about to be played for its Supporter (a hand with no Supporter, a free place on the Bench)
+const meowthFirst = (s, db, p, H) => { const P = s.players[p];
+  return !P.used.supporter && P.bench.length < H.benchMax(s, db, p) && deadHand(s, db, p, H) && P.hand.some(i => searchesSupporter(H.card(s, db, i))); };
 // no Supporter to play this turn (the gusts do not count: they do not set up)
 const deadHand = (s, db, p, H) => { const P = s.players[p];
   return !P.used.supporter && !P.hand.some(i => { const c = H.card(s, db, i); return H.trainerKind(c) === 'Supporter' && !H.GUST.has(c.name); }); };

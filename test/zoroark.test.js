@@ -1,0 +1,91 @@
+// The plan of N's Zoroark ex: the notes of the group from the logs of games against the bot.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { db, list, deckOf, A, play } from './helpers.js';
+import { botMove, H } from '../src/bot.js';
+import { ZOROARK } from '../src/plans/zoroark.js';
+
+const name = (s, i) => db.get(s.instances[i]).name;
+const end = s => A(s, { type: 'endTurn' }).state;
+// the Zoroark list against a deck of the opponent; turn 3, the Zoroark player to move
+function start(opp, { active = ["N's Zorua", 'Budew'], bench = [[], []] } = {}) {
+  return end(end(play(list('zoroark').cards, deckOf(opp), { active, bench })));
+}
+// the hand of a player made of these cards (taken from the deck), the rest back into the deck
+function handOf(s, p, names) {
+  const P = s.players[p]; P.deck.push(...P.hand); P.hand = [];
+  for (const n of names) { let i = P.deck.find(x => name(s, x) === n);
+    // a card among the prizes is swapped with a card of the deck
+    if (!i) { const k = P.prizes.findIndex(x => name(s, x) === n); if (k < 0) throw new Error('nel mazzo manca ' + n); i = P.prizes[k]; P.prizes[k] = P.deck.pop(); P.deck.push(i); }
+    P.deck.splice(P.deck.indexOf(i), 1); P.hand.push(i); }
+  return s;
+}
+// a card put on a slot as its top card (an evolved Pokémon made up for the test)
+let uid = 0;
+const become = (s, sl, n) => { const i = 'z' + uid++; s.instances[i] = db.byName(n).id; sl.cards.push(i); return sl; };
+const stadium = (s, n) => { const i = 'z' + uid++; s.instances[i] = db.byName(n).id; s.stadium = { card: i, owner: 1 }; return s; };
+// the bot plays its whole turn (level 2, a short budget); every move is recorded with the names of its cards
+function turn(s, p = 0) {
+  const mem = {}, moves = [];
+  for (let k = 0; k < 80 && s.phase === 'play'; k++) {
+    const q = s.pending, who = q ? (q.type === 'choice' ? q.player : q.players[0]) : s.current;
+    if (who !== p) break;
+    const m = botMove(s, db, p, mem, { budget: 150 }); if (!m) break;
+    moves.push({ ...m, cardName: m.card ? name(s, m.card) : undefined, picksNames: m.picks ? m.picks.map(x => s.instances[x] ? name(s, x) : x) : undefined, prompt: q && q.prompt });
+    s = A(s, m).state;
+    if (m.type === 'endTurn' || m.type === 'attack') break;
+  }
+  return { s, moves };
+}
+
+test('Zoroark: Meowth ex non va in panchina sotto Team Rocket’s Watchtower (abilità spenta, solo due premi)', () => {
+  let s = start([['Mega Kangaskhan ex', 2], ['Budew', 2]], { active: ["N's Zorua", 'Mega Kangaskhan ex'] });
+  stadium(s, "Team Rocket's Watchtower"); handOf(s, 0, ['Meowth ex', 'Darkness Energy']);
+  const { moves } = turn(s);
+  assert.ok(!moves.some(m => m.type === 'bench' && m.cardName === 'Meowth ex'), JSON.stringify(moves.map(m => m.type + ':' + (m.cardName || ''))));
+});
+
+test('Zoroark: Meowth ex mai dopo l’Aiuto del turno; Watchtower aspetta Meowth quando serve', () => {
+  let s = start([['Mega Kangaskhan ex', 2], ['Budew', 2]], { active: ["N's Zorua", 'Mega Kangaskhan ex'] });
+  handOf(s, 0, ["Team Rocket's Watchtower", 'Meowth ex', 'Darkness Energy']);
+  const P = s.players[0], meowth = P.hand.find(i => name(s, i) === 'Meowth ex'), tower = db.byName("Team Rocket's Watchtower");
+  // a hand with no Supporter: Meowth ex is played for one, so the Stadium waits (it would take its Ability away)
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'bench', card: meowth }, H), false);
+  assert.equal(ZOROARK.hold(s, db, 0, tower, H), true);
+  // the Supporter of the turn played (the log: Watchtower, Judge, then Meowth ex): Meowth ex stays in the hand, the Stadium goes
+  P.used.supporter = true;
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'bench', card: meowth }, H), true);
+  assert.equal(ZOROARK.hold(s, db, 0, tower, H), false);
+});
+
+test('Zoroark: senza uno Zoroark carico Lillie’s Determination vale più di Black Belt’s Training', () => {
+  let s = start([['Dreepy', 4], ['Dragapult ex', 2], ['Budew', 2]], { active: ["N's Zorua", 'Dreepy'] });
+  become(s, s.players[1].active, 'Drakloak'); become(s, s.players[1].active, 'Dragapult ex');
+  handOf(s, 0, ['Meowth ex', 'Darkness Energy', "N's PP Up", 'Night Stretcher', 'Poké Pad']);
+  const w = n => ZOROARK.want(s, db, 0, db.byName(n), H);
+  assert.ok(w("Lillie's Determination") > w("Black Belt's Training"), `${w("Lillie's Determination")} contro ${w("Black Belt's Training")}`);
+  // with a Zoroark ex loaded the knock out is near: the order goes back to the plan of before
+  const z = s.players[0].active; become(s, z, "N's Zoroark ex"); handOf(s, 0, ['Darkness Energy', 'Darkness Energy']);
+  z.energy.push(...s.players[0].hand.splice(0, 2));
+  assert.equal(w("Lillie's Determination"), undefined);
+});
+
+test('Zoroark: l’Energia va su Zorua, non sul N’s Zekrom attivo', () => {
+  // as in the log (turn 6): the Zorua on the Bench already has one Energy, N's Zekrom in the Active Spot has none
+  let s = start([['Budew', 4]], { active: ["N's Zekrom", 'Budew'], bench: [["N's Zorua"], []] });
+  handOf(s, 0, ['Darkness Energy', 'Darkness Energy']); const P = s.players[0], e = P.hand.pop(); P.bench[0].energy.push(e);
+  const { moves } = turn(s);
+  const at = moves.find(m => m.type === 'attachEnergy');
+  assert.ok(at, 'ha assegnato l’Energia');
+  assert.equal(at.target, '0:bench:0');
+});
+
+test('Zoroark: Budew resta prezioso come attivo anche dopo il turno 8, finché nessuno Zoroark è pronto', () => {
+  let s = start([['Budew', 4]], { active: ["N's Zorua", 'Budew'], bench: [['Budew'], []] });
+  s.turn = 10;
+  assert.equal(ZOROARK.activeBonus(s, db, 0, '0:bench:0', H), 80);
+  // a Zoroark ex loaded and ready: Budew goes back to an ordinary Pokémon
+  const z = s.players[0].active; become(s, z, "N's Zoroark ex"); handOf(s, 0, ['Darkness Energy', 'Darkness Energy']);
+  z.energy.push(...s.players[0].hand.splice(0, 2));
+  assert.equal(ZOROARK.activeBonus(s, db, 0, '0:bench:0', H), undefined);
+});

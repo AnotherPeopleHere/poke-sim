@@ -462,6 +462,7 @@ function turn(s, db, p, mem) {
   }
   function energyMove() {
     const energies = handOf(c => isEnergy(c)); if (!energies.length) return null;
+    const barred = (i, target) => !!(pl && pl.skip && pl.skip(s, db, p, { type: 'attachEnergy', card: i, target }, H));   // the plan never puts it there
     // an attack this turn: the Energy on the Active, or on a Benched Pokémon that then takes its place
     if (myAct && oppAct && !bestAttack(s, db, p, myAct, oppAct)) {
       const kinds = [...new Map(energies.map(i => [card(s, db, i).name, i])).values()];
@@ -469,7 +470,7 @@ function turn(s, db, p, mem) {
       const canSwitch = t => !t.players[p].used.retreat && retreatCost(t, db, t.players[p].active) <= t.players[p].active.energy.length
         || handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher').length > 0;
       let best = null;
-      const consider = (i, target, ready) => { const t = after({ type: 'attachEnergy', card: i, target }); if (!t) return;
+      const consider = (i, target, ready) => { if (barred(i, target)) return; const t = after({ type: 'attachEnergy', card: i, target }); if (!t) return;
         for (const r of ready(t)) { const b = bestAttack(t, db, p, r, oppAct); if (b && (!best || b.score > best.score)) best = { score: b.score, i, target }; } };
       for (const i of kinds) {
         consider(i, myAct, () => [myAct]);
@@ -482,13 +483,13 @@ function turn(s, db, p, mem) {
     if (myAct && oppAct && !P.used.retreat && !bestAttack(s, db, p, myAct, oppAct) && retreatCost(s, db, P.active) > P.active.energy.length && !handOf(c => SWITCH.has(c.name) && trainerKind(c) === 'Item' && c.name !== 'Prime Catcher').length
       && P.bench.some((_, k) => bestAttack(s, db, p, `${p}:bench:${k}`, oppAct))) {
       const cheap = [...energies].sort((a, b) => want(s, db, p, a) - want(s, db, p, b))[0];
-      const a = once(`enr:${cheap}`, { type: 'attachEnergy', card: cheap, target: myAct }); if (a) return a; }
+      const a = !barred(cheap, myAct) && once(`enr:${cheap}`, { type: 'attachEnergy', card: cheap, target: myAct }); if (a) return a; }
     let best = null;
     const seen = new Set();
     for (const i of energies) { const en = card(s, db, i); if (seen.has(en.name)) continue; seen.add(en.name);
-      for (const r of refsOf(s, p)) { const sc = energyGain(s, db, p, r, i); if (!best || sc > best.sc) best = { i, r, sc }; } }
+      for (const r of refsOf(s, p)) { if (barred(i, r)) continue; const sc = energyGain(s, db, p, r, i); if (!best || sc > best.sc) best = { i, r, sc }; } }
     if (!best) return null;
-    if (best.sc <= 0) { const r = refsOf(s, p).sort((a, b) => potential(s, db, p, top(s, db, slotOf(s, b))) - potential(s, db, p, top(s, db, slotOf(s, a))))[0]; best = { i: energies[0], r }; }
+    if (best.sc <= 0) { const r = refsOf(s, p).filter(r => !barred(energies[0], r)).sort((a, b) => potential(s, db, p, top(s, db, slotOf(s, b))) - potential(s, db, p, top(s, db, slotOf(s, a))))[0]; best = { i: energies[0], r }; }
     return once(`en:${best.i}:${best.r}`, { type: 'attachEnergy', card: best.i, target: best.r });
   }
   function gust() {
@@ -626,7 +627,9 @@ function candidates(s, db, p) {
   const pl = planOf(s, db, p), held = a => a.type === 'playTrainer' && pl && pl.hold && pl.hold(s, db, p, card(s, db, a.card), H);
   // nor a second copy of what the plan keeps once in play (Pecharunt ex for N's Zoroark: a note of the group)
   const kept = a => a.type === 'bench' && pl && pl.pivot1 && pl.pivot1(s, db, p, card(s, db, a.card), H);
-  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && legal(s, db, a));
+  // and the moves the plan never makes (Meowth ex onto the Bench when its Ability can do nothing: a note of the group)
+  const never = a => pl && pl.skip && pl.skip(s, db, p, a, H);
+  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && !never(a) && legal(s, db, a));
   if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }
@@ -714,7 +717,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
+export const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
