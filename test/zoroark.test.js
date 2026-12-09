@@ -110,3 +110,14 @@ test('Zoroark: N’s PP Up resta in mano senza uno Zorua in panchina, niente Ene
   s = start([['Drilbur', 4]], { active: ['Pecharunt ex', 'Drilbur'], bench: [["N's Zekrom", "N's Zorua"], []] });
   assert.equal(ZOROARK.hold(s, db, 0, pp, H), false);
 });
+
+test('Zoroark: mai Energie su Budew; Trade si ferma quando il mazzo sta finendo', () => {
+  let s = start([['Dreepy', 4]], { active: ['Budew', 'Dreepy'], bench: [["N's Zorua"], []] });
+  handOf(s, 0, ['Darkness Energy']); const e = s.players[0].hand[0];
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'attachEnergy', card: e, target: '0:active' }, H), true);     // Budew
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'attachEnergy', card: e, target: '0:bench:0' }, H), false);   // Zorua
+  const trade = { type: 'ability', target: '0:bench:0', name: 'Trade' };
+  assert.equal(ZOROARK.skip(s, db, 0, trade, H), false);
+  s.players[0].deck = s.players[0].deck.slice(0, 4);
+  assert.equal(ZOROARK.skip(s, db, 0, trade, H), true);
+});

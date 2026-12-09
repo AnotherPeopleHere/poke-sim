@@ -365,7 +365,8 @@ function turn(s, db, p, mem) {
   // with few cards left in the deck, nothing that would leave it almost empty (only the number of cards is looked at: it is public)
   const thin = a => { if (P.deck.length > 12 || !['ability', 'playTrainer', 'useStadium'].includes(a.type)) return false;
     try { const n = apply(s, a, db).state.players[p].deck.length; return n < P.deck.length && n < 4; } catch (e) { return false; } };
-  const once = (key, a) => { if (tried[key]) return null; tried[key] = 1; return legal(s, db, a) && !thin(a) ? a : null; };
+  // every move of the rules of thumb also passes the moves the plan never makes (plans/: skip)
+  const once = (key, a) => { if (tried[key]) return null; tried[key] = 1; return legal(s, db, a) && !thin(a) && !(pl && pl.skip && pl.skip(s, db, p, a, H)) ? a : null; };
   const handOf = f => P.hand.filter(i => f(card(s, db, i), i));
   const myAct = P.active ? `${p}:active` : null, oppAct = O.active ? `${other(p)}:active` : null;
   const pl = planOf(s, db, p);

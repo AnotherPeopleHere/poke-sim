@@ -87,9 +87,14 @@ export const ZOROARK = {
   // (Shred) knocks out nothing without a Boss's Orders, the Energy is worth more on the attacker of next turn (a note of the group)
   skip(s, db, p, a, H) {
     if (a.type === 'attachEnergy') { const t = H.top(s, db, H.slotOf(s, a.target));
+      // never on Budew: Itchy Pollen costs nothing and it retreats for free (a note of the group)
+      if (t.attacks.some(x => H.LOCK.test(x.text || ''))) return true;
       // nor Meowth ex and Pecharunt ex on the Bench: they never attack (a note of the group: a Darkness Energy on Meowth ex)
       if (a.target.includes('bench') && (searchesSupporter(t) || H.pivot(t))) return true;
       return H.copySource(t) && H.refsOf(s, p).some(r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length < 2; }); }
+    // Trade (discard 1, draw 2) stops when the deck is almost over: the game was lost by having no card to draw on turn 23
+    // after Trade on turn 22 drew nothing (a log of the group)
+    if (a.type === 'ability' && a.name === 'Trade') return s.players[p].deck.length <= 4;
     if (a.type !== 'bench') return false;
     const c = H.card(s, db, a.card);
     return searchesSupporter(c) && (stadiumIs(s, db, H, "Team Rocket's Watchtower") || !!s.players[p].used.supporter);
