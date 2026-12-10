@@ -579,3 +579,30 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .stadium-bg::after{background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--bg) 45%,transparent) 0%,color-mix(in srgb,var(--bg) 82%,transparent) 70%,var(--bg) 100%)}
 :root:not([data-theme="dark"]) .stadium-art{opacity:.26}
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .stadium-art{opacity:.34} }
+
+/* ===== The playmat: each half of the table is the mat of its player, in the colour of its side (blue, red), with the zones
+   printed on it (Active, Bench), a big Poké Ball in the middle and a line between the two mats ===== */
+.half[data-p="0"]{--side:var(--me)} .half[data-p="1"]{--side:var(--opp)}
+.half .field{position:relative;margin:2px 8px;padding:3px 0;border-radius:24px;overflow:hidden;isolation:isolate;
+  border:2px solid color-mix(in srgb,var(--side) 32%,var(--mat-line));
+  background:
+    radial-gradient(circle at 50% 50%,transparent 0 58px,color-mix(in srgb,var(--side) 16%,transparent) 58px 64px,transparent 64px),
+    linear-gradient(to bottom,transparent calc(50% - 3px),color-mix(in srgb,var(--side) 12%,transparent) calc(50% - 3px) calc(50% + 3px),transparent calc(50% + 3px)),
+    repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,var(--side) 4%,transparent) 9px 10px),
+    radial-gradient(130% 90% at 50% 50%,color-mix(in srgb,var(--side) 12%,var(--mat)),var(--mat))}
+.half.top .field{margin-bottom:2px} .half.bottom .field{margin-top:2px}
+/* the printed zones: the Active outlined in the colour of the side, the empty places marked */
+.slot.big.empty{border:2px solid color-mix(in srgb,var(--side) 45%,var(--mat-line));border-radius:10px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--side) 7%,transparent)}
+.slot.big.empty::after{content:'Attivo';font:800 10px var(--display);letter-spacing:.22em;text-transform:uppercase;color:color-mix(in srgb,var(--side) 60%,var(--muted));transform:rotate(-90deg)}
+.bench > .slot:empty{display:grid;place-items:center;border-radius:8px}
+.bench > .slot:empty::after{content:'';width:22px;height:22px;border-radius:50%;opacity:.5;
+  background:linear-gradient(to bottom,transparent 45%,color-mix(in srgb,var(--side) 55%,var(--muted)) 45% 55%,transparent 55%),radial-gradient(circle,transparent 0 3px,color-mix(in srgb,var(--side) 55%,var(--muted)) 3px 5px,transparent 5px);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--side) 55%,var(--muted))}
+.prizes .pl,.piles .pl{font:800 9.5px var(--display);letter-spacing:.16em;text-transform:uppercase;color:color-mix(in srgb,var(--side) 55%,var(--muted))}
+/* the line between the two mats, under the bar of the turn */
+.field-all{position:relative}
+.mid{position:relative;z-index:1}
+/* computer: the size of the cards from the height of the screen, with the room the mats, the bars and the hand take around them
+   (the whole table, bar of controls included, stays on screen: before, at 900 px of height, it went 46 px past the bottom) */
+@media (min-width:1100px){ :root{--ch:clamp(60px,calc((100dvh - 395px)/6.1),128px)} }

@@ -622,8 +622,8 @@ function render() {
     : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
-    ? `<section class="half top">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p)}</div>${pilesDesk(s, p)}</div></section>`
-    : `<section class="half bottom"><div class="field">${prizesDesk(s, p)}<div class="center">${actRow(s, p)}${bench(s, p)}</div>${pilesDesk(s, p)}</div>${bar(s, p)}</section>`;
+    ? `<section class="half top" data-p="${p}">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p)}</div>${pilesDesk(s, p)}</div></section>`
+    : `<section class="half bottom" data-p="${p}"><div class="field">${prizesDesk(s, p)}<div class="center">${actRow(s, p)}${bench(s, p)}</div>${pilesDesk(s, p)}</div>${bar(s, p)}</section>`;
   const turned = ui.lastBottom != null && ui.lastBottom !== hp; ui.lastBottom = hp;
   const keepScroll = $('.logpanel') ? $('.logpanel').scrollTop : 0;
   const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" aria-hidden="true"><img class="stadium-art" src="${esc(st.imageBig || st.image)}" alt=""></div>` : '';
