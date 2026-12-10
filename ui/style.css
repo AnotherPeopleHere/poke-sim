@@ -583,14 +583,22 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 /* ===== The playmat: each half of the table is the mat of its player, in the colour of its side (blue, red), with the zones
    printed on it (Active, Bench), a big Poké Ball in the middle and a line between the two mats ===== */
 .half[data-p="0"]{--side:var(--me)} .half[data-p="1"]{--side:var(--opp)}
-.half .field{position:relative;margin:2px 8px;padding:3px 0;border-radius:24px;overflow:hidden;isolation:isolate;
-  border:2px solid color-mix(in srgb,var(--side) 32%,var(--mat-line));
+/* one mat for the whole field: the two sides in the colour of their player, a big Poké Ball in the middle with the line
+   of the half under the bar of the turn. A Stadium in play shows through the mat: it changes the ground of the whole field */
+.field-all{display:block;flex:none;position:relative;margin:2px 8px;border-radius:26px;overflow:hidden;isolation:isolate;
+  border:2px solid var(--mat-line);background:var(--mat)}
+.field-all::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;
   background:
-    radial-gradient(circle at 50% 50%,transparent 0 58px,color-mix(in srgb,var(--side) 16%,transparent) 58px 64px,transparent 64px),
-    linear-gradient(to bottom,transparent calc(50% - 3px),color-mix(in srgb,var(--side) 12%,transparent) calc(50% - 3px) calc(50% + 3px),transparent calc(50% + 3px)),
-    repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,var(--side) 4%,transparent) 9px 10px),
-    radial-gradient(130% 90% at 50% 50%,color-mix(in srgb,var(--side) 12%,var(--mat)),var(--mat))}
-.half.top .field{margin-bottom:2px} .half.bottom .field{margin-top:2px}
+    radial-gradient(circle at 50% 50%,transparent 0 96px,color-mix(in srgb,var(--fg) 9%,transparent) 96px 104px,transparent 104px),
+    radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--fg) 5%,transparent) 0 30px,transparent 30px),
+    linear-gradient(to bottom,transparent calc(50% - 4px),color-mix(in srgb,var(--fg) 8%,transparent) calc(50% - 4px) calc(50% + 4px),transparent calc(50% + 4px)),
+    repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,var(--fg) 3%,transparent) 9px 10px)}
+.field-all > .half,.field-all > .mid{position:relative;z-index:1}
+.half{background:linear-gradient(var(--tint-dir,to bottom),color-mix(in srgb,var(--side) 14%,transparent),transparent 85%)}
+.half.top{--tint-dir:to bottom} .half.bottom{--tint-dir:to top}
+.half .field{padding:2px 0}
+.mid{margin:4px 10px}
+.board:has(.stadium-bg) .field-all{background:color-mix(in srgb,var(--mat) 55%,transparent)}
 /* the printed zones: the Active outlined in the colour of the side, the empty places marked */
 .slot.big.empty{border:2px solid color-mix(in srgb,var(--side) 45%,var(--mat-line));border-radius:10px;display:grid;place-items:center;
   background:color-mix(in srgb,var(--side) 7%,transparent)}
@@ -600,9 +608,13 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
   background:linear-gradient(to bottom,transparent 45%,color-mix(in srgb,var(--side) 55%,var(--muted)) 45% 55%,transparent 55%),radial-gradient(circle,transparent 0 3px,color-mix(in srgb,var(--side) 55%,var(--muted)) 3px 5px,transparent 5px);
   box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--side) 55%,var(--muted))}
 .prizes .pl,.piles .pl{font:800 9.5px var(--display);letter-spacing:.16em;text-transform:uppercase;color:color-mix(in srgb,var(--side) 55%,var(--muted))}
-/* the line between the two mats, under the bar of the turn */
-.field-all{position:relative}
-.mid{position:relative;z-index:1}
 /* computer: the size of the cards from the height of the screen, with the room the mats, the bars and the hand take around them
    (the whole table, bar of controls included, stays on screen: before, at 900 px of height, it went 46 px past the bottom) */
 @media (min-width:1100px){ :root{--ch:clamp(60px,calc((100dvh - 395px)/6.1),128px)} }
+/* phone: the mat around the field (border and margins) is part of the room taken around the cards */
+@media (max-width:1099px){ :root{--ch:clamp(40px,calc((100dvh - var(--hh) - 352px)/4.9),92px)} }
+/* very short screens (an old iPhone SE, 568 px): the mat without its border and margins, smaller cards, everything on screen */
+@media (max-width:1099px) and (max-height:620px){
+  :root{--hh:68px;--ch:clamp(30px,calc((100dvh - var(--hh) - 330px)/4.9),92px)}
+  .field-all{margin:0;border-width:0;border-radius:0}
+}
