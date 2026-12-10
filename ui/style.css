@@ -1,7 +1,18 @@
-/* The table of the simulator, in the style of Poke Report (dark, yellow accent). Phone first. */
-:root{--bg:#0f1117;--panel:#1b1f2a;--sunk:#141821;--line:#2a2f3d;--fg:#eef0f4;--muted:#8e95a6;--accent:#f4c94a;--accent-fg:#1b1606;
-  --ok:#2fae6b;--bad:#e0505e;--opp:#e0505e;--me:#4a9df4;--display:Outfit,'Trebuchet MS',sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
-  --cw:62px;--ch:86px;--aw:96px;--ah:134px}
+/* The table of the simulator, in the style of Poke Report (the Pokédex look): light or dark as the site (the choice saved
+   in Poke Report, or the system), red as the colour of the site, yellow for the main action. Phone first. */
+:root{--bg:#e9ecf2;--panel:#ffffff;--sunk:#f1f3f7;--line:#dfe3ea;--edge:#d3d8e2;--fg:#1b1e28;--muted:#5f6678;
+  --accent:#dc2a3a;--accent-2:#b51d2c;--accent-soft:#fde4e6;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#c79c00;--yel-fg:#3b2d00;
+  --ok:#1f8054;--bad:#c62d3a;--opp:#d3303f;--me:#2b7fd4;--mat:#dfe4ec;--mat-line:#c3cad6;--scrim:rgba(23,26,36,.45);
+  --display:Outfit,'Trebuchet MS',sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
+  --cw:62px;--ch:86px;--aw:96px;--ah:134px;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12141b;--panel:#1d2029;--sunk:#252935;--line:#2c3140;--edge:#0a0b10;--fg:#eceef4;--muted:#9aa1b5;
+  --accent:#e5394a;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
+  --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12141b;--panel:#1d2029;--sunk:#252935;--line:#2c3140;--edge:#0a0b10;--fg:#eceef4;--muted:#9aa1b5;
+  --accent:#e5394a;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
+  --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 Inter,system-ui,sans-serif;overscroll-behavior:none}
@@ -514,3 +525,57 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .plan-tag{display:inline-block;font-size:10.5px!important;font-weight:700;line-height:1.1;letter-spacing:.02em;padding:3px 7px;border-radius:99px;border:1px solid var(--accent);color:var(--accent);background:transparent;white-space:nowrap;margin:2px 0}
 .plan-tag.pro{background:var(--accent);color:var(--accent-fg)}
 .dt-n .plan-tag{margin:3px 0 1px}
+
+/* ===== The Pokédex look of Poke Report =====
+   Raised surfaces and buttons (a 2px border and a solid edge under them), red for what is chosen, yellow for the main action,
+   the red device bar at the top of the start screen and a red bar of controls at the bottom of the table. */
+.btn{border-width:2px;border-radius:12px;box-shadow:0 2px 0 var(--edge);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(2px);box-shadow:none}
+.btn.p{background:var(--yel);border-color:var(--yel);color:var(--yel-fg);box-shadow:0 3px 0 var(--yel-2)}
+.btn.small{border-radius:10px}
+.seg{border-width:2px;border-radius:12px;padding:3px}
+.seg button{border-radius:9px}
+.seg button[aria-pressed="true"],.handlab .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);box-shadow:0 2px 0 var(--accent-2)}
+.picker,.vs-card,.lvl,.mid,.dtile,.resume{border-width:2px;box-shadow:0 4px 0 var(--edge)}
+.picker{border-radius:20px;position:relative;padding-top:20px}
+.picker::before{content:'';position:absolute;top:0;left:20px;right:20px;height:6px;border-radius:0 0 6px 6px;background:var(--accent)}
+.pk-h b{font-weight:900}
+.vs-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 4px 0 var(--edge)}
+.vs-vs{background:linear-gradient(180deg,var(--fg),var(--muted));-webkit-background-clip:text;background-clip:text}
+.start .go{box-shadow:0 4px 0 var(--yel-2),0 8px 24px color-mix(in srgb,var(--yel) 30%,transparent)}
+
+/* the theme: three choices with an icon (the names on the computer and in the menu) */
+.theme-seg button{display:inline-flex;align-items:center;gap:6px;padding:6px 9px}
+.theme-seg svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.theme-seg:not(.wide) span{display:none}
+.theme-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 2px;font-weight:700}
+.theme-row .seg{flex:1;justify-content:stretch} .theme-row .seg button{flex:1;justify-content:center}
+
+/* the red device bar at the top of the start screen */
+.start{padding-top:0}
+.start .st-h{position:relative;margin:0 -16px 18px;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 22px;background:var(--accent);color:#fff;
+  border-radius:0 0 26px 26px;box-shadow:inset 0 -6px 0 var(--accent-2)}
+.start .st-h h1{color:#fff;font-weight:900;letter-spacing:-.02em}
+.start .st-h .sub{color:rgba(255,255,255,.88)}
+.start .st-h .back-pr,.start .st-h .st-bug{color:#fff;opacity:.92} .start .st-h .back-pr:hover,.start .st-h .st-bug:hover{color:#fff;opacity:1}
+.start .st-h .theme-seg{background:rgba(0,0,0,.16);border-color:transparent}
+.start .st-h .theme-seg button{color:#fff}
+.start .st-h .theme-seg button[aria-pressed="true"]{background:#fff;color:var(--accent-2);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.start .st-h .st-help{background:#fff;color:var(--accent);border:0;box-shadow:0 2px 0 var(--accent-2)}
+.start .st-h .resume{background:#fff;color:#1b1e28;border-color:transparent;box-shadow:0 3px 0 var(--accent-2)}
+.start .st-h .resume small{color:#5f6678}
+@media (min-width:1000px){ .start .st-h{margin:0 0 18px;border-radius:0 0 26px 26px} }
+
+/* the table: a light or dark mat, the bar of controls in red */
+.table,.board{background:var(--bg)}
+.tb{background:var(--accent);border-top:0;box-shadow:inset 0 5px 0 var(--accent-2)}
+.tb .btn:not(.p){background:rgba(255,255,255,.16);border-color:transparent;color:#fff;box-shadow:0 2px 0 var(--accent-2)}
+.tb .btn[disabled]{opacity:.45}
+.tb .lg em{background:rgba(255,255,255,.25);color:#fff}
+/* the empty places of the mat (Bench, Active, prizes, Stadium) readable in both themes */
+.slot,.slot.big.empty,.stadium.empty,.back.gone{border-color:var(--mat-line);border-width:1.5px}
+.slot{background:color-mix(in srgb,var(--panel) 45%,transparent)}
+/* the Stadium behind the table: a veil of the colour of the theme, so the names and the counters stay readable */
+.stadium-bg::after{background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--bg) 45%,transparent) 0%,color-mix(in srgb,var(--bg) 82%,transparent) 70%,var(--bg) 100%)}
+:root:not([data-theme="dark"]) .stadium-art{opacity:.26}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .stadium-art{opacity:.34} }

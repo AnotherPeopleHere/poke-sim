@@ -314,6 +314,15 @@ const problemsOf = d => !d ? 'Scegli un mazzo' : [d.cards.length !== 60 ? `${d.c
 // the archetype plan of a deck (src/plans): the bot plays it its own way. A small mark on the tiles and on the card of the bot
 const planOfDeck = d => d && d.cards.length ? planFor(new Set(d.cards.map(id => (db.get(id) || {}).name))) : null;
 const planTag = d => { const pl = planOfDeck(d); return pl ? `<span class="plan-tag ${pl.status}" title="${esc(pl.status === 'pro' ? 'Il bot gioca questo mazzo con un piano completo, scritto da guide e giocatori top' : 'Il bot gioca questo mazzo con un piano dedicato, ancora in sviluppo')}">${pl.status === 'pro' ? 'Piano pro' : 'Piano in sviluppo'}</span>` : ''; };
+/* the theme: light, dark or the one of the system, shared with Poke Report (same site: the same saved choice, hub.theme) */
+const THEMES = [['light', 'Chiaro', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>'],
+  ['system', 'Sistema', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></svg>'],
+  ['dark', 'Scuro', '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>']];
+const themeGet = () => { try { return JSON.parse(localStorage.getItem('hub.theme') || '"system"') || 'system'; } catch (e) { return 'system'; } };
+function themeSet(t) { try { localStorage.setItem('hub.theme', JSON.stringify(t)); } catch (e) { }
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); }
+const themeSeg = cls => { const now = themeGet(); return `<span class="seg theme-seg ${cls || ''}" role="group" aria-label="Tema">${THEMES.map(([k, l, ic]) =>
+  `<button type="button" data-do="theme" data-theme="${k}" aria-pressed="${now === k}" title="Tema: ${l}" aria-label="Tema ${l}">${ic}<span>${l}</span></button>`).join('')}</span>`; };
 function renderStart() {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
   const A = allDecks(), side = ui.side || 0;
@@ -342,7 +351,7 @@ function renderStart() {
        <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools"><button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
+    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools">${themeSeg()}<button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
     ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report) · conosce il tuo archetipo, come nel giorno 2 di un torneo</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
       `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
@@ -914,7 +923,8 @@ function menuSheet() {
     <button type="button" class="btn full p" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
     <button type="button" class="btn full" data-do="restart">Nuova partita</button>
-    <button type="button" class="btn full" data-do="bug">Segnala un problema</button></div>
+    <button type="button" class="btn full" data-do="bug">Segnala un problema</button>
+    <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div></div>
     <p class="calc">La partita si salva da sola su questo dispositivo, registro e note compresi. “Salva la partita” crea un file da riaprire qui (anche su un altro dispositivo); “Esporta il registro” crea un testo da leggere o mandare.</p>`, 'menu');
 }
 
@@ -1010,6 +1020,7 @@ document.addEventListener('click', e => {
   if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
+  if (k === 'theme') { themeSet(d.dataset.theme); return G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
   if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
