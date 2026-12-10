@@ -920,14 +920,104 @@ function exportSheet() {
     <p class="calc">Il testo si incolla dove vuoi (WhatsApp, note, email). Per riaprire la partita nel simulatore usa invece “Salva la partita” dal menu ⋯.</p>
     <pre class="logpre">${esc(logText())}</pre>`, 'export');
 }
+/* the report of the game to print or save as PDF: who played what, the result, the numbers, the race of the prizes turn by
+   turn, the key moments (knock outs and notes), then the whole log turn by turn in the colours of the players */
+function gameReport() {
+  const line = G.line(), ids = line.all, end = G.stateAt(ids[ids.length - 1]);
+  const ini = ids.map(id => G.stateAt(id)).find(x => x.phase === 'play');
+  const abs = u => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
+  const players = [0, 1].map(p => { const cards = (G.setup.decks || [])[p] || [];
+    const spr = cards.length ? deckSprites(cards).map(c => spriteUrl(c)).filter(Boolean).map(abs) : [];
+    return { name: nameOf(p), deck: meta.decks[p] || '', spr, taken: 6 - end.players[p].prizes.length, kos: 0 }; });
+  const turns = [], keys = [], race = []; let cur = null, nNotes = 0;
+  ids.forEach((id, k) => {
+    if (!k) return;
+    const n = G.nodes[id], before = G.stateAt(n.parent), after = G.stateAt(id);
+    const key = before.phase === 'play' ? `t${before.turn}` : 'setup';
+    if (!cur || cur.key !== key) { cur = { key, turn: before.phase === 'play' ? before.turn : 0, p: before.phase === 'play' ? before.current : null, rows: [] }; turns.push(cur); }
+    const ko = n.log.filter(l => / va KO/.test(l));
+    ko.forEach(l => { const who = players.findIndex(pl => l.includes(` di ${pl.name} va KO`)); if (who >= 0) players[1 - who].kos++; keys.push({ kind: 'ko', turn: cur.turn, p: who >= 0 ? 1 - who : cur.p, text: l }); });
+    if (n.note) { nNotes++; keys.push({ kind: 'note', turn: cur.turn, p: cur.p, text: n.note, move: n.log[0] || '' }); }
+    cur.rows.push({ k, lines: n.log, ko: ko.length > 0, prize: n.log.some(l => /prende \d+ prem/.test(l)), note: n.note || '', branch: G.children(n.parent).length > 1 });
+    if (after.phase === 'play' || after.phase === 'over') { const last = race[race.length - 1], t = after.phase === 'over' ? (last ? last.t : 1) : after.turn;
+      const pt = { t, a: 6 - after.players[0].prizes.length, b: 6 - after.players[1].prizes.length };
+      if (last && last.t === pt.t) Object.assign(last, pt); else race.push(pt); }
+  });
+  const result = end.phase === 'over' ? (end.winner == null ? { text: 'Pareggio', why: end.reason, p: null } : { text: `${end.players[end.winner].name} vince`, why: end.reason, p: end.winner })
+    : { text: 'Partita in corso', why: `${ids.length - 1} mosse finora`, p: null };
+  return { players, result, first: ini ? ini.first : null, turns, keys, race, nNotes, nTurns: end.turn || 0, moves: ids.length - 1 };
+}
+// the race of the prizes as a small chart: prizes taken by each player at the end of every turn
+function raceSvg(race) {
+  if (race.length < 2) return '';
+  const W = 640, H = 150, L = 28, R = 10, T = 10, B = 24, maxT = race[race.length - 1].t, minT = race[0].t;
+  const x = t => L + (W - L - R) * (maxT === minT ? 0 : (t - minT) / (maxT - minT)), y = v => T + (H - T - B) * (1 - v / 6);
+  const path = k => race.map((r, i) => `${i ? 'L' : 'M'}${x(r.t).toFixed(1)},${y(r[k]).toFixed(1)}`).join(' ');
+  const grid = [0, 2, 4, 6].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 8}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}</text>`).join('');
+  const ticks = [...new Set(race.map(r => r.t))].filter((t, i, a) => a.length < 14 || i % 2 === 0).map(t => `<text x="${x(t)}" y="${H - 6}" class="ax" text-anchor="middle">${t}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="race" role="img" aria-label="Premi presi turno per turno">${grid}${ticks}
+    <path d="${path('a')}" class="la"/><path d="${path('b')}" class="lb"/></svg>`;
+}
 function printLog() {
   const w = open('', '_blank'); if (!w) return toast('Il browser ha bloccato la finestra di stampa', true);
-  const L = logText().split('\n');
-  const body = L.map(l => /^(TURNO|PREPARAZIONE)/.test(l) ? `<h2>${esc(l)}</h2>` : /✎ NOTA/.test(l) ? `<p class="note">${esc(l.trim())}</p>` : /⑂/.test(l) ? `<p class="br">${esc(l.trim())}</p>` : l ? `<p>${esc(l)}</p>` : '').join('');
-  w.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Registro · ${esc(meta.decks.join(' vs '))}</title><style>
-    body{font:14px/1.45 system-ui,sans-serif;color:#111;max-width:760px;margin:24px auto;padding:0 16px}h2{font-size:13px;letter-spacing:.06em;color:#555;border-top:1px solid #ddd;padding-top:10px;margin:18px 0 6px}
-    p{margin:2px 0;white-space:pre-wrap}p.note{background:#fff6d6;border-left:4px solid #e0b000;padding:4px 8px;font-style:italic;margin:4px 0}p.br{color:#777;font-size:12px}
-    p:first-child{font-weight:800;font-size:18px}</style></head><body>${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  const r = gameReport(), P = r.players, side = p => p === 0 ? 'a' : p === 1 ? 'b' : 'n';
+  const date = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+  const who = p => p == null ? '' : `<span class="who ${side(p)}">${esc(P[p].name)}</span>`;
+  const deckBox = p => `<div class="deck ${side(p)}"><div class="spr">${P[p].spr.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>
+    <div><small>${p === 0 ? 'Blu' : 'Rosso'}${r.first === p ? ' · inizia' : ''}</small><b>${esc(P[p].name)}</b><span>${esc(P[p].deck)}</span></div></div>`;
+  const stats = [['Turni', r.nTurns], ['Premi presi', `${P[0].taken} – ${P[1].taken}`], ['KO', `${P[0].kos} – ${P[1].kos}`], ['Mosse', r.moves], ['Note', r.nNotes]];
+  const keys = r.keys.map(k => k.kind === 'ko' ? `<li class="ko"><span class="t">T${k.turn}</span>${who(k.p)}<span>${esc(k.text)}</span></li>`
+    : `<li class="nt"><span class="t">T${k.turn}</span>${who(k.p)}<span><b>✎ ${esc(k.text)}</b><small>${esc(k.move)}</small></span></li>`).join('');
+  const turns = r.turns.map(t => `<section class="turn ${side(t.p)}"><h3>${t.turn ? `Turno ${t.turn}` : 'Preparazione'}${t.p != null ? ` · ${esc(P[t.p].name)}` : ''}</h3>
+    ${t.rows.map(x => `<div class="row${x.ko ? ' ko' : ''}${x.prize ? ' pz' : ''}"><span class="k">${x.k}</span><div>${x.lines.map((l, i) => `<p${i ? ' class="sub"' : ''}>${esc(l)}</p>`).join('')}
+      ${x.branch ? '<p class="br">⑂ da qui è stata provata anche un’altra linea</p>' : ''}${x.note ? `<p class="note">✎ ${esc(x.note)}</p>` : ''}</div></div>`).join('')}</section>`).join('');
+  w.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Partita · ${esc(P.map(p => p.deck).join(' vs '))}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Outfit:wght@800;900&display=swap" rel="stylesheet"><style>
+  :root{--a:#2b7fd4;--b:#d3303f;--red:#dc2a3a;--yel:#ffcb05;--ink:#1b1e28;--mut:#5f6678;--line:#e2e6ee;--soft:#f3f5f9}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{margin:0;font:12.5px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:#fff}
+  .wrap{max-width:780px;margin:0 auto;padding:0 18px 28px}
+  header{background:var(--red);color:#fff;padding:18px 22px 20px;border-radius:0 0 22px 22px;box-shadow:inset 0 -5px 0 #b51d2c;margin:0 -18px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+  header h1{font:900 26px Outfit,sans-serif;margin:0;letter-spacing:-.02em} header small{opacity:.88;font-weight:600}
+  .match{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
+  .deck{display:flex;align-items:center;gap:10px;border:2px solid var(--line);border-radius:16px;padding:10px 12px;position:relative;overflow:hidden}
+  .deck::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--c)} .deck.a{--c:var(--a)} .deck.b{--c:var(--b)}
+  .deck .spr{display:flex;min-width:56px} .deck .spr img{width:52px;height:52px;object-fit:contain;image-rendering:pixelated} .deck .spr img+img{margin-left:-18px}
+  .deck small{display:block;color:var(--c);font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em} .deck b{display:block;font:800 17px Outfit,sans-serif} .deck span{color:var(--mut)}
+  .vs{font:900 22px Outfit,sans-serif;color:var(--mut)}
+  .result{margin:14px 0 10px;padding:12px 16px;border-radius:14px;background:var(--soft);border:2px solid var(--line);display:flex;align-items:baseline;gap:10px}
+  .result b{font:900 20px Outfit,sans-serif} .result.a b{color:var(--a)} .result.b b{color:var(--b)} .result span{color:var(--mut)}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}
+  .stats div{border:2px solid var(--line);border-radius:12px;padding:8px 10px} .stats small{display:block;color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700} .stats b{font:900 19px Outfit,sans-serif}
+  h2{font:800 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+  h2::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--red)}
+  .race{width:100%;height:auto;border:2px solid var(--line);border-radius:14px;background:var(--soft)} .race .g{stroke:#d9dee8} .race .ax{font:600 10px Inter,sans-serif;fill:var(--mut)}
+  .race .la,.race .lb{fill:none;stroke-width:3;stroke-linejoin:round} .race .la{stroke:var(--a)} .race .lb{stroke:var(--b)}
+  .legend{display:flex;gap:14px;color:var(--mut);font-size:11px;margin-top:4px} .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  ul.keys{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+  ul.keys li{display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:10px;background:var(--soft)} ul.keys li.nt{background:#fff6d1;border-left:4px solid var(--yel)} ul.keys li.ko{border-left:4px solid var(--b)}
+  ul.keys .t{font:800 11px Inter;color:var(--mut);min-width:26px} ul.keys small{display:block;color:var(--mut)}
+  .who{font-weight:800} .who.a{color:var(--a)} .who.b{color:var(--b)}
+  .turn{border:2px solid var(--line);border-radius:14px;margin:0 0 8px;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+  .turn h3{margin:0;padding:6px 12px;font:800 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;background:var(--soft);border-bottom:2px solid var(--line)}
+  .turn.a h3{background:color-mix(in srgb,var(--a) 12%,#fff);color:#1d5fa3} .turn.b h3{background:color-mix(in srgb,var(--b) 10%,#fff);color:#a4202d}
+  .row{display:flex;gap:10px;padding:4px 12px;border-top:1px solid var(--soft)} .row:first-of-type{border-top:0}
+  .row .k{color:var(--mut);font:600 10.5px Inter;min-width:24px;padding-top:2px;text-align:right} .row p{margin:0} .row p.sub{color:var(--mut);padding-left:10px}
+  .row.ko{background:#fdecee} .row.ko p:not(.sub){font-weight:700} .row.pz p.sub{color:var(--ink)}
+  .row p.note{margin:4px 0 2px;padding:5px 9px;background:#fff6d1;border-left:4px solid var(--yel);border-radius:6px;font-weight:600}
+  .row p.br{color:var(--mut);font-size:11px}
+  footer{margin-top:16px;color:var(--mut);font-size:11px;text-align:center}
+  @page{size:A4;margin:12mm} @media print{ header{margin-top:0} }
+</style></head><body><div class="wrap">
+<header><div><small>Poke Report · Simulatore</small><h1>Resoconto della partita</h1></div><small>${esc(date)}</small></header>
+<div class="match">${deckBox(0)}<span class="vs">VS</span>${deckBox(1)}</div>
+<div class="result ${side(r.result.p)}"><b>${esc(r.result.text)}</b><span>${esc(r.result.why || '')}</span></div>
+<div class="stats">${stats.map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
+${r.race.length > 1 ? `<h2>La corsa ai premi</h2>${raceSvg(r.race)}<div class="legend"><span><i style="background:var(--a)"></i>${esc(P[0].name)}</span><span><i style="background:var(--b)"></i>${esc(P[1].name)}</span><span>premi presi alla fine di ogni turno</span></div>` : ''}
+${keys ? `<h2>Momenti chiave</h2><ul class="keys">${keys}</ul>` : ''}
+<h2>Il registro, turno per turno</h2>${turns}
+<footer>poke-report · anotherpeoplehere.github.io/poke-sim</footer>
+</div><script>addEventListener('load',()=>setTimeout(()=>print(),400))<\/script></body></html>`);
   w.document.close();
 }
 function menuSheet() {
