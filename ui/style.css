@@ -621,3 +621,12 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 /* a Bench of more than 5 places (Area Zero Underdepths): smaller cards, all of them on the table */
 .bench.wide{gap:4px;min-height:calc(var(--ch)*5.4/var(--bn) + 8px)}
 .bench.wide > .slot{width:calc(var(--cw)*5.4/var(--bn));height:calc(var(--ch)*5.4/var(--bn))}
+/* cards attached to Pokémon to choose from: one group per Pokémon, with its picture, name, place and owner */
+.att-groups{display:flex;flex-direction:column;gap:10px}
+.att-g{border:2px solid var(--line);border-radius:14px;padding:8px;background:var(--sunk)}
+.att-g.theirs{border-color:color-mix(in srgb,var(--opp) 40%,var(--line))} .att-g.mine{border-color:color-mix(in srgb,var(--me) 40%,var(--line))}
+.att-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.att-t{width:30px;height:42px;flex:none;border-radius:4px;overflow:hidden} .att-t img{width:100%;height:100%;object-fit:cover;display:block}
+.att-n{display:flex;flex-direction:column;min-width:0;flex:1} .att-n b{font:800 14px var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .att-n small{color:var(--muted);font-size:11.5px}
+.att-w{flex:none;font:800 11px var(--body);text-transform:uppercase;letter-spacing:.06em;padding:4px 9px;border-radius:99px;background:var(--panel);border:2px solid var(--line);color:var(--muted)}
+.att-w.act{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}

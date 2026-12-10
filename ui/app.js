@@ -818,12 +818,22 @@ function promoteSheet() {
   openSheet(html, 'promote');
 }
 // a choice asked by an automatic effect: the possible cards or Pokémon, pick and confirm
+// cards attached to Pokémon to choose from (Crushing Hammer, Energy Switch…): grouped under the Pokémon that holds them, with
+// where it is (Active, Bench 2) and whose it is, so two Pokémon with the same name are never confused
+function attachedGroups(s, q) {
+  const groups = [];
+  for (const p of [0, 1]) for (const r of refsOf(s, p)) { const sl = slotOf(s, r), list = q.options.filter(i => sl.energy.includes(i) || sl.tools.includes(i)); if (list.length) groups.push({ p, r, sl, list }); }
+  const both = new Set(groups.map(g => g.p)).size > 1 || groups.some(g => g.p !== q.player);
+  return `<div class="att-groups">${groups.map(({ p, r, sl, list }) => { const t = top(sl);
+    return `<div class="att-g${p === q.player ? ' mine' : ' theirs'}"><div class="att-h"><span class="att-t">${img(t, '')}</span><span class="att-n"><b>${esc(t.name)}</b>${both ? `<small>${p === q.player ? 'tuo' : 'di ' + esc(S().players[p].name)}</small>` : ''}</span>
+      <span class="att-w${r.includes('active') ? ' act' : ''}">${r.includes('active') ? 'Attivo' : 'Panchina ' + (+r.split(':')[2] + 1)}</span></div>
+      <div class="grid">${list.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)} su ${esc(t.name)} (${where(r)})">${img(C(i), '')}</button>`).join('')}</div></div>`; }).join('')}</div>`;
+}
 function choiceSheet() {
   const s = S(), q = s.pending; if (!q || q.type !== 'choice' || isBot(q.player)) return;
   if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; }
   if (q.kind === 'spread' && !Array.isArray(ui.spread)) ui.spread = [];
   const card = C(q.card), n = q.kind === 'spread' ? ui.spread.length : ui.picks.size, ok = q.kind === 'spread' ? n === q.total : n >= q.min && n <= q.max;
-  const holder = iid => { for (const p of [0, 1]) for (const r of refsOf(s, p)) { const sl = slotOf(s, r); if (sl.energy.includes(iid) || sl.tools.includes(iid)) return `${top(sl).name} (${where(r)})`; } return ''; };
   const cnt = r => (ui.spread || []).filter(x => x === r).length;
   const body = q.kind === 'number'
     ? `<div class="nums">${q.options.map(v => `<button type="button" class="btn" data-pk="${v}">${v}</button>`).join('')}</div>`
@@ -837,7 +847,8 @@ function choiceSheet() {
     : q.kind === 'slots'
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
         return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
-    : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}${q.zone === 'attached' ? `<em>${esc(holder(i))}</em>` : ''}</button>`).join('')}</div>`
+    : q.options.length && q.zone === 'attached' ? attachedGroups(s, q)
+    : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
   const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? 'scegli un attacco' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
   openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>

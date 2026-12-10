@@ -163,7 +163,10 @@ export const EFFECTS = {
   'Crushing Hammer': { steps: [coin('h'),
     { when: (s, e) => e.vars.h, ...pickCards('en', { zone: 'attached', who: 'opp', from: (s, db, e, X) => X.refs(s, 1 - e.player).flatMap(r => X.slot(s, r).energy), max: 1, min: 1, prompt: 'Testa: scegli un’Energia di un Pokémon dell’avversario da scartare' }) },
     { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const O = s.players[1 - e.player];
-      for (const r of X.refs(s, 1 - e.player)) { const sl = X.slot(s, r); if (sl.energy.includes(i)) { X.take(sl.energy, i); O.discard.push(i); log.push(`${X.nm(s, db, i)} di ${X.top(s, db, sl).name} viene scartata`); } } } }] },
+      for (const r of X.refs(s, 1 - e.player)) { const sl = X.slot(s, r); if (sl.energy.includes(i)) { const nm = X.top(s, db, sl).name;
+        // two Pokémon with the same name: the log says which one (in the Active Spot or on the Bench)
+        const twin = X.refs(s, 1 - e.player).filter(x => X.top(s, db, X.slot(s, x)).name === nm).length > 1, at = twin ? (r.includes('active') ? ' (attivo)' : ' (in panchina)') : '';
+        X.take(sl.energy, i); O.discard.push(i); log.push(`${X.nm(s, db, i)} di ${nm}${at} viene scartata`); } } } }] },
   'Energy Switch': {
     can: (s, db, p, X) => X.refs(s, p).length >= 2 && X.refs(s, p).some(r => X.slot(s, r).energy.some(i => isBasicEnergy(X.card(s, db, i)))) ? null : 'Serve un tuo Pokémon con un’Energia base e un altro Pokémon a cui spostarla',
     steps: [pickCards('en', { zone: 'attached', from: (s, db, e, X) => X.refs(s, e.player).flatMap(r => X.slot(s, r).energy), filter: isBasicEnergy, min: 1, max: 1, prompt: 'Scegli l’Energia base da spostare' }),

@@ -150,6 +150,21 @@ test('Crushing Hammer: con testa scarta un’Energia di un Pokémon avversario',
   }
 });
 
+test('Crushing Hammer: con due Pokémon uguali il registro dice quale perde l’Energia', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    let s = ready(deckOf([['Budew', 4], ['Crushing Hammer', 1]]), deckOf([['Budew', 4]]), { active: ['Budew', 'Budew'], bench: [[], ['Budew']] });
+    const take = () => { const e = find(s, 1, 'deck', 'Psychic Energy'); s.players[1].deck.splice(s.players[1].deck.indexOf(e), 1); return e; };
+    const ea = take(), eb = take(); s.players[1].active.energy.push(ea); s.players[1].bench[0].energy.push(eb);
+    s.rng = seed;
+    s = playT(s, 'Crushing Hammer'); if (!s.pending) continue;
+    const r = A(s, { type: 'choose', picks: [eb] });
+    assert.ok(r.log.some(l => /Budew \(in panchina\) viene scartata/.test(l)), r.log.join(' | '));
+    assert.equal(r.state.players[1].active.energy.length, 1);
+    return;
+  }
+  assert.fail('nessuna testa in 40 lanci');
+});
+
 test('Energy Switch, Switch, Jumbo Ice Cream e Wondrous Patch', () => {
   let s = ready(deckOf([['Budew', 4], ['Energy Switch', 1], ['Switch', 1], ['Jumbo Ice Cream', 1], ['Wondrous Patch', 1], ['Munkidori', 1]]), deckOf([['Budew', 4]]), { active: ['Budew', 'Budew'], bench: [['Munkidori'], []] });
   const e = find(s, 0, 'deck', 'Psychic Energy'); s.players[0].deck.splice(s.players[0].deck.indexOf(e), 1); s.players[0].active.energy.push(e);
