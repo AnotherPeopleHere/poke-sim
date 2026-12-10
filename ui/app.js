@@ -5,7 +5,7 @@
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
 import { parseList, validateDeck } from '../src/deck.js';
 import { Game } from '../src/game.js';
-import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost } from '../src/engine.js';
+import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost, benchMax } from '../src/engine.js';
 import { PRESETS } from './presets.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
@@ -484,7 +484,10 @@ function bar(s, p) {
     <div class="st"><button type="button" data-zone="${p}:hand">${P.hand.length}<i>mano</i></button><button type="button" class="mob" data-zone="${p}:deck">${P.deck.length}<i>mazzo</i></button><button type="button" class="mob" data-zone="${p}:discard">${P.discard.length}<i>scarti</i></button></div>
     <button type="button" class="prz mob" data-zone="${p}:prizes" aria-label="Premi rimasti: ${P.prizes.length}">${Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'on' : ''}"></i>`).join('')}</button></div>`;
 }
-const bench = (s, p) => `<div class="bench">${Array.from({ length: 5 }, (_, i) => slotHtml(s, s.players[p].bench[i] ? `${p}:bench:${i}` : null)).join('')}</div>`;
+// the places of the Bench: 5, or as many as it can hold now (8 with Area Zero Underdepths and a Tera Pokémon in play);
+// more than 5 places make the Benched cards smaller, so all of them stay on the table
+const bench = (s, p) => { const n = Math.max(5, s.players[p].bench.length, benchMax(s, db, p));
+  return `<div class="bench${n > 5 ? ' wide' : ''}" style="--bn:${n}">${Array.from({ length: n }, (_, i) => slotHtml(s, s.players[p].bench[i] ? `${p}:bench:${i}` : null)).join('')}</div>`; };
 function actRow(s, p) {
   const P = s.players[p];
   return `<div class="act-row"><div class="aside"></div>${slotHtml(s, P.active ? `${p}:active` : null, true)}<div class="aside"></div></div>`;

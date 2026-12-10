@@ -618,3 +618,6 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
   :root{--hh:68px;--ch:clamp(30px,calc((100dvh - var(--hh) - 330px)/4.9),92px)}
   .field-all{margin:0;border-width:0;border-radius:0}
 }
+/* a Bench of more than 5 places (Area Zero Underdepths): smaller cards, all of them on the table */
+.bench.wide{gap:4px;min-height:calc(var(--ch)*5.4/var(--bn) + 8px)}
+.bench.wide > .slot{width:calc(var(--cw)*5.4/var(--bn));height:calc(var(--ch)*5.4/var(--bn))}
