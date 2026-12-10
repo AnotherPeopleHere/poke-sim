@@ -630,3 +630,16 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .att-n{display:flex;flex-direction:column;min-width:0;flex:1} .att-n b{font:800 14px var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .att-n small{color:var(--muted);font-size:11.5px}
 .att-w{flex:none;font:800 11px var(--body);text-transform:uppercase;letter-spacing:.06em;padding:4px 9px;border-radius:99px;background:var(--panel);border:2px solid var(--line);color:var(--muted)}
 .att-w.act{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+
+/* the notes of the decks: the button under a deck of the start screen, and the sheet with the notes grouped by opponent */
+.vs-notes{display:block;margin:8px auto 0;border:2px solid color-mix(in srgb,var(--yel) 55%,var(--line));background:color-mix(in srgb,var(--yel) 18%,var(--panel));color:var(--fg);
+  border-radius:99px;padding:4px 12px;font:700 12px Inter;box-shadow:0 2px 0 var(--edge)}
+.dn-tabs{display:flex;width:100%;margin:2px 0 10px} .dn-tabs button{flex:1;white-space:normal}
+.dn-list{display:flex;flex-direction:column;gap:12px}
+.dn-g h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font:800 12px Inter;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.dn-g h4 small{background:var(--line);color:var(--fg);border-radius:99px;padding:0 7px;font:800 11px var(--mono);letter-spacing:0}
+.dn-now{margin-left:auto;background:var(--accent);color:var(--accent-fg);border-radius:99px;padding:1px 8px;font-size:10.5px;letter-spacing:.04em}
+.dn{position:relative;padding:8px 36px 8px 12px;border-radius:12px;background:color-mix(in srgb,var(--yel) 14%,var(--panel));border-left:4px solid var(--yel);margin-bottom:6px}
+.dn p{margin:0 0 3px;font-weight:600} .dn small{color:var(--muted);font-size:11.5px;line-height:1.35;display:block}
+.dn-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:none;color:var(--muted);font-size:13px}
+.dn-x::after{content:'';position:absolute;inset:-6px}

@@ -11,6 +11,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
+import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -336,7 +337,7 @@ function renderStart() {
       <span class="vs-who">${p ? (ui.mode === 'bot' ? `${esc(levelOf(ui.level)[3])} · il bot` : 'Rosso · avversario') : 'Blu · il tuo mazzo'}</span>
       <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
-      ${p === 1 && ui.mode === 'bot' ? planTag(d) : ''}${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button></div>`;
+      ${p === 1 && ui.mode === 'bot' ? planTag(d) : ''}${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>${d && countOf(d.name) ? `<button type="button" class="vs-notes" data-do="deckNotes" data-deck="${esc(d.name)}">✎ ${countOf(d.name)} ${countOf(d.name) === 1 ? 'nota' : 'note'}</button>` : ''}</div>`;
   };
   const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
     return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
@@ -1020,6 +1021,31 @@ ${keys ? `<h2>Momenti chiave</h2><ul class="keys">${keys}</ul>` : ''}
 </div><script>addEventListener('load',()=>setTimeout(()=>print(),400))<\/script></body></html>`);
   w.document.close();
 }
+/* the notes of the decks (decknotes.js): a note on a move also goes with the deck of the player who made it */
+function recordDeckNote(id, text) {
+  const n = G.nodes[id]; if (!n || n.parent == null) return;
+  const before = G.stateAt(n.parent), p = before.phase === 'play' ? before.current : n.action && n.action.player != null ? n.action.player : null;
+  if (p == null) return;
+  if (!meta.gid) meta.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  setDeckNote({ id: `${meta.gid}:${id}`, deck: meta.decks[p] || 'Mazzo', vs: meta.decks[1 - p] || '', who: nameOf(p), bot: meta.bot === p,
+    turn: before.phase === 'play' ? before.turn : 0, move: n.log[0] || '', note: String(text || '').trim(), date: new Date().toISOString().slice(0, 10) });
+}
+const fmtDay = d => { try { return new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
+// the notes of one deck, grouped by the deck it played against (the one of this game first)
+function deckNotesSheet(name, keepOpen) {
+  ui.notesDeck = name;
+  const L = notesOf(name), vsNow = G ? meta.decks[1 - meta.decks.indexOf(name)] : null;
+  const groups = new Map(); L.forEach(n => { const k = n.vs || 'altro mazzo'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n); });
+  const order = [...groups.keys()].sort((a, b) => (b === vsNow) - (a === vsNow) || groups.get(b).length - groups.get(a).length);
+  const other = G && meta.decks.filter(x => x && x !== name)[0];
+  const body = L.length ? order.map(vs => `<div class="dn-g"><h4>Contro ${esc(vs)} <small>${groups.get(vs).length}</small>${vs === vsNow ? '<span class="dn-now">questa partita</span>' : ''}</h4>
+      ${groups.get(vs).map(n => `<div class="dn"><p>${esc(n.note)}</p><small>${n.turn ? `Turno ${n.turn}` : 'Preparazione'} · ${esc(n.who)}${n.bot ? ' (bot)' : ''}${n.move ? ` · ${esc(n.move)}` : ''} · ${esc(fmtDay(n.date))}</small>
+        <button type="button" class="dn-x" data-do="dnDel" data-deck="${esc(name)}" data-id="${esc(n.id)}" aria-label="Elimina la nota">✕</button></div>`).join('')}</div>`).join('')
+    : `<p class="calc">Ancora nessuna nota su questo mazzo. Durante una partita tocca “✎ Nota su questa mossa” nel registro: la nota resta qui, con il mazzo di chi ha fatto la mossa.</p>`;
+  openSheet(`<div class="sh"><b>Note su ${esc(name)}</b><small>${L.length} ${L.length === 1 ? 'nota' : 'note'} · ${signedIn() ? 'salvate nel tuo account di Poke Report' : 'su questo dispositivo: accedi a Poke Report per ritrovarle ovunque'}</small></div>
+    ${other ? `<div class="seg dn-tabs">${meta.decks.filter(Boolean).map(d => `<button type="button" data-do="deckNotes" data-deck="${esc(d)}" aria-pressed="${d === name}">${esc(d)} · ${countOf(d)}</button>`).join('')}</div>` : ''}
+    <div class="dn-list">${body}</div>`, 'decknotes');
+}
 function menuSheet() {
   openSheet(`<div class="sh"><b>Partita</b></div><div class="acts">
     ${B('Lancia una moneta', { type: 'coin' })}
@@ -1027,6 +1053,7 @@ function menuSheet() {
     <button type="button" class="btn full p" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
     <button type="button" class="btn full" data-do="restart">Nuova partita</button>
+    <button type="button" class="btn full" data-do="deckNotes" data-deck="${esc(meta.decks[meta.bot === 0 ? 1 : 0] || '')}">✎ Note dei mazzi</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button>
     <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div></div>
     <p class="calc">La partita si salva da sola su questo dispositivo, registro e note compresi. “Salva la partita” crea un file da riaprire qui (anche su un altro dispositivo); “Esporta il registro” crea un testo da leggere o mandare.</p>`, 'menu');
@@ -1124,13 +1151,15 @@ document.addEventListener('click', e => {
   if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
   if (k === 'menu') return menuSheet();
+  if (k === 'deckNotes') return deckNotesSheet(d.dataset.deck);
+  if (k === 'dnDel') { if (!confirm('Eliminare questa nota?')) return; removeDeckNote(d.dataset.deck, d.dataset.id); return deckNotesSheet(d.dataset.deck); }
   if (k === 'theme') { themeSet(d.dataset.theme); return G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
   if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
   if (k === 'logTxt') { const b = new Blob([logText()], { type: 'text/plain;charset=utf-8' }), x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`; x.click(); return; }
   if (k === 'logPrint') return printLog();
-  if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); save(); return afterLog(); }
+  if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); recordDeckNote(G.cursor, v); save(); return afterLog(); }
   if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; deckCache = null; return renderStart(); }
   if (k === 'export') { const b = new Blob([JSON.stringify({ game: G.toJSON(), meta })], { type: 'application/json' }); const u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = `partita-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.json`; x.click(); return; }
   if (k === 'import') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const sv = JSON.parse(await f.files[0].text()); meta = sv.meta; G = Game.fromJSON(db, sv.game); save(); closeSheet(); render(); toast('Partita aperta'); } catch (err) { toast('Non riesco a leggere questo file', true); } }; f.click(); }
@@ -1151,6 +1180,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   if (!pool) pool = await (await fetch('data/cards.json')).json();
   db = createDb(pool);
   startBotWorker(pool);
+  // the notes of the decks from the account (or this device); a change redraws what shows them
+  onNotes(() => { if (ui.sheet === 'decknotes' && ui.notesDeck) deckNotesSheet(ui.notesDeck, true); else if (!G) renderStart(); });
+  initDeckNotes();
   if (location.hash === '#riprendi') resume(false);
   await loadArch();
   const A = allDecks();
