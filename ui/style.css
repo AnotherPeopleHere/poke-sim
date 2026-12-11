@@ -643,3 +643,10 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .dn p{margin:0 0 3px;font-weight:600} .dn small{color:var(--muted);font-size:11.5px;line-height:1.35;display:block}
 .dn-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:none;color:var(--muted);font-size:13px}
 .dn-x::after{content:'';position:absolute;inset:-6px}
+/* the gear of the settings, next to the guide: round white buttons on the red bar, as the buttons of Poke Report */
+.st-set{display:grid;place-items:center} .st-set svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.start .st-h .st-tools{gap:8px}
+.start .st-h .st-help{width:36px;height:36px}
+.lk{color:var(--accent);font-weight:700}
+.start .st-h .st-tools{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:16px}
+@media (min-width:1000px){ .start .st-h .st-tools{right:22px} }

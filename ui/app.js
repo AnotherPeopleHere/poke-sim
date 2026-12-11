@@ -352,7 +352,7 @@ function renderStart() {
        <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools">${themeSeg()}<button type="button" class="linkbtn st-bug" data-do="bug">Segnala un problema</button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
+    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools"><button type="button" class="st-help st-set" data-do="settings" title="Impostazioni" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/></svg></button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
       ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
     ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report) · conosce il tuo archetipo, come nel giorno 2 di un torneo</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
       `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
@@ -403,7 +403,7 @@ function guideSteps() {
     ['.picker .dgrid', 'Scegli', 'Tocca un mazzo per metterlo nel riquadro evidenziato. Con la ricerca lo trovi per nome.'],
     ['.start .go', 'Inizia', 'Quando i due mazzi sono pronti (60 carte, legali) parte la partita, con lancio della moneta e mano iniziale.'],
     ['.resume', 'Riprendi', 'La partita lasciata a metà resta salvata sul telefono: riprendila da dove eri rimasto.'],
-    ['.st-bug', 'Qualcosa non va?', 'Segnala un problema: insieme al messaggio arriva la partita intera, così possiamo rigiocarla mossa per mossa.'],
+    ['.st-set', 'Impostazioni', 'Il tema (chiaro, scuro o quello del telefono, lo stesso di Poke Report) e “Segnala un problema”: insieme al messaggio arriva la partita intera, così possiamo rigiocarla mossa per mossa.'],
   ].filter(([sel]) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
 }
 let gd = null;
@@ -1046,6 +1046,14 @@ function deckNotesSheet(name, keepOpen) {
     ${other ? `<div class="seg dn-tabs">${meta.decks.filter(Boolean).map(d => `<button type="button" data-do="deckNotes" data-deck="${esc(d)}" aria-pressed="${d === name}">${esc(d)} · ${countOf(d)}</button>`).join('')}</div>` : ''}
     <div class="dn-list">${body}</div>`, 'decknotes');
 }
+// the settings of the simulator (the gear at the top of the start screen, as the profile of Poke Report): the theme, a problem to
+// report, and where the notes of the decks are kept
+function settingsSheet() {
+  openSheet(`<div class="sh"><b>Impostazioni</b><small>valgono anche per Poke Report: stesso sito, stesse scelte</small></div>
+    <div class="acts"><div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div>
+    <button type="button" class="btn full" data-do="bug">Segnala un problema</button></div>
+    <p class="calc">${signedIn() ? 'Le note dei mazzi sono salvate nel tuo account di Poke Report: le ritrovi su ogni dispositivo.' : 'Le note dei mazzi sono su questo dispositivo: <a href="../poke-report/" class="lk">accedi a Poke Report</a> per ritrovarle ovunque.'}</p>`, 'settings');
+}
 function menuSheet() {
   openSheet(`<div class="sh"><b>Partita</b></div><div class="acts">
     ${B('Lancia una moneta', { type: 'coin' })}
@@ -1153,7 +1161,8 @@ document.addEventListener('click', e => {
   if (k === 'menu') return menuSheet();
   if (k === 'deckNotes') return deckNotesSheet(d.dataset.deck);
   if (k === 'dnDel') { if (!confirm('Eliminare questa nota?')) return; removeDeckNote(d.dataset.deck, d.dataset.id); return deckNotesSheet(d.dataset.deck); }
-  if (k === 'theme') { themeSet(d.dataset.theme); return G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
+  if (k === 'settings') return settingsSheet();
+  if (k === 'theme') { themeSet(d.dataset.theme); return ui.sheet === 'settings' ? settingsSheet() : G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
   if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
