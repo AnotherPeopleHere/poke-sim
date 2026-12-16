@@ -142,7 +142,7 @@ function bestAttack(s, db, p, attRef, defRef) {
 // how much an Energy (iid) on this Pokémon helps: an attack it makes possible now, or one it brings closer (also of its evolutions)
 function energyGain(s, db, p, ref, iid) {
   const sl = slotOf(s, ref), t = top(s, db, sl), en = card(s, db, iid); let sc = 0;
-  const pl = planOf(s, db, p), pv = pl && pl.energy ? pl.energy(s, db, p, ref, t, H) : undefined;
+  const pl = planOf(s, db, p), pv = pl && pl.energy ? pl.energy(s, db, p, ref, t, H, iid) : undefined;
   if (typeof pv === 'number') return pv;
   const lead = pv && pv.bonus || 0;
   const forms = [[t, 1, true], ...futureForms(s, db, p, t).map(f => [f, 0.7, false])], T = deckTypes(s, db, p);
