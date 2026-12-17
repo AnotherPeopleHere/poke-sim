@@ -12,6 +12,7 @@ import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
+import { whoAmI, shareGame, loadShared, deleteShared, commentsOf, addComment, deleteComment } from './shared.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,6 +72,9 @@ const ENERGY = Object.fromEntries(['Grass', 'Fire', 'Water', 'Lightning', 'Psych
 
 let db = null, G = null, meta = { decks: ['', ''] };
 const ui = { hand: null, pick: [null, null], paste: ['', ''], sheet: null, trainers: ['red', 'blue'], level: 'intermedio', mode: 'two' };
+/* a game shared by the group (Poke Report → Gruppo → Partite), opened with ?partita=<id>: it is reviewed, never changed.
+   R.on: in review; R.row: the shared game (title, author…); R.bot: the side of the bot in the original game; R.comments */
+const R = { on: false, row: null, bot: null, comments: [] };
 
 /* ---------- small helpers ---------- */
 const S = () => G.state;
@@ -102,10 +106,11 @@ function toast(msg, err) {
   const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 3600 : 2200);
 }
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJSON(), meta })); } catch (e) { } }
+function save() { if (R.on) return; try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJSON(), meta })); } catch (e) { } }
 
 /* every action goes through here */
 function act(a, { keepSheet = false, quiet = false } = {}) {
+  if (R.on) { toast('È una partita condivisa: tocca “Gioca da qui” per provare un’altra mossa', true); return false; }
   if (botTurn()) { toast('Aspetta: sta giocando il bot', true); return false; }
   const r = G.try(a);
   if (!r.ok) { toast(r.error, true); return false; }
@@ -620,7 +625,8 @@ function render() {
   const before = snapshot();
   const s = S(), hp = shownHand(s), H = s.players[hp].hand, line = G.line(), atEnd = !line.future.length;
   const idx = line.past.length - 1, total = line.all.length - 1;
-  const main = meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
+  const main = R.on ? `<button type="button" class="btn p" data-do="playHere">Gioca da qui</button>`
+    : meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
     : botTurn() ? `<button type="button" class="btn p botbusy" disabled><span class="dots"><i></i><i></i><i></i></span> Gioca il bot</button>`
     : s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
     : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
@@ -633,7 +639,7 @@ function render() {
   const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" aria-hidden="true"><img class="stadium-art" src="${esc(st.imageBig || st.image)}" alt=""></div>` : '';
   ui.lastStadium = st ? st.id : null;
   $('#app').innerHTML = `<div class="table"><div class="board">${stBg}
-    ${atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
+    ${R.on ? sharedBanner() : atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
@@ -870,7 +876,7 @@ function logHtml() {
   let html = `<div class="logtop"><div class="sh"><b>Registro</b><small>${line.all.length - 1} mosse · tocca una mossa per tornarci</small></div>
     <input class="scrub" type="range" min="0" max="${line.all.length - 1}" value="${line.past.length - 1}" data-scrub="1" aria-label="Scorri la partita">
     <div class="row" style="margin-top:4px"><button type="button" class="btn" data-do="back">◀ Indietro</button><button type="button" class="btn" data-do="fwd">Avanti ▶</button></div>
-    <div class="row" style="margin-top:6px"><button type="button" class="btn" data-do="note">✎ Nota su questa mossa</button><button type="button" class="btn" data-do="logExport">⇩ Esporta</button>${line.future.length ? '<button type="button" class="btn p" data-do="toEnd">Vai all’ultima</button>' : ''}</div></div><div class="logl">`;
+    <div class="row" style="margin-top:6px">${R.on ? `<button type="button" class="btn" data-do="comment">💬 Commenta${cmtCount(cur) ? ` (${cmtCount(cur)})` : ''}</button>` : '<button type="button" class="btn" data-do="note">✎ Nota su questa mossa</button>'}<button type="button" class="btn" data-do="logExport">⇩ Esporta</button>${line.future.length ? '<button type="button" class="btn p" data-do="toEnd">Vai all’ultima</button>' : ''}</div></div><div class="logl">`;
   let lastTurn = -1, lastWho = -1;
   line.all.forEach((id, k) => {
     if (!k) return;
@@ -879,7 +885,7 @@ function logHtml() {
     if (turn !== lastTurn || (turn && who !== lastWho)) { html += `<div class="turn">${turn ? `Turno ${turn} · ${esc(before.players[who].name)}` : 'Preparazione'}</div>`; lastTurn = turn; lastWho = who; }
     const kids = G.children(n.parent).length, fut = line.future.includes(id);
     const text = n.log.map(esc).join('<br>').replace(new RegExp(`^(${esc(nameOf(0))}|${esc(nameOf(1))})\\b`), m => `<span class="${m === esc(nameOf(0)) ? 'me' : 'op'}">${m}</span>`);
-    html += `<button type="button" class="lr${id === cur ? ' cur' : ''}${fut ? ' fut' : ''}" data-goto="${id}"><span class="t">${k}</span><span>${text}${kids > 1 ? `<span class="br" data-branch="${n.parent}">${kids} linee</span>` : ''}${n.note ? `<span class="note">✎ ${esc(n.note)}</span>` : ''}</span></button>`;
+    html += `<button type="button" class="lr${id === cur ? ' cur' : ''}${fut ? ' fut' : ''}" data-goto="${id}"><span class="t">${k}</span><span>${text}${kids > 1 ? `<span class="br" data-branch="${n.parent}">${kids} linee</span>` : ''}${n.note ? `<span class="note">✎ ${esc(n.note)}</span>` : ''}${R.on ? cmtsOf(id).map(c => `<span class="cmt">💬 <b>${esc(c.who)}</b> ${esc(c.text)}</span>`).join('') : ''}</span></button>`;
   });
   return html + '</div>';
 }
@@ -887,7 +893,7 @@ function logSheet() {
   openSheet(logHtml(), 'log');
   const c = $('#sheet .lr.cur'); if (c) c.scrollIntoView({ block: 'center' });
 }
-const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); else if (S().pending && S().pending.type === 'choice') choiceSheet(); };
+const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); else if (!R.on && S().pending && S().pending.type === 'choice') choiceSheet(); };   // in a shared game the choices are only looked at
 // switch to the next line that starts at a node
 function nextBranch(parent) {
   const kids = G.children(parent), now = G.nodes[parent].next, i = kids.indexOf(now), nx = kids[(i + 1) % kids.length];
@@ -1055,16 +1061,112 @@ function settingsSheet() {
     <p class="calc">${signedIn() ? 'Le note dei mazzi sono salvate nel tuo account di Poke Report: le ritrovi su ogni dispositivo.' : 'Le note dei mazzi sono su questo dispositivo: <a href="../poke-report/" class="lk">accedi a Poke Report</a> per ritrovarle ovunque.'}</p>`, 'settings');
 }
 function menuSheet() {
+  if (R.on) return sharedMenu();
   openSheet(`<div class="sh"><b>Partita</b></div><div class="acts">
     ${B('Lancia una moneta', { type: 'coin' })}
     ${S().phase === 'play' ? B(`Si arrende: ${esc(S().players[S().current].name)}`, { type: 'concede', player: S().current }, 'bad') : ''}
-    <button type="button" class="btn full p" data-do="logExport">Esporta il registro (testo, PDF)</button>
+    <button type="button" class="btn full p" data-do="shareSheet">Condividi con il gruppo</button>
+    <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
     <button type="button" class="btn full" data-do="restart">Nuova partita</button>
     <button type="button" class="btn full" data-do="deckNotes" data-deck="${esc(meta.decks[meta.bot === 0 ? 1 : 0] || '')}">✎ Note dei mazzi</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button>
     <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div></div>
     <p class="calc">La partita si salva da sola su questo dispositivo, registro e note compresi. “Salva la partita” crea un file da riaprire qui (anche su un altro dispositivo); “Esporta il registro” crea un testo da leggere o mandare.</p>`, 'menu');
+}
+
+/* ---------- partite condivise (ui/shared.js) ---------- */
+const cmtsOf = id => R.comments.filter(c => c.node === id);
+const cmtCount = id => cmtsOf(id).length;
+const shareUrl = id => new URL(`?partita=${id}`, location.href.split(/[?#]/)[0]).href;
+// open a shared game: reviewed from its first move along the line the author left, with the bot side played by nobody
+async function openShared(id) {
+  try {
+    const row = await loadShared(id), sv = row.game || {};
+    const g = Game.fromJSON(db, sv.game); void g.state;
+    R.on = true; R.row = row; R.bot = sv.meta ? sv.meta.bot ?? null : null;
+    meta = { ...(sv.meta || { decks: row.decks || ['', ''] }), bot: null };
+    // from the first turn (setup and coin flip are before: ◀ goes back to them)
+    G = g; G.goto(0); const first = G.line().all.find(n => G.stateAt(n).phase === 'play'); if (first != null) G.goto(first);
+    reloadComments().then(() => { if (R.on) { render(); if (ui.sheet === 'log') logSheet(); } });
+  } catch (err) {
+    console.warn('partita condivisa', err); R.on = false; G = null;
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => toast(err.message || 'Non riesco ad aprire la partita condivisa', true), 300);
+  }
+}
+async function reloadComments() { if (!R.on) return; try { R.comments = await commentsOf(R.row.id); } catch (err) { toast(err.message, true); } }
+function sharedBanner() {
+  const r = R.row, n = R.comments.length;
+  return `<div class="banner shared"><span>Partita di <b>${esc(r.author)}</b> · ${esc(r.title)}${n ? ` · 💬 ${n}` : ''}</span><button type="button" class="btn small" data-do="menu">Dettagli</button></div>`;
+}
+function sharedMenu() {
+  const r = R.row;
+  openSheet(`<div class="sh"><b>${esc(r.title)}</b><small>condivisa da ${esc(r.author)} con il gruppo · ${esc(new Date(r.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }))}</small></div>
+    ${r.description ? `<p class="shr-desc">${esc(r.description)}</p>` : ''}
+    <p class="calc">${esc((r.decks || []).filter(Boolean).join(' contro '))}${r.result ? ` · ${esc(r.result)}` : ''}. Vai avanti e indietro con ◀ ▶ o dal Registro: vedi tutte le carte, le linee provate e le note dell’autore. Su ogni mossa puoi lasciare un commento.</p>
+    <div class="acts"><button type="button" class="btn full p" data-do="playHere">Gioca da qui</button>
+    <button type="button" class="btn full" data-do="comment">💬 Commenta questa mossa</button>
+    <button type="button" class="btn full" data-do="shareLink" data-id="${esc(r.id)}">Copia il link</button>
+    <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
+    ${r.mine ? '<button type="button" class="btn full bad" data-do="sharedDel">Togli dal gruppo</button>' : ''}
+    <button type="button" class="btn full" data-do="sharedExit">Esci</button>
+    <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div></div>
+    <p class="calc">“Gioca da qui” copia la partita sul tuo dispositivo, dalla mossa che stai guardando: l’originale del gruppo non cambia.</p>`, 'menu');
+}
+function commentSheet(node) {
+  const n = G.nodes[node], L = cmtsOf(node), first = n.log[0] || (node ? '' : 'Inizio della partita');
+  openSheet(`<div class="sh"><b>Commenti sulla mossa</b><small>${esc(first)}</small></div>
+    ${n.note ? `<p class="note shr-note">✎ <b>${esc(R.row.author)}</b> ${esc(n.note)}</p>` : ''}
+    <div class="cmts">${L.length ? L.map(c => `<div class="cm"><p><b>${esc(c.who)}</b> ${esc(c.text)}</p><small>${esc(new Date(c.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>${c.mine ? `<button type="button" class="dn-x" data-do="cmtDel" data-id="${esc(c.id)}" data-node="${node}" aria-label="Elimina il commento">✕</button>` : ''}</div>`).join('') : '<p class="calc">Ancora nessun commento su questa mossa.</p>'}</div>
+    <div class="shr"><textarea id="cmtText" maxlength="1000" rows="3" placeholder="Per esempio: qui Boss su Budew chiudeva prima"></textarea>
+    <div class="row"><button type="button" class="btn" data-do="log">◀ Registro</button><button type="button" class="btn p" data-do="cmtSend" data-node="${node}">Invia</button></div></div>`, 'comment');
+}
+async function sendComment(node) {
+  const v = ($('#cmtText') || {}).value || ''; if (!v.trim()) return toast('Scrivi qualcosa prima di inviare', true);
+  try { await addComment(R.row.id, node, v.trim()); await reloadComments(); render(); commentSheet(node); toast('Commento inviato'); } catch (err) { toast(err.message, true); }
+}
+// leave the review: the game becomes yours, from the move on screen (the saved game of this device is replaced)
+function playHere() {
+  let had = null; try { had = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
+  if (had && had.game && !confirm('La partita salvata su questo dispositivo verrà sostituita da questa. Continuare?')) return;
+  const at = G.cursor, json = JSON.parse(JSON.stringify(G.toJSON()));
+  meta = { ...meta, bot: R.bot }; R.on = false; R.comments = [];
+  G = Game.fromJSON(db, json); G.goto(at);
+  history.replaceState(null, '', location.pathname);
+  save(); closeSheet(); render(); toast('La partita è tua: prova un’altra linea da qui');
+}
+function sharedExit() { R.on = false; R.row = null; R.comments = []; G = null; closeSheet(); history.replaceState(null, '', location.pathname); renderStart(); }
+function copyLink(id) { const u = shareUrl(id); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copiato: funziona per chi è nel tuo gruppo'), () => prompt('Copia il link', u)); }
+// share the game of now with the group: a title, a few words, then the whole game (lines and notes too)
+async function shareSheet() {
+  openSheet(`<div class="sh"><b>Condividi con il gruppo</b><small>controllo il tuo account…</small></div>`, 'share');
+  const u = await whoAmI().catch(() => null);
+  if (ui.sheet !== 'share') return;
+  if (!u || !u.group) return openSheet(`<div class="sh"><b>Condividi con il gruppo</b></div>
+    <p class="calc">${!u ? 'Per condividere una partita accedi a Poke Report con la tua email: poi torna qui.' : 'Non sei ancora in un gruppo: in Poke Report apri Gruppo e inserisci il codice dei tuoi amici.'}</p>
+    <div class="acts"><a class="btn full p" href="../poke-report/#gruppo">Apri Poke Report</a></div>`, 'share');
+  const end = G.stateAt(G.line().all[G.line().all.length - 1]);
+  const title = (meta.decks || []).filter(Boolean).join(' contro ') || 'Partita';
+  const notes = G.nodes.filter(n => n.note).length;
+  openSheet(`<div class="sh"><b>Condividi con il gruppo</b><small>gruppo ${esc(u.group)}</small></div>
+    <div class="shr"><label>Titolo<input id="shrTitle" maxlength="120" value="${esc(title)}"></label>
+    <label>Due parole per gli amici (facoltativo)<textarea id="shrDesc" maxlength="500" rows="3" placeholder="Per esempio: al turno 4 non so se era meglio Boss o Night Stretcher"></textarea></label></div>
+    <p class="calc">La vedono solo i membri del tuo gruppo: tutte le carte (mani e premi compresi), le linee che hai provato e ${notes ? `le tue ${notes === 1 ? 'nota' : notes + ' note'}` : 'le note che scriverai'}. ${end.phase === 'over' ? '' : 'La partita non è finita: si condivide fin qui.'}</p>
+    <div class="acts"><button type="button" class="btn full p" data-do="shareGo">Condividi</button></div>`, 'share');
+}
+async function shareGo(btn) {
+  const title = (($('#shrTitle') || {}).value || '').trim(), description = (($('#shrDesc') || {}).value || '').trim();
+  if (!title) return toast('Dai un titolo alla partita', true);
+  btn.disabled = true; btn.textContent = 'Condivido…';
+  const end = G.stateAt(G.line().all[G.line().all.length - 1]);
+  const result = end.phase === 'over' ? (end.winner == null ? 'Pareggio' : `Vince ${end.players[end.winner].name}`) : end.phase === 'play' ? `Fino al turno ${end.turn}` : 'Preparazione';
+  try {
+    const id = await shareGame({ title, description, decks: meta.decks || [], result, notes: G.nodes.filter(n => n.note).length, game: { game: G.toJSON(), meta } });
+    openSheet(`<div class="sh"><b>Partita condivisa</b><small>${esc(title)}</small></div>
+      <p class="calc">I tuoi amici la trovano in Poke Report → Gruppo → Partite, e possono commentare ogni mossa. Le note e le mosse che aggiungi da ora restano solo qui: per mandarle condividi di nuovo.</p>
+      <div class="acts"><button type="button" class="btn full p" data-do="shareLink" data-id="${esc(id)}">Copia il link</button><button type="button" class="btn full" data-close>Fatto</button></div>`, 'share');
+  } catch (err) { btn.disabled = false; btn.textContent = 'Condividi'; toast(err.message || 'Non riesco a condividere: riprova', true); }
 }
 
 function zoom(c) {
@@ -1165,6 +1267,16 @@ document.addEventListener('click', e => {
   if (k === 'theme') { themeSet(d.dataset.theme); return ui.sheet === 'settings' ? settingsSheet() : G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
   if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();
+  if (k === 'shareSheet') return shareSheet();
+  if (k === 'shareGo') return shareGo(d);
+  if (k === 'shareLink') return copyLink(d.dataset.id);
+  if (k === 'comment') return commentSheet(G.cursor);
+  if (k === 'cmtSend') return sendComment(+d.dataset.node);
+  if (k === 'cmtDel') { if (!confirm('Eliminare il tuo commento?')) return; return deleteComment(d.dataset.id).then(() => reloadComments()).then(() => commentSheet(+d.dataset.node)).catch(err => toast(err.message, true)); }
+  if (k === 'playHere') return playHere();
+  if (k === 'sharedExit') return sharedExit();
+  if (k === 'sharedDel') { if (!confirm('Togliere questa partita dal gruppo? Anche i commenti degli amici vanno persi.')) return;
+    return deleteShared(R.row.id).then(() => { toast('Partita tolta dal gruppo'); sharedExit(); }).catch(err => toast(err.message, true)); }
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
   if (k === 'logTxt') { const b = new Blob([logText()], { type: 'text/plain;charset=utf-8' }), x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`; x.click(); return; }
   if (k === 'logPrint') return printLog();
@@ -1203,6 +1315,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom')
   try { ui.level = levelOf(localStorage.getItem(LEVEL_KEY) || 'intermedio')[0]; } catch (_) { ui.level = 'intermedio'; }
   try { const t = JSON.parse(localStorage.getItem(TRAINERS_KEY) || 'null'); ui.trainers = Array.isArray(t) && t.length === 2 ? t : ['ethan', 'blue']; } catch (_) { ui.trainers = ['ethan', 'blue']; }
   fromReport(A);
+  const sid = new URLSearchParams(location.search).get('partita');
+  if (sid) await openShared(sid);
   render();
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
   else setTimeout(askInstall, 1200);

@@ -30,7 +30,7 @@ export function setDeckNote(entry) {
 export function removeDeckNote(deck, id) { const k = keyOf(deck), d = data[k]; if (!d) return; d.notes = d.notes.filter(n => n.id !== id); keep(); emit(); push(k); }
 
 // the account: the client of Poke Report (same library, same saved sign-in)
-async function client() {
+export async function client() {
   if (sb) return sb;
   const C = window.HUB_CONFIG; if (!C || !C.supabaseUrl) return null;
   if (!window.supabase) await new Promise(res => { const s = document.createElement('script'); s.src = '../poke-report/assets/vendor/supabase-2.118.0.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });

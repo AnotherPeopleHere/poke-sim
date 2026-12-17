@@ -650,3 +650,20 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .lk{color:var(--accent);font-weight:700}
 .start .st-h .st-tools{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:16px}
 @media (min-width:1000px){ .start .st-h .st-tools{right:22px} }
+/* partite condivise (ui/shared.js): the banner of a game of the group, the comments, the form to share */
+.banner.shared{background:color-mix(in srgb,var(--me) 12%,var(--panel));border-color:var(--me)}
+.banner.shared b{color:var(--me)}
+.banner.shared span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr .cmt{display:block;margin-top:3px;color:var(--fg);font-size:12px}
+.lr .cmt b{color:var(--me)}
+.lr.cur .cmt,.lr.cur .cmt b{color:var(--accent-fg)}
+.cmts{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.cm{position:relative;padding:8px 36px 8px 12px;border-radius:12px;background:color-mix(in srgb,var(--me) 10%,var(--panel));border-left:4px solid var(--me)}
+.cm p{margin:0 0 3px} .cm small{color:var(--muted);font-size:11.5px}
+.shr-note{margin:4px 0 8px;font-style:italic;color:var(--accent)}
+.shr-desc{margin:2px 0 6px;line-height:1.45}
+.shr{display:flex;flex-direction:column;gap:10px;margin:6px 0}
+.shr label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.shr input,.shr textarea{width:100%;box-sizing:border-box;background:var(--sunk);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:10px;font:15px Inter;resize:vertical}
+.shr input:focus,.shr textarea:focus{outline:2px solid var(--accent);outline-offset:0}
+.shr .row{display:flex;gap:8px;justify-content:flex-end}
