@@ -101,3 +101,21 @@ test('Dragapult: Budew vale come attivo all’inizio, non dopo con un Dragapult 
   load(s, d, 'Fire Energy'); load(s, d, 'Psychic Energy');
   assert.equal(DRAGAPULT.activeBonus(s, db, 0, '0:bench:0', H), undefined);
 });
+
+test('Dragapult: con lo stesso KO usa Phantom Dive, non Jet Headbutt (i segnalini in panchina contano)', () => {
+  let s = start([['Budew', 4]], { active: ['Dreepy', 'Budew'], bench: [[], ['Budew']] });
+  const a = s.players[0].active; become(s, a, 'Drakloak'); become(s, a, 'Dragapult ex'); load(s, a, 'Fire Energy'); load(s, a, 'Psychic Energy');
+  handOf(s, 0, []);
+  const { moves } = turn(s), at = moves.find(m => m.type === 'attack');
+  assert.ok(at, 'ha attaccato'); assert.equal(at.name, 'Phantom Dive');
+});
+
+test('Dragapult: Fezandipiti ex bloccato in attivo prende l’Energia per ritirarsi verso Dragapult ex carico', () => {
+  let s = start([['Budew', 4]], { active: ['Fezandipiti ex', 'Budew'], bench: [['Dreepy'], ['Budew']] });
+  const b = s.players[0].bench[0]; become(s, b, 'Drakloak'); become(s, b, 'Dragapult ex'); load(s, b, 'Fire Energy'); load(s, b, 'Psychic Energy');
+  handOf(s, 0, ['Psychic Energy']);
+  const { moves } = turn(s);
+  const at = moves.find(m => m.type === 'attachEnergy'), rt = moves.find(m => m.type === 'retreat'), atk = moves.find(m => m.type === 'attack');
+  assert.ok(at && at.target === '0:active', 'Energia su Fezandipiti ex'); assert.ok(rt, 'si è ritirato');
+  assert.ok(atk && atk.name === 'Phantom Dive', 'Phantom Dive nello stesso turno: ' + moves.map(m => m.type + (m.name ? ' ' + m.name : '') + (m.cardName ? ' ' + m.cardName : '')).join(', '));
+});

@@ -20,6 +20,13 @@ const deadHand = (s, db, p, H) => { const P = s.players[p];
   return !P.used.supporter && !P.hand.some(i => { const c = H.card(s, db, i); return H.trainerKind(c) === 'Supporter' && !H.GUST.has(c.name); }); };
 // Pokémon that never attack in this deck: no Energy for them
 const NO_ENERGY = new Set(['Budew', 'Dunsparce', 'Dudunsparce', 'Meowth ex', 'Fezandipiti ex']);
+// a Dragapult ex on the Bench ready for Phantom Dive (Fire and Psychic)
+const readyOnBench = (s, db, p, H) => H.refsOf(s, p).some(r => r.includes('bench') && H.top(s, db, H.slotOf(s, r)).name === 'Dragapult ex'
+  && has(s, db, H, H.slotOf(s, r), 'Fire') && has(s, db, H, H.slotOf(s, r), 'Psychic'));
+// the Active cannot attack and cannot pay its Retreat Cost (Fezandipiti ex in the Active Spot from the start), while a
+// Dragapult ex waits ready on the Bench: the Energy of the turn pays the retreat (a log: Phantom Dive two turns late)
+const stuck = (s, db, p, ref, t, H) => ref.includes('active') && (NO_ENERGY.has(t.name) || H.mover(t)) 
+  && H.slotOf(s, ref).energy.length < (t.retreat || 0) && readyOnBench(s, db, p, H) && !s.players[p].used.retreat;
 
 export const DRAGAPULT = {
   id: 'dragapult',
@@ -78,6 +85,7 @@ export const DRAGAPULT = {
   skip(s, db, p, a, H) {
     if (a.type === 'attachEnergy') {
       const t = H.top(s, db, H.slotOf(s, a.target)), e = H.card(s, db, a.card).name, sl = H.slotOf(s, a.target);
+      if (stuck(s, db, p, a.target, t, H)) return false;
       if (NO_ENERGY.has(t.name)) return true;
       // Darkness only on Munkidori (Adrena-Brain), and only one
       if (/^Darkness/.test(e)) return !H.mover(t) || has(s, db, H, sl, 'Darkness');
@@ -124,6 +132,7 @@ export const DRAGAPULT = {
   // the value of an Energy (iid) on this Pokémon (also for Crispin and the other effects that attach): a number replaces the
   // value of the general bot, { bonus } adds to it
   energy(s, db, p, ref, t, H, iid) {
+    if (stuck(s, db, p, ref, t, H)) return 95;
     if (NO_ENERGY.has(t.name)) return 0;
     const sl = H.slotOf(s, ref), e = iid ? H.card(s, db, iid).name : '';
     // Darkness: Munkidori's, one is enough; nowhere else

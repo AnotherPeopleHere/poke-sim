@@ -437,11 +437,15 @@ function turn(s, db, p, mem) {
   { const a = retreatMove(); if (a) return a; }
   return attackOrEnd();
 
+  // an attack that also puts damage counters on the opponent's Bench (Phantom Dive): worth them, when there is a Bench
+  // (with the same knock out, Phantom Dive and not Jet Headbutt)
+  function benchSpread(atk) { const m = /Put (\d+) damage counters on your opponent's Benched Pokémon/i.exec(atk.text || '');
+    return m && s.players[other(p)].bench.length ? +m[1] * 10 : 0; }
   function dmg0(atk) { return /[+×x]/.test(atk.damage) && !(ATTACKS[`${top(s, db, P.active).name}|${atk.name}`]) ? parseInt(atk.damage, 10) || 0 : undefined; }
   function attackOrEnd() {
     if (myAct && oppAct) {
       const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
-        .map(x => ({ ...x, score: atkScore(x.e, x.atk) + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) }))
+        .map(x => ({ ...x, score: atkScore(x.e, x.atk) + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) + benchSpread(x.atk) }))
         .sort((a, b) => b.score - a.score);
       for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
     }
