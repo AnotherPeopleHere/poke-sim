@@ -662,6 +662,8 @@ function openSheet(html, name) {
   ui.sheet = name || 'x'; clearTimeout(closeSheet.t); $('#sheet').classList.remove('closing'); $('#sheetBack').classList.remove('closing');
   $('#sheet').innerHTML = `<div class="grab"></div>${html}`; $('#sheet').hidden = false; $('#sheetBack').hidden = false;
 }
+// the back button of the Android app asks this first: an open sheet (menu, log, choices…) closes, otherwise the page goes back
+window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { closeSheet(); return true; } return false; };
 function closeSheet() { ui.sheet = null; const sh = $('#sheet'), bk = $('#sheetBack');
   if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
     closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
@@ -966,7 +968,6 @@ function raceSvg(race) {
     <path d="${path('a')}" class="la"/><path d="${path('b')}" class="lb"/></svg>`;
 }
 function printLog() {
-  const w = open('', '_blank'); if (!w) return toast('Il browser ha bloccato la finestra di stampa', true);
   const r = gameReport(), P = r.players, side = p => p === 0 ? 'a' : p === 1 ? 'b' : 'n';
   const date = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
   const who = p => p == null ? '' : `<span class="who ${side(p)}">${esc(P[p].name)}</span>`;
@@ -978,7 +979,7 @@ function printLog() {
   const turns = r.turns.map(t => `<section class="turn ${side(t.p)}"><h3>${t.turn ? `Turno ${t.turn}` : 'Preparazione'}${t.p != null ? ` · ${esc(P[t.p].name)}` : ''}</h3>
     ${t.rows.map(x => `<div class="row${x.ko ? ' ko' : ''}${x.prize ? ' pz' : ''}"><span class="k">${x.k}</span><div>${x.lines.map((l, i) => `<p${i ? ' class="sub"' : ''}>${esc(l)}</p>`).join('')}
       ${x.branch ? '<p class="br">⑂ da qui è stata provata anche un’altra linea</p>' : ''}${x.note ? `<p class="note">✎ ${esc(x.note)}</p>` : ''}</div></div>`).join('')}</section>`).join('');
-  w.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Partita · ${esc(P.map(p => p.deck).join(' vs '))}</title>
+  const html = (`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Partita · ${esc(P.map(p => p.deck).join(' vs '))}</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Outfit:wght@800;900&display=swap" rel="stylesheet"><style>
   :root{--a:#2b7fd4;--b:#d3303f;--red:#dc2a3a;--yel:#ffcb05;--ink:#1b1e28;--mut:#5f6678;--line:#e2e6ee;--soft:#f3f5f9}
   *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1024,8 +1025,24 @@ ${r.race.length > 1 ? `<h2>La corsa ai premi</h2>${raceSvg(r.race)}<div class="l
 ${keys ? `<h2>Momenti chiave</h2><ul class="keys">${keys}</ul>` : ''}
 <h2>Il registro, turno per turno</h2>${turns}
 <footer>poke-report · anotherpeoplehere.github.io/poke-sim</footer>
-</div><script>addEventListener('load',()=>setTimeout(()=>print(),400))<\/script></body></html>`);
+</div></body></html>`);
+  const title = `Partita · ${P.map(p => p.deck).join(' vs ')}`;
+  // inside the Android app the print service of the phone (also “Save as PDF”): the browser of the app has no print
+  const F = nativeFiles();
+  if (F) { F.print({ html, name: title }).catch(() => toast('Non riesco ad aprire la stampa', true)); return; }
+  const w = open('', '_blank'); if (!w) return toast('Il browser ha bloccato la finestra di stampa', true);
+  w.document.write(html.replace('</body>', `<script>addEventListener('load',()=>setTimeout(()=>print(),400))<\/script></body>`));
   w.document.close();
+}
+/* files inside the Android app (android-app: FilesPlugin in poke-report): the browser of the app cannot download a file,
+   the app saves it in Download/Poke Report. Outside the app (or with an app too old for it) the browser downloads it. */
+function nativeFiles() { const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Files || null; }
+async function saveFile(blob, name) {
+  const F = nativeFiles();
+  if (F) { try { const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = ko; r.readAsDataURL(blob); });
+      const r = await F.save({ data, name, mime: (blob.type || 'application/octet-stream').split(';')[0] }); toast(r && r.folder ? `Salvato nel telefono: ${r.folder}` : 'Fatto'); }
+    catch (e) { toast('Non sono riuscito a salvare il file', true); } return; }
+  const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = name; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
 /* the notes of the decks (decknotes.js): a note on a move also goes with the deck of the player who made it */
 function recordDeckNote(id, text) {
@@ -1278,11 +1295,11 @@ document.addEventListener('click', e => {
   if (k === 'sharedDel') { if (!confirm('Togliere questa partita dal gruppo? Anche i commenti degli amici vanno persi.')) return;
     return deleteShared(R.row.id).then(() => { toast('Partita tolta dal gruppo'); sharedExit(); }).catch(err => toast(err.message, true)); }
   if (k === 'logCopy') { const t = logText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Registro copiato: incollalo dove vuoi'), () => toast('Non riesco a copiare: usa “Scarica”', true)); return; }
-  if (k === 'logTxt') { const b = new Blob([logText()], { type: 'text/plain;charset=utf-8' }), x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`; x.click(); return; }
+  if (k === 'logTxt') return saveFile(new Blob([logText()], { type: 'text/plain;charset=utf-8' }), `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`);
   if (k === 'logPrint') return printLog();
   if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); recordDeckNote(G.cursor, v); save(); return afterLog(); }
   if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; deckCache = null; return renderStart(); }
-  if (k === 'export') { const b = new Blob([JSON.stringify({ game: G.toJSON(), meta })], { type: 'application/json' }); const u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = `partita-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.json`; x.click(); return; }
+  if (k === 'export') return saveFile(new Blob([JSON.stringify({ game: G.toJSON(), meta })], { type: 'application/json' }), `partita-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.json`);
   if (k === 'import') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const sv = JSON.parse(await f.files[0].text()); meta = sv.meta; G = Game.fromJSON(db, sv.game); save(); closeSheet(); render(); toast('Partita aperta'); } catch (err) { toast('Non riesco a leggere questo file', true); } }; f.click(); }
 });
 // long press on a grey attack = attack anyway (also handled by the confirm on tap)
@@ -1330,7 +1347,8 @@ let installEv = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (ui.sheet === 'install') installSheet(); });
 addEventListener('appinstalled', () => { installEv = null; try { localStorage.setItem(INSTALL, '1'); } catch (e) { } });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
-const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || navigator.standalone === true;
+// inside the Android app of Poke Report the simulator is already an app: no “install it” prompt
+const standalone = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) || matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || navigator.standalone === true;
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function askInstall() {
   let asked = false; try { asked = !!localStorage.getItem(INSTALL); } catch (e) { return; }
