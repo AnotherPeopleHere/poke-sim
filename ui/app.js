@@ -1166,10 +1166,11 @@ async function shareSheet() {
   const end = G.stateAt(G.line().all[G.line().all.length - 1]);
   const title = (meta.decks || []).filter(Boolean).join(' contro ') || 'Partita';
   const notes = G.nodes.filter(n => n.note).length;
-  openSheet(`<div class="sh"><b>Condividi con il gruppo</b><small>gruppo ${esc(u.group)}</small></div>
-    <div class="shr"><label>Titolo<input id="shrTitle" maxlength="120" value="${esc(title)}"></label>
+  const gname = (u.groups.find(g => g.code === u.group) || { name: u.group }).name;
+  openSheet(`<div class="sh"><b>Condividi con il gruppo</b><small>${u.groups.length > 1 ? 'scegli il gruppo qui sotto' : 'gruppo ' + esc(gname)}</small></div>
+    <div class="shr">${u.groups.length > 1 ? `<label>Gruppo<select id="shrGroup">${u.groups.map(g => `<option value="${esc(g.code)}"${g.code === u.group ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>` : ''}<label>Titolo<input id="shrTitle" maxlength="120" value="${esc(title)}"></label>
     <label>Due parole per gli amici (facoltativo)<textarea id="shrDesc" maxlength="500" rows="3" placeholder="Per esempio: al turno 4 non so se era meglio Boss o Night Stretcher"></textarea></label></div>
-    <p class="calc">La vedono solo i membri del tuo gruppo: tutte le carte (mani e premi compresi), le linee che hai provato e ${notes ? `le tue ${notes === 1 ? 'nota' : notes + ' note'}` : 'le note che scriverai'}. ${end.phase === 'over' ? '' : 'La partita non è finita: si condivide fin qui.'}</p>
+    <p class="calc">La vedono solo i membri ${u.groups.length > 1 ? 'del gruppo scelto' : 'del tuo gruppo'}: tutte le carte (mani e premi compresi), le linee che hai provato e ${notes ? `le tue ${notes === 1 ? 'nota' : notes + ' note'}` : 'le note che scriverai'}. ${end.phase === 'over' ? '' : 'La partita non è finita: si condivide fin qui.'}</p>
     <div class="acts"><button type="button" class="btn full p" data-do="shareGo">Condividi</button></div>`, 'share');
 }
 async function shareGo(btn) {
@@ -1179,7 +1180,7 @@ async function shareGo(btn) {
   const end = G.stateAt(G.line().all[G.line().all.length - 1]);
   const result = end.phase === 'over' ? (end.winner == null ? 'Pareggio' : `Vince ${end.players[end.winner].name}`) : end.phase === 'play' ? `Fino al turno ${end.turn}` : 'Preparazione';
   try {
-    const id = await shareGame({ title, description, decks: meta.decks || [], result, notes: G.nodes.filter(n => n.note).length, game: { game: G.toJSON(), meta } });
+    const id = await shareGame({ title, description, decks: meta.decks || [], result, notes: G.nodes.filter(n => n.note).length, game: { game: G.toJSON(), meta }, group: ($('#shrGroup') || {}).value });
     openSheet(`<div class="sh"><b>Partita condivisa</b><small>${esc(title)}</small></div>
       <p class="calc">I tuoi amici la trovano in Poke Report → Gruppo → Partite, e possono commentare ogni mossa. Le note e le mosse che aggiungi da ora restano solo qui: per mandarle condividi di nuovo.</p>
       <div class="acts"><button type="button" class="btn full p" data-do="shareLink" data-id="${esc(id)}">Copia il link</button><button type="button" class="btn full" data-close>Fatto</button></div>`, 'share');

@@ -10,16 +10,20 @@ export async function whoAmI() {
   const c = await client(); if (!c) return null;
   const { data: { session } } = await c.auth.getSession(); if (!session) return null;
   const { data: p } = await c.from('profiles').select('display_name,group_code').eq('id', session.user.id).maybeSingle();
-  me = { id: session.user.id, name: (p && p.display_name) || 'Tu', group: (p && p.group_code) || null };
+  me = { id: session.user.id, name: (p && p.display_name) || 'Tu', group: (p && p.group_code) || null, groups: [] };
+  // the groups of the user (poke-report/supabase/gruppi.sql); before that file only the one of the profile
+  const { data: g, error } = await c.from('group_members').select('code,joined_at,groups(name)').eq('user_id', me.id).order('joined_at');
+  me.groups = !error && g ? g.map(x => ({ code: x.code, name: (x.groups && x.groups.name) || x.code })) : me.group ? [{ code: me.group, name: me.group }] : [];
+  if (!me.groups.some(x => x.code === me.group)) me.group = me.groups.length ? me.groups[0].code : null;
   return me;
 }
 const fail = (error, what) => { if (error) { console.warn(what, error); throw new Error(error.message || what); } };
 
 // share: the whole saved game ({ game, meta }) with a title; returns the id of the shared game
-export async function shareGame({ title, description, decks, result, notes, game }) {
+export async function shareGame({ title, description, decks, result, notes, game, group }) {
   const c = await client(), u = await whoAmI(); if (!c || !u) throw new Error('Accedi a Poke Report per condividere');
-  if (!u.group) throw new Error('Entra in un gruppo da Poke Report per condividere');
-  const { data, error } = await c.from('shared_games').insert({ title, description, decks, result, notes, game, group_code: u.group }).select('id').single();
+  const code = group || u.group; if (!code) throw new Error('Entra in un gruppo da Poke Report per condividere');
+  const { data, error } = await c.from('shared_games').insert({ title, description, decks, result, notes, game, group_code: code }).select('id').single();
   fail(error, 'condivisione'); return data.id;
 }
 // a shared game, with the name of who shared it
