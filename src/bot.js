@@ -226,6 +226,8 @@ function choose(s, db, p, mem) {
   const tryPicks = picks => legal(s, db, { type: 'choose', picks }) ? { type: 'choose', picks } : null;
   if (q.kind === 'option') {
     const opts = q.options;
+    // Backtrack Badge: flip again only when most of the coins were tails
+    if (/^Backtrack Badge/.test(q.prompt || '') && s.bt) return tryPicks([s.bt.heads * 2 < s.bt.flips ? 'si' : 'no']);
     if (opts.includes('si')) return tryPicks(['si']) || tryPicks(['no']);
     if (opts.includes('boost')) return tryPicks(['boost']) || tryPicks([opts[0]]);
     // the attack of another Pokémon (Night Joker): the one that does the most against the Active

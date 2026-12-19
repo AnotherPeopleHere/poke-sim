@@ -599,7 +599,7 @@ export const X = {
   // an Energy attached to this Pokémon provides this type (also a Special Energy that provides it, like Neo Upper Energy on a Stage 2)
   provides: (s, db, iid, slot, type) => unitsOf(s, db, iid, slot).some(u => u.includes(type) || u.includes('*')),
   card: (s, db, iid) => card(s, db, iid), nm: (s, db, iid) => nm(s, db, iid), take, draw: (s, p, n) => draw(s, p, n),
-  shuffle: (s, arr) => R.shuffle(s, arr), coin: s => R.coin(s), refs, slot: (s, ref) => slotAt(s, ref).slot,
+  shuffle: (s, arr) => R.shuffle(s, arr), coin: s => { const h = R.coin(s); if (s.bt) { s.bt.flips++; if (h) s.bt.heads++; } return h; }, backtrack: (s, db, again, log) => backtrack(s, db, again, log), refs, slot: (s, ref) => slotAt(s, ref).slot,
   top: (s, db, slot) => slotTop(s, db, slot), newSlot, clearFx, hpOf: (s, db, slot) => hpOf(s, db, slot), ownerOf,
   dealDamage: (s, db, a, d, n, log, o) => dealDamage(s, db, a, d, n, log, o), useAttackOf: (s, db, e, c, n, log) => useAttackOf(s, db, e, c, n, log), checkKOs: (s, db, log) => checkKOs(s, db, log),
   canPay: (s, db, e, c) => canPay(s, db, e, c), passive: (s, db, p, n) => passive(s, db, p, n),
@@ -620,7 +620,7 @@ function runEffect(s, db, log) {
   for (;;) {
     const e = s.effect; if (!e) break;
     const steps = stepsOf(e);
-    if (e.i >= steps.length) { s.effect = null; if (e.kind === 'attack') boomerangBack(s, db, log); break; }
+    if (e.i >= steps.length) { s.effect = null; if (e.kind === 'attack') { boomerangBack(s, db, log); if (offerBacktrack(s, db)) continue; } break; }
     const st = steps[e.i];
     if (st.when && !st.when(s, e)) { e.i++; continue; }
     if (st.ask) {
@@ -630,7 +630,7 @@ function runEffect(s, db, log) {
       s.pending = { type: 'choice', step: e.i, ...q, card: e.card };
       return;
     }
-    st.do(s, db, e, X, log);
+    if (st.do(s, db, e, X, log) === 'stop') return;   // the step started everything again by itself (Backtrack Badge)
     if (s.effect === e) e.i++;
   }
   checkKOs(s, db, log);
@@ -770,6 +770,16 @@ H.attack = (s, db, a, log) => {
     if (!h) { act.damage += 30; log.push(`${top.name} è confuso · moneta: croce, l’attacco fallisce e si fa 3 segnalini danno`); checkKOs(s, db, log); return; }
     log.push(`${top.name} è confuso · moneta: testa, attacca`);
   }
+  // Backtrack Badge: remember the game as it is now, to flip the coins of this attack again
+  s.bt = null;
+  if (hasTool(s, db, act, 'Backtrack Badge') && top.types.includes('Colorless') && P.backtrackOn !== s.turn) s.bt = { snap: clone(s), action: a, flips: 0, heads: 0, player: p };
+  resolveAttack(s, db, a, log);
+};
+// the attack itself: base damage, then the effects of the text
+function resolveAttack(s, db, a, log) {
+  const p = s.current, P = s.players[p], O = s.players[other(p)], act = P.active, top = slotTop(s, db, act);
+  const src = a.from ? slotTop(s, db, slotAt(s, a.from).slot) : top;
+  const atk = (src === top ? attacksOf(s, db, act) : src.attacks).find(x => x.name === a.name);
   const key = `${src.name}|${atk.name}`, fx = ATTACKS[key];
   const e = { kind: 'attack', name: key, player: p, ref: `${p}:active`, card: act.cards[act.cards.length - 1], i: 0, vars: {} };
   log.push(`${P.name}: ${top.name} usa ${atk.name}${src !== top ? ` di ${src.name}` : ''}`);
@@ -778,8 +788,27 @@ H.attack = (s, db, a, log) => {
     const { dmg, notes } = dealDamage(s, db, act, O.active, base, log, { attack: atk.name, ...flagsOf(fx) });
     log.push(`${dmg} danni a ${slotTop(s, db, O.active).name}${notes.length ? ` (${notes.join(', ')})` : ''}`);
   }
-  if (fx && fx.steps) { s.effect = e; runEffect(s, db, log); } else checkKOs(s, db, log);
-};
+  if (fx && fx.steps) { s.effect = e; runEffect(s, db, log); } else if (offerBacktrack(s, db)) runEffect(s, db, log); else checkKOs(s, db, log);
+}
+// after an attack that flipped coins: Backtrack Badge asks whether to flip them again
+function offerBacktrack(s, db) {
+  const b = s.bt; if (!b) return false;
+  if (!b.flips) { s.bt = null; return false; }
+  const act = s.players[b.player].active;
+  s.effect = { kind: 'tool', name: 'Backtrack Badge', player: b.player, ref: `${b.player}:active`, card: act ? act.tools.find(i => card(s, db, i).name === 'Backtrack Badge') : null, i: 0, vars: {} };
+  return true;
+}
+// yes: back to the game as it was before the attack (the random numbers go on), and the attack again; no: the results stay
+function backtrack(s, db, again, log) {
+  const b = s.bt; s.bt = null; if (!b || !again) return;
+  const rng = s.rng;
+  for (const k of Object.keys(s)) delete s[k];
+  Object.assign(s, b.snap); s.rng = rng; s.bt = null;
+  s.players[b.player].backtrackOn = s.turn;
+  log.push('Backtrack Badge: i risultati delle monete non contano, si rilanciano');
+  resolveAttack(s, db, b.action, log);
+  return 'stop';
+}
 
 /* generic actions, for card effects done by hand (always written in the log) */
 // damage counters on any Pokémon (amount in HP: 10 = 1 counter; negative heals), no Weakness/Resistance
@@ -841,6 +870,7 @@ H.endTurn = (s, db, a, log) => {
     s.effect = { kind: 'tool', name: 'Powerglass', player: p, ref: `${p}:active`, card: P.active.tools[0], i: 0, vars: {} };
     return runEffect(s, db, log);
   }
+  s.bt = null;
   log.push(`${s.players[p].name} termina il turno`);
   for (const sl of inPlayOf(s, p)) for (const i of [...sl.energy]) if (card(s, db, i).name === 'Ignition Energy') { take(sl.energy, i); s.players[p].discard.push(i); log.push(`Ignition Energy di ${slotTop(s, db, sl).name} viene scartata`); }
   checkup(s, db, log); checkKOs(s, db, log);

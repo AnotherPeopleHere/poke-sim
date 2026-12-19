@@ -859,7 +859,7 @@ function choiceSheet() {
     : q.options.length && q.zone === 'attached' ? attachedGroups(s, q)
     : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
-  const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? 'scegli un attacco' : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
+  const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? (q.options[0] === 'si' ? 'sì o no' : 'scegli un attacco') : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
   openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
     ${body}
     ${q.kind === 'number' || q.kind === 'option' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');

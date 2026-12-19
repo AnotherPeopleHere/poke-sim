@@ -239,3 +239,34 @@ test('Ruffian: scarta un Oggetto e un’Energia speciale da un Pokémon dell’a
   assert.equal(s.players[1].active.tools.length, 0); assert.equal(s.players[1].active.energy.length, 0);
   assert.ok(s.players[1].discard.includes(fan) && s.players[1].discard.includes(me));
 });
+
+test('Backtrack Badge: dopo le monete di un attacco di un Pokémon Incolore puoi rilanciarle, una volta per turno', () => {
+  const setup = () => { let s = at([['Mega Kangaskhan ex', 2], ['Backtrack Badge', 1]], [['Mega Kangaskhan ex', 2]], ['Mega Kangaskhan ex', 'Mega Kangaskhan ex']);
+    s = energize(s, '0:active', 'Psychic Energy', 3);
+    const b = give(s, 0, 'Backtrack Badge'); return A(s, { type: 'playTrainer', card: b, target: '0:active' }).state; };
+  // no: the results stay
+  let s = A(setup(), { type: 'attack', name: 'Rapid-Fire Combo' }).state;
+  assert.equal(s.pending.kind, 'option'); assert.match(s.pending.prompt, /^Backtrack Badge/);
+  const first = dmgOn(s, 1);
+  s = choose(s, ['no']);
+  assert.equal(s.pending, null); assert.equal(dmgOn(s, 1), first); assert.equal(s.bt, null);
+  // yes: back to before the attack, the coins are flipped again (and not a third time)
+  let t = A(setup(), { type: 'attack', name: 'Rapid-Fire Combo' }).state;
+  const energy = t.players[0].active.energy.length;
+  t = choose(t, ['si']);
+  assert.equal(t.pending, null, 'una sola volta per turno');
+  assert.equal(t.players[0].active.energy.length, energy);
+  assert.equal((dmgOn(t, 1) - 200) % 50, 0);
+  assert.equal(t.players[0].backtrackOn, t.turn);
+  assert.equal(t.attacked, true);
+});
+
+test('Backtrack Badge: niente domanda per un Pokémon non Incolore o per un attacco senza monete', () => {
+  let s = at([['Paldean Tauros', 2], ['Backtrack Badge', 1], ['Fire Energy', 6]], [['Mega Kangaskhan ex', 2]], ['Paldean Tauros', 'Mega Kangaskhan ex']);
+  s = energize(s, '0:active', 'Fire Energy', 3); s = A(s, { type: 'playTrainer', card: give(s, 0, 'Backtrack Badge'), target: '0:active' }).state;
+  s = atk(s, 'Spirited Tackle'); assert.equal(s.pending, null);
+  let t = at([['Mega Kangaskhan ex', 2], ['Backtrack Badge', 1]], [['Mega Kangaskhan ex', 2]], ['Mega Kangaskhan ex', 'Mega Kangaskhan ex']);
+  t = energize(t, '0:active', 'Psychic Energy', 3); t = A(t, { type: 'playTrainer', card: give(t, 0, 'Backtrack Badge'), target: '0:active' }).state;
+  const other = db.get(t.instances[t.players[0].active.cards.at(-1)]).attacks.find(a => a.name !== 'Rapid-Fire Combo');
+  if (other) { t = A(t, { type: 'attack', name: other.name, force: true }).state; assert.ok(!t.pending || !/Backtrack/.test(t.pending.prompt || '')); }
+});

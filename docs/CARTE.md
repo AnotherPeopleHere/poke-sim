@@ -356,11 +356,12 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Zeraora**: attacco Thunder Raid
 - **Zweilous**: attacco Stomp Off
 
-## Oggetti Pokémon (19)
+## Oggetti Pokémon (20)
 
 Sempre attivi finché sono assegnati: PS, danni, costi di ritirata e di attacco, premi.
 
 - Air Balloon
+- Backtrack Badge (dopo le monete di un attacco di un Pokémon Incolore chiede se rilanciarle, una volta per turno)
 - Binding Mochi
 - Brave Bangle
 - Core Memory (Mega Zygarde ex può usare Geobuster)
@@ -436,4 +437,4 @@ Le Energie che forniscono, e i loro effetti (protezioni, danni, effetti quando l
 
 ## In arrivo
 
-Tutte le carte delle liste del meta ora sono automatiche, tranne **Backtrack Badge** (rilancio della moneta): per ora si usa a mano. Snorunt, Dolliv e Litwick nelle versioni giocate non hanno effetti. Le carte nuove si aggiungono man mano che entrano nelle liste.
+Tutte le carte delle liste del meta ora sono automatiche. Snorunt, Dolliv e Litwick nelle versioni giocate non hanno effetti. Le carte nuove si aggiungono man mano che entrano nelle liste.

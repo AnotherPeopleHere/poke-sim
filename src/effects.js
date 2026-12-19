@@ -454,6 +454,9 @@ export const STADIUM_USES = {
 
 /* ---------- Pokémon Tools that do something (at the end of the turn) ---------- */
 export const TOOL_USES = {
+  // after an attack of the Colorless Pokémon with the Badge that flipped coins (engine.js, offerBacktrack)
+  'Backtrack Badge': { steps: [{ id: 'y', ask: (s, db, e) => ({ kind: 'option', player: e.player, options: ['si', 'no'], labels: ['Sì, rilancia', 'No, tieni i risultati'], min: 1, max: 1, prompt: `Backtrack Badge: ignori ${s.bt.flips === 1 ? 'la moneta' : 'le ' + s.bt.flips + ' monete'} dell’attacco e ${s.bt.flips === 1 ? 'la rilanci' : 'le rilanci'}?` }) },
+    { do: (s, db, e, X, log) => X.backtrack(s, db, (e.vars.y || [])[0] === 'si', log) }] },
   'Powerglass': { steps: [pickCards('en', { zone: 'discard', filter: isBasicEnergy, max: 1, prompt: 'Powerglass: puoi assegnare al Pokémon attivo un’Energia base dagli scarti' }),
     { do: (s, db, e, X, log) => { const i = (e.vars.en || [])[0]; if (!i) return; const P = s.players[e.player]; X.take(P.discard, i); P.active.energy.push(i); log.push(`Powerglass: ${X.nm(s, db, i)} dagli scarti a ${X.top(s, db, P.active).name}`); } }] },
 };
