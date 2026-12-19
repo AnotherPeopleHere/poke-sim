@@ -102,6 +102,8 @@ const drawUntil = n => ({ do: (s, db, e, X, log) => { const P = s.players[e.play
 const shieldNext = (field, what) => ({ do: (s, db, e, X, log) => { const sl = me(s, e, X); (sl.fx || (sl.fx = {}))[field] = s.turn + 1; log.push(`Nel prossimo turno dell’avversario ${X.top(s, db, sl).name} ${what}`); } });
 // on the opponent's Active Pokémon, unless protected from the effects of attacks
 const condOnDefending = (...conds) => ({ do: (s, db, e, X, log) => { const a = oppActive(s, e); if (a) conds.forEach(c => X.setCond(s, db, a, c, log, true)); } });
+// Poisoned, with n damage counters instead of 1 during Pokémon Checkup
+const strongPoison = n => ({ do: (s, db, e, X, log) => { const a = oppActive(s, e); if (a && X.setCond(s, db, a, 'poisoned', log, true)) { a.cond.poisonN = n; log.push(`Nel controllo prende ${n} segnalini danno invece di 1`); } } });
 // the opponent (the player) can't do something during their next turn
 const oppFlagNext = (field, what) => ({ do: (s, db, e, X, log) => { const O = s.players[opp(e)]; O[field] = s.turn + 1; log.push(`Nel prossimo turno ${O.name} ${what}`); } });
 // switch this (Active) Pokémon with one of the Benched Pokémon (may: min 0)
@@ -129,6 +131,10 @@ const deckEnergyTo = (type, id) => [
 const noAttackNext = { do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).noAttackOn = s.turn + 2; } };
 
 export const ABILITIES = {
+  // during Pokémon Checkup (engine.js, checkup)
+  'Snorlax|Good Sleep': { passive: true },
+  "Team Rocket's Tyranitar|Sand Stream": { passive: true },
+  'Magmortar|Magma Surge': { passive: true },
   'Latias ex|Skyliner': { passive: true },
   'Enamorus|Incarnate Solidarity': { passive: true },   // in attackCost (engine.js)
   'Flutter Mane|Midnight Fluttering': { passive: true },   // in abilitiesOn (engine.js)
@@ -341,6 +347,13 @@ function cursedBlast(n) {
 }
 
 export const ATTACKS = {
+  // Poisoned, with more damage counters during Pokémon Checkup
+  'Crobat|Poison Fang': { steps: [strongPoison(2)] },
+  'Ariados|Tormenting Poison': { steps: [strongPoison(4)] },
+  "Team Rocket's Nidoking ex|Tainted Horn": { steps: [strongPoison(8)] },
+  'Mega Dragalge ex|Pernicious Poison': { steps: [strongPoison(16)] },
+  'Snorlax|Collapse': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); if (sl) X.setCond(s, db, sl, 'asleep', log); } }] },
+  'Magmortar|Searing Flame': { steps: [coin('h'), { when: (s, e) => e.vars.h, ...condOnDefending('burned') }] },
   'Mega Kangaskhan ex|Rapid-Fire Combo': { damage: (s, db, e, X, log) => { let h = 0; while (X.coin(s)) h++; log.push(`Monete: ${h} ${h === 1 ? 'testa' : 'teste'} prima della croce`); return 200 + 50 * h; } },
   'Meowth ex|Tuck Tail': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], sl = me(s, e, X); if (!sl) return;
     P.hand.push(...sl.cards, ...sl.energy, ...sl.tools); P.active = null; log.push(`${P.name} riprende in mano Meowth ex e le carte assegnate`); } }] },

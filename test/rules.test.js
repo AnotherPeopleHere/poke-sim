@@ -64,17 +64,19 @@ test('R12 · al massimo 5 Pokémon in panchina', () => {
   fails(s, { type: 'bench', card: give(s, 0, 'Dreepy') }, /panchina è piena/);
 });
 
-test('R15 · evolvendo restano danni ed Energie, le condizioni finiscono', () => {
+test('R15 · evolvendo restano danni ed Energie, condizioni ed effetti degli attacchi finiscono', () => {
   let s = play(deckOf([['Dreepy', 4], ['Drakloak', 4]]), deckOf([['Budew', 4]]), { active: ['Dreepy', 'Budew'] });
   s = nextTurns(s, 2);
   s = A(s, { type: 'attachEnergy', card: give(s, 0, 'Psychic Energy'), target: '0:active' }).state;
   s = A(s, { type: 'damage', target: '0:active', amount: 20 }).state;
   s = A(s, { type: 'condition', target: '0:active', cond: 'poisoned' }).state;
   s = A(s, { type: 'condition', target: '0:active', cond: 'confused' }).state;
+  s.players[0].active.fx = { noAttackOn: s.turn + 2 };   // an effect of an attack
   s = A(s, { type: 'evolve', card: give(s, 0, 'Drakloak'), target: '0:active' }).state;
   const a = s.players[0].active;
   assert.equal(a.damage, 20); assert.equal(a.energy.length, 1);
   assert.deepEqual([a.cond.rot, a.cond.poisoned], ['', false]);
+  assert.deepEqual(a.fx, {}, 'gli effetti degli attacchi finiscono');
 });
 
 test('R20 · Stadio Leggendario: servono le due metà, in gioco contano come una carta', () => {
@@ -187,4 +189,75 @@ test('R37 · addormentato, confuso e paralizzato si escludono: vale l’ultimo',
 test('R41 · al massimo una carta ACE SPEC', () => {
   const d = deckOf([['Budew', 4], ['Maximum Belt', 1], ['Prime Catcher', 1]]);
   assert.ok(validateDeck(d, db).some(p => /ACE SPEC/.test(p)));
+});
+
+// put a card (a print id) on a slot as its top card, made up from nothing
+let uid = 0;
+const make = (s, id) => { const i = 'r' + uid++; s.instances[i] = id; return i; };
+const become = (s, sl, id) => { sl.cards = [make(s, id)]; return sl; };
+const idOf = (name, what) => db.cardsNamed(name).find(c => [...c.abilities, ...c.attacks].some(x => x.name === what)).id;
+const ready = () => nextTurns(play(deckOf([['Budew', 4]]), deckOf([['Budew', 4]]), { active: ['Budew', 'Budew'], bench: [['Budew'], ['Budew']] }), 2);
+
+test('R32 · “fino a X” in un Allenatore: almeno 1 se si può (Eri, Tarragon, Gwynn, Rosa’s Encouragement)', () => {
+  let s = nextTurns(play(deckOf([['Budew', 4], 'Eri']), deckOf([['Budew', 4], ['Ultra Ball', 4]]), { active: ['Budew', 'Budew'] }), 2);
+  give(s, 1, 'Ultra Ball');
+  s = A(s, { type: 'playTrainer', card: give(s, 0, 'Eri') }).state;
+  assert.equal(s.pending.min, 1); assert.equal(s.pending.max, 2);
+  fails(s, { type: 'choose', picks: [] });
+});
+
+test('R32 · “fino a X” in un attacco: anche 0 (Duskull, Come and Get You)', () => {
+  let s = ready(); become(s, s.players[0].active, idOf('Duskull', 'Come and Get You'));
+  s.players[0].discard.push(make(s, idOf('Duskull', 'Come and Get You')));
+  s = A(s, { type: 'attack', name: 'Come and Get You', force: true }).state;
+  assert.equal(s.pending.min, 0);
+});
+
+test('R39 · veleno più forte dall’attacco: Team Rocket’s Nidoking ex mette 8 segnalini nel controllo, Pecharunt 5 in più', () => {
+  let t = ready(); become(t, t.players[1].active, idOf('Mega Kangaskhan ex', 'Rapid-Fire Combo'));
+  become(t, t.players[0].active, idOf('Crobat', 'Poison Fang'));
+  t = A(t, { type: 'attack', name: 'Poison Fang', force: true }).state; t = A(t, { type: 'endTurn' }).state;
+  assert.equal(t.players[1].active.damage, 120 + 20, 'Crobat: 2 segnalini invece di 1');
+  let u = ready(); become(u, u.players[1].active, idOf('Mega Kangaskhan ex', 'Rapid-Fire Combo'));
+  become(u, u.players[0].active, idOf("Team Rocket's Nidoking ex", 'Tainted Horn'));
+  u = A(u, { type: 'attack', name: 'Tainted Horn', force: true }).state; u = A(u, { type: 'endTurn' }).state;
+  assert.equal(u.players[1].active.damage, 100 + 80);
+  // a new Poison replaces the stronger one
+  u = A(u, { type: 'condition', target: '1:active', cond: 'poisoned' }).state;
+  assert.equal(u.players[1].active.cond.poisonN, undefined);
+  let v = ready(); become(v, v.players[1].active, idOf('Mega Kangaskhan ex', 'Rapid-Fire Combo'));
+  become(v, v.players[0].active, idOf('Pecharunt', 'Toxic Subjugation'));
+  v = A(v, { type: 'condition', target: '1:active', cond: 'poisoned' }).state; v.players[1].active.cond.poisonN = 4;
+  v = A(v, { type: 'endTurn' }).state;
+  assert.equal(v.players[1].active.damage, 90, 'Ariados 4 + Toxic Subjugation 5');
+});
+
+test('R39 · Perilous Jungle: 2 segnalini in più ai Pokémon avvelenati non Oscurità', () => {
+  let s = ready(); s.stadium = { card: make(s, db.byName('Perilous Jungle').id), owner: 0 }; become(s, s.players[1].active, idOf('Mega Kangaskhan ex', 'Rapid-Fire Combo'));
+  s = A(s, { type: 'condition', target: '1:active', cond: 'poisoned' }).state;
+  s = A(s, { type: 'endTurn' }).state;
+  assert.equal(s.players[1].active.damage, 30);
+});
+
+test('R39 · Magmortar Magma Surge: 3 segnalini in più ai Pokémon bruciati dell’avversario', () => {
+  let s = ready(); become(s, s.players[0].bench[0], idOf('Magmortar', 'Magma Surge')); become(s, s.players[1].active, idOf('Mega Kangaskhan ex', 'Rapid-Fire Combo'));
+  s = A(s, { type: 'condition', target: '1:active', cond: 'burned' }).state;
+  s = A(s, { type: 'endTurn' }).state;
+  assert.equal(s.players[1].active.damage, 50);
+});
+
+test('R39 · Team Rocket’s Tyranitar Sand Stream: dall’attivo, 2 segnalini a ogni Pokémon Base dell’avversario', () => {
+  let s = ready(); become(s, s.players[0].active, idOf("Team Rocket's Tyranitar", 'Sand Stream'));
+  s = A(s, { type: 'endTurn' }).state;
+  assert.equal(s.players[1].active.damage, 20); assert.equal(s.players[1].bench[0].damage, 20); assert.equal(s.players[0].bench[0].damage, 0);
+});
+
+test('R39 · Snorlax Good Sleep: se resta addormentato nel controllo cura tutti i danni', () => {
+  for (let k = 0; k < 6; k++) {
+    let s = ready(); s.seed = k * 7919 + 1; become(s, s.players[1].active, idOf('Snorlax', 'Good Sleep')); s.players[1].active.damage = 60;
+    s = A(s, { type: 'condition', target: '1:active', cond: 'asleep' }).state;
+    s = A(s, { type: 'endTurn' }).state;
+    const a = s.players[1].active;
+    assert.ok(a.cond.rot === 'asleep' ? a.damage === 0 : a.damage === 60);
+  }
 });

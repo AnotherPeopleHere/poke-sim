@@ -5,10 +5,11 @@ Fonte: *Pokémon Trading Card Game Rules*, regolamento ufficiale aggiornato a no
 Il *Play! Pokémon Tournament Rules Handbook* (settembre 2026) non contiene regole di gioco: parla di organizzazione,
 penalità e formati dei tornei, e rimanda a un documento separato per le regole del TCG da torneo.
 
-- ✅ = applicata dal motore, con il test indicato
-- ⏳ = arriva con gli effetti automatici delle carte; per ora si fa a mano con le azioni generiche, scritte nel registro
-
+Tutte le regole qui sotto sono applicate dal motore (✅), ognuna con il test indicato.
 Per i nomi dei test: `R` = `test/rules.test.js`, `E` = `test/engine.test.js`.
+
+Gli effetti delle carte seguono le stesse regole: quelle con effetto automatico sono in `docs/CARTE.md`,
+le altre si giocano con le azioni generiche del tavolo, scritte nel registro.
 
 ## Vittoria
 | # | Regola | Stato |
@@ -35,7 +36,7 @@ Per i nomi dei test: `R` = `test/rules.test.js`, `E` = `test/engine.test.js`.
 | R12 | Panchina di al massimo 5 Pokémon (p. 7, 10) | ✅ R “R12” |
 | R13 | Si evolve solo da un Pokémon con il nome esatto di “Evolves from”: i nomi con allenatore, forma regionale o simbolo sono nomi diversi (p. 11, 21, 25, 32) | ✅ E “evoluzione…” |
 | R14 | Non si evolve nel proprio primo turno, né un Pokémon messo in gioco o già evoluto in questo turno (p. 11) | ✅ E “evoluzione…” |
-| R15 | Evolvendo restano Energie, carte assegnate e danni; condizioni speciali ed effetti degli attacchi finiscono (p. 11) | ✅ R “R15” (effetti ⏳) |
+| R15 | Evolvendo restano Energie, carte assegnate e danni; condizioni speciali ed effetti degli attacchi finiscono (p. 11) | ✅ R “R15” |
 | R16 | Rare Candy: da Base direttamente alla Fase 2, con le stesse limitazioni di tempo (testo della carta) | ✅ E “evoluzione…” |
 | R17 | Una sola Energia dalla mano per turno (p. 11) | ✅ E “una Energia…” |
 | R18 | Strumenti e Oggetti Pokémon quanti se ne vuole; una sola carta Aiuto per turno; chi inizia non gioca Aiuto nel primo turno (p. 12) | ✅ E “una Energia…” |
@@ -43,7 +44,7 @@ Per i nomi dei test: `R` = `test/rules.test.js`, `E` = `test/engine.test.js`.
 | R20 | Stadi Leggendari: si giocano le due metà insieme e in gioco contano come una carta (p. 23) | ✅ R “R20” |
 | R21 | Un solo Oggetto Pokémon per Pokémon (p. 44) | ✅ R “R21” |
 | R22 | Ritirata: si scartano Energie pari al costo, una volta per turno, non da Addormentato o Paralizzato; condizioni ed effetti finiscono; dopo si può attaccare (p. 12) | ✅ E “ritirata…” |
-| R23 | Abilità: quante se ne vuole, dall’attivo e dalla panchina; non sono attacchi (p. 12, 19) | ✅ (effetti ⏳) |
+| R23 | Abilità: quante se ne vuole, dall’attivo e dalla panchina; non sono attacchi (p. 12, 19) | ✅ `test/pokemon.test.js` |
 | R24 | Chi inizia non attacca nel primo turno (p. 13) | ✅ E “una Energia…” |
 | R25 | Attaccare chiude il turno: dopo l’attacco si fanno solo i suoi effetti, poi il turno finisce (p. 13) | ✅ R “R25” |
 
@@ -55,8 +56,8 @@ Per i nomi dei test: `R` = `test/rules.test.js`, `E` = `test/engine.test.js`.
 | R28 | Mettere segnalini danno non è “fare danno”: niente debolezza né resistenza (p. 20) | ✅ R “R28” |
 | R29 | KO con danni ≥ PS: il Pokémon e le carte assegnate negli scarti; l’avversario prende 1 premio (2 per gli ex, 3 per i Mega ex); si sceglie il nuovo attivo dalla panchina (p. 14, 24, 27) | ✅ E “attacco…”, R “R29” |
 | R30 | Confuso: moneta prima di attaccare; con croce niente attacco e 3 segnalini sul confuso (p. 16, 20) | ✅ R “R30” |
-| R31 | I Pokémon Tera ex in panchina non subiscono danni dagli attacchi (p. 28) | ⏳ (oggi gli attacchi colpiscono solo l’attivo) |
-| R32 | “Fino a X”: negli attacchi da 0 a X, negli altri effetti da 1 a X; “qualsiasi numero”: anche 0 (p. 21) | ⏳ |
+| R31 | I Pokémon Tera ex in panchina non subiscono danni dagli attacchi (p. 28) | ✅ `test/pokemon.test.js` “Cruel Arrow…” |
+| R32 | “Fino a X”: negli attacchi da 0 a X, negli altri effetti da 1 a X; “qualsiasi numero”: anche 0 (p. 21). Cercando nel mazzo (carte nascoste) si può sempre non trovare nulla | ✅ R “R32” |
 
 ## Controllo Pokémon (tra un turno e l’altro)
 | # | Regola | Stato |
@@ -67,7 +68,7 @@ Per i nomi dei test: `R` = `test/rules.test.js`, `E` = `test/engine.test.js`.
 | R36 | Paralizzato: non attacca né si ritira, guarisce dopo il prossimo turno del suo giocatore (p. 16) | ✅ R “R36” |
 | R37 | Addormentato, Confuso e Paralizzato si escludono (vale l’ultimo); Avvelenato e Bruciato si sommano (p. 16) | ✅ R “R37” |
 | R38 | In panchina o evolvendosi un Pokémon guarisce da tutte le condizioni (p. 16) | ✅ R “R15”, E “ritirata…” |
-| R39 | Gli effetti di carte “durante il controllo” si applicano qui (p. 15–16) | ⏳ |
+| R39 | Gli effetti di carte “durante il controllo” si applicano qui, dopo le condizioni speciali (p. 15–16): veleni più forti (Crobat, Ariados, Team Rocket’s Nidoking ex, Mega Dragalge ex), Pecharunt, Perilous Jungle, Magmortar, Snorlax, Froslass, Team Rocket’s Tyranitar | ✅ R “R39” |
 
 ## Il mazzo
 | # | Regola | Stato |

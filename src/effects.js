@@ -214,7 +214,7 @@ export const EFFECTS = {
   "Rosa's Encouragement": {
     can: (s, db, p, X) => s.players[p].prizes.length > s.players[1 - p].prizes.length ? (X.refs(s, p).some(r => isStage2(X.top(s, db, X.slot(s, r)))) ? null : 'Non hai Pokémon Fase 2 in gioco') : 'Si usa solo se ti restano più premi che all’avversario',
     steps: [pickSlots('to', { filter: isStage2, prompt: 'A quale tuo Pokémon Fase 2 assegni le Energie?' }),
-      pickCards('en', { zone: 'discard', filter: isBasicEnergy, max: 2, prompt: 'Fino a 2 Energie base dagli scarti' }),
+      pickCards('en', { zone: 'discard', filter: isBasicEnergy, min: 1, max: 2, prompt: 'Fino a 2 Energie base dagli scarti' }),
       { do: (s, db, e, X, log) => { const P = s.players[e.player], to = X.slot(s, e.vars.to[0]), en = e.vars.en || []; en.forEach(i => { X.take(P.discard, i); to.energy.push(i); });
         log.push(en.length ? `${P.name} assegna ${reveal(s, db, X, en)} a ${X.top(s, db, to).name}` : `${P.name} non assegna Energie`); } }] },
   "Black Belt's Training": { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player]; P.vsEx = { on: s.turn, ex: 40, v: 0, why: "Black Belt's Training" };
@@ -262,7 +262,7 @@ export const EFFECTS = {
       pickCards('en', { zone: 'discard', filter: isBasicEnergy, min: 1, max: 1, prompt: 'Quale Energia base dagli scarti?' }), attachInOrder('en', 'to')] },
   'Gwynn': {
     can: (s, db, p, X) => s.players[p].hand.some(i => { const c = X.card(s, db, i); return isPokemon(c) && !ruleBox(c); }) ? null : 'Non hai in mano Pokémon senza Regola',
-    steps: [{ id: 'd', ask: (s, db, e, X) => pickCards('d', { zone: 'hand', filter: c => isPokemon(c) && !ruleBox(c), max: 2, prompt: 'Scarta fino a 2 Pokémon senza Regola: peschi 3 carte per ognuno' }).ask(s, db, e, X) },
+    steps: [{ id: 'd', ask: (s, db, e, X) => pickCards('d', { zone: 'hand', filter: c => isPokemon(c) && !ruleBox(c), min: 1, max: 2, prompt: 'Scarta fino a 2 Pokémon senza Regola: peschi 3 carte per ognuno' }).ask(s, db, e, X) },
       discardFromHand('d'), drawN((s, e) => 3 * (e.vars.d || []).length)] },
   "Xerosic's Machinations": {
     can: (s, db, p) => s.players[1 - p].hand.length > 3 ? null : 'L’avversario ha già 3 carte o meno in mano',
@@ -284,7 +284,7 @@ export const EFFECTS = {
     steps: [{ do: (s, db, e, X, log) => { s.players[e.player].gladionOn = s.turn; log.push('In questo turno i tuoi Pokémon senza Regola fanno 80 danni in più al Pokémon attivo avversario'); } }] },
   'Eri': { steps: [
     { do: (s, db, e, X, log) => { const O = s.players[1 - e.player]; log.push(`${O.name} mostra la mano: ${reveal(s, db, X, O.hand) || 'vuota'}`); } },
-    pickCards('d', { zone: 'hand', who: 'opp', filter: c => trainerKind(c) === 'Item', max: 2, prompt: 'Scarta fino a 2 carte Strumento dalla mano dell’avversario' }),
+    pickCards('d', { zone: 'hand', who: 'opp', filter: c => trainerKind(c) === 'Item', min: 1, max: 2, prompt: 'Scarta fino a 2 carte Strumento dalla mano dell’avversario' }),
     { do: (s, db, e, X, log) => { const O = s.players[1 - e.player], d = e.vars.d || []; d.forEach(i => { X.take(O.hand, i); O.discard.push(i); }); if (d.length) log.push(`${O.name} scarta ${reveal(s, db, X, d)}`); } }] },
   'Tasty Rice Ball': {
     can: (s, db, p) => s.players[p].active && s.players[p].active.damage ? null : 'Il tuo Pokémon attivo non ha danni',
@@ -367,7 +367,7 @@ export const EFFECTS = {
       discardAttached('en')] },
   'Tarragon': {
     can: (s, db, p, X) => s.players[p].discard.some(i => { const c = X.card(s, db, i); return (isPokemon(c) && c.types.includes('Fighting')) || basicEnergyOf('Fighting')(c); }) ? null : 'Negli scarti non ci sono Pokémon Lotta o Energie Lotta base',
-    steps: [pickCards('get', { zone: 'discard', filter: c => (isPokemon(c) && c.types.includes('Fighting')) || basicEnergyOf('Fighting')(c), max: 4, prompt: 'Fino a 4 tra Pokémon Lotta ed Energie Lotta base dagli scarti' }), toHand('get', 'discard')] },
+    steps: [pickCards('get', { zone: 'discard', filter: c => (isPokemon(c) && c.types.includes('Fighting')) || basicEnergyOf('Fighting')(c), min: 1, max: 4, prompt: 'Fino a 4 tra Pokémon Lotta ed Energie Lotta base dagli scarti' }), toHand('get', 'discard')] },
   'Carmine': { steps: [{ do: (s, db, e, X, log) => { const P = s.players[e.player], n = P.hand.length; P.discard.push(...P.hand.splice(0)); log.push(`${P.name} scarta la mano (${n})`); } }, drawN(5)] },
   'Brilliant Blender': { steps: [pickCards('d', { zone: 'deck', max: 5, prompt: 'Fino a 5 carte del mazzo da scartare' }),
     { do: (s, db, e, X, log) => { const P = s.players[e.player], d = e.vars.d || []; d.forEach(i => { X.take(P.deck, i); P.discard.push(i); }); log.push(`${P.name} scarta dal mazzo ${reveal(s, db, X, d) || 'niente'}`); } }, shuffleDeck()] },

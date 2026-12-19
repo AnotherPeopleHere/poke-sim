@@ -213,7 +213,7 @@ function setCond(s, db, slot, cond, log, fromOpponentAttack) {
   if (imm) { log.push(`${name} non può avere condizioni speciali (${imm})`); return false; }
   if (fromOpponentAttack && shieldedFromEffects(s, db, slot)) { log.push(`${name} è protetto dagli effetti degli attacchi`); return false; }
   const c = slot.cond, IT = { asleep: 'addormentato', confused: 'confuso', paralyzed: 'paralizzato', poisoned: 'avvelenato', burned: 'bruciato' };
-  if (cond === 'poisoned' || cond === 'burned') c[cond] = true; else { c.rot = cond; if (cond === 'paralyzed') c.paralyzedOn = s.turn; }
+  if (cond === 'poisoned' || cond === 'burned') { c[cond] = true; if (cond === 'poisoned') delete c.poisonN; } else { c.rot = cond; if (cond === 'paralyzed') c.paralyzedOn = s.turn; }
   log.push(`${name} è ora ${IT[cond]}`); return true;
 }
 // heal (Legendary Trench: twice as much)
@@ -385,18 +385,34 @@ function checkKOs(s, db, log) {
 
 /* ---------- special conditions: the checkup between turns ---------- */
 function checkup(s, db, log) {
+  // 1. the Special Conditions, in the rulebook order: Poisoned, Burned, Asleep, Paralyzed (p. 15)
+  const jungle = stadiumName(s, db) === 'Perilous Jungle';
+  for (const p of [s.current, other(s.current)]) {
+    const slot = s.players[p].active; if (!slot) continue;
+    const c = slot.cond, t = slotTop(s, db, slot), name = t.name, o = s.players[other(p)].active;
+    if (conditionImmune(s, db, slot) && (c.rot || c.poisoned || c.burned)) { slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; log.push(`${name} guarisce dalle condizioni speciali (${conditionImmune(s, db, slot)})`); continue; }
+    if (c.poisoned) {
+      // stronger poison from the attack (Crobat 2, Ariados 4, Team Rocket's Nidoking ex 8, Mega Dragalge ex 16), then the cards that add more
+      const base = c.poisonN || 1, more = [];
+      if (o && ownAbility(s, db, o, 'Toxic Subjugation')) more.push([5, 'Toxic Subjugation']);
+      if (jungle && !t.types.includes('Darkness')) more.push([2, 'Perilous Jungle']);
+      const n = base + more.reduce((k, m) => k + m[0], 0);
+      slot.damage += 10 * n; log.push(`${name} è avvelenato: ${n} segnalini danno${more.length ? ` (${more.map(m => m[1]).join(', ')})` : ''}`); }
+    if (c.burned) {
+      const mag = abilityCount(s, db, other(p), 'Magma Surge'), n = 2 + 3 * mag;
+      slot.damage += 10 * n; const h = R.coin(s); log.push(`${name} è bruciato: ${n} segnalini danno${mag ? ' (Magma Surge)' : ''} · moneta: ${h ? 'testa, guarisce' : 'croce, resta bruciato'}`); if (h) c.burned = false; }
+    if (c.rot === 'asleep') { const h = R.coin(s); log.push(`${name} è addormentato · moneta: ${h ? 'testa, si sveglia' : 'croce, continua a dormire'}`); if (h) c.rot = '';
+      else if (slot.damage && ownAbility(s, db, slot, 'Good Sleep')) { slot.damage = 0; log.push(`Good Sleep: ${name} resta addormentato e cura tutti i danni`); } }
+    if (c.rot === 'paralyzed' && c.paralyzedOn && s.turn > c.paralyzedOn && p === s.current) { c.rot = ''; c.paralyzedOn = 0; log.push(`${name} non è più paralizzato`); }
+  }
+  // 2. the other effects "during Pokémon Checkup" (p. 15–16)
   const shroud = abilityCount(s, db, 0, 'Freezing Shroud') + abilityCount(s, db, 1, 'Freezing Shroud');
   if (shroud) for (const p of [s.current, other(s.current)]) for (const sl of inPlayOf(s, p)) { const t = slotTop(s, db, sl);
     if (t.name !== 'Froslass' && t.abilities.length) { sl.damage += 10 * shroud; log.push(`Freezing Shroud: ${shroud} ${shroud === 1 ? 'segnalino' : 'segnalini'} danno su ${t.name}`); } }
   for (const p of [s.current, other(s.current)]) {
-    const slot = s.players[p].active; if (!slot) continue;
-    const c = slot.cond, name = slotTop(s, db, slot).name;
-    if (conditionImmune(s, db, slot) && (c.rot || c.poisoned || c.burned)) { slot.cond = { rot: '', poisoned: false, burned: false, paralyzedOn: 0 }; log.push(`${name} guarisce dalle condizioni speciali (${conditionImmune(s, db, slot)})`); continue; }
-    if (c.poisoned) { const o = s.players[other(p)].active, more = o && ownAbility(s, db, o, 'Toxic Subjugation') ? 5 : 0;
-      slot.damage += 10 + 10 * more; log.push(`${name} è avvelenato: ${1 + more} segnalini danno${more ? ' (Toxic Subjugation)' : ''}`); }
-    if (c.burned) { slot.damage += 20; const h = R.coin(s); log.push(`${name} è bruciato: 2 segnalini danno · moneta: ${h ? 'testa, guarisce' : 'croce, resta bruciato'}`); if (h) c.burned = false; }
-    if (c.rot === 'asleep') { const h = R.coin(s); log.push(`${name} è addormentato · moneta: ${h ? 'testa, si sveglia' : 'croce, continua a dormire'}`); if (h) c.rot = ''; }
-    if (c.rot === 'paralyzed' && c.paralyzedOn && s.turn > c.paralyzedOn && p === s.current) { c.rot = ''; c.paralyzedOn = 0; log.push(`${name} non è più paralizzato`); }
+    const a = s.players[p].active;
+    if (a && ownAbility(s, db, a, 'Sand Stream')) for (const sl of inPlayOf(s, other(p))) { const t = slotTop(s, db, sl);
+      if (t.subtypes.includes('Basic') && !countersBlocked(s, db, sl, p)) { sl.damage += 20; log.push(`Sand Stream: 2 segnalini danno su ${t.name}`); } }
   }
 }
 

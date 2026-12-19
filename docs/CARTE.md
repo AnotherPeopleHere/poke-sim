@@ -104,7 +104,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Xerosic's Machinations
 - Zinnia's Trust
 
-## Pokémon (242)
+## Pokémon (249)
 
 - **Abra**: Abilità Teleporter, attacco Teleportation Attack
 - **Aegislash**: attacco Metal Slash
@@ -113,6 +113,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Applin**: attacco Tumbling Attack, attacco Find a Friend
 - **Arboliva ex**: attacco Oil Salvo, attacco Aroma Shot
 - **Archaludon ex**: Abilità Assemble Alloy, attacco Metal Defender
+- **Ariados** (DLR 59): attacco Tormenting Poison (4 segnalini nel controllo)
 - **Armarouge**: attacco Flame Legion
 - **Azurill**: attacco Bouncy-Bounce Charge
 - **Banette**: Abilità Hide 'n' Sneak (sempre attiva), attacco Puppet Pull
@@ -148,6 +149,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Combusken**: attacco Double Kick
 - **Comfey**: attacco Flower Shower, attacco Play Rough
 - **Cornerstone Mask Ogerpon ex**: Abilità Cornerstone Stance (sempre attiva), attacco Demolish
+- **Crobat** (SFA 29): attacco Poison Fang (2 segnalini nel controllo)
 - **Crustle**: Abilità Sturdy (sempre attiva), Abilità Mysterious Rock Inn (sempre attiva), attacco Stone Edge, attacco Superb Scissors
 - **Cynthia's Gabite**: Abilità Champion's Call
 - **Cynthia's Garchomp ex**: attacco Corkscrew Dive, attacco Draconic Buster
@@ -240,6 +242,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Leafeon ex**: attacco Verdant Storm, attacco Moss Agate
 - **Lillie's Clefairy ex**: Abilità Fairy Zone (sempre attiva), attacco Full Moon Rondo
 - **Lunatone**: Abilità Lunar Cycle
+- **Magmortar**: Abilità Magma Surge (sempre attiva), attacco Searing Flame
 - **Manectric**: attacco Flashing Barrier, attacco Sonic Edge
 - **Marnie's Grimmsnarl ex**: Abilità Punk Up, attacco Shadow Bullet
 - **Marnie's Impidimp**: attacco Filch
@@ -251,6 +254,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Mega Charizard X ex**: attacco Inferno X
 - **Mega Charizard Y ex**: attacco Explosion Y
 - **Mega Darkrai ex**: attacco Dusk Raid, attacco Abyss Eye
+- **Mega Dragalge ex**: attacco Pernicious Poison (16 segnalini nel controllo)
 - **Mega Dragonite ex**: Abilità Sky Transport, attacco Ryuno Glide
 - **Mega Eelektross ex**: attacco Split Bomb, attacco Disaster Shock
 - **Mega Excadrill ex**: attacco Undermine, attacco Maximum Drilling
@@ -309,6 +313,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Sinistcha**: Abilità Hide 'n' Sneak (sempre attiva), attacco Matcha Spin, attacco Cursed Drop
 - **Slowking**: attacco Seek Inspiration
 - **Slowpoke**: attacco Well-Hidden, attacco Dangle Tail
+- **Snorlax** (con Good Sleep): Abilità Good Sleep (sempre attiva), attacco Collapse
 - **Solrock**: attacco Cosmic Beam
 - **Steven's Metagross ex**: Abilità X-Boot
 - **Steven's Metang**: attacco Metal Slash
@@ -324,11 +329,13 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Team Rocket's Mewtwo ex**: Abilità Power Saver (sempre attiva), attacco Erasure Ball
 - **Team Rocket's Mimikyu**: attacco Gemstone Mimicry
 - **Team Rocket's Murkrow**: attacco Deceit, attacco Torment
+- **Team Rocket's Nidoking ex**: attacco Tainted Horn (8 segnalini nel controllo)
 - **Team Rocket's Porygon**: attacco Hacking
 - **Team Rocket's Porygon2**: attacco R Command
 - **Team Rocket's Sneasel**: attacco Strike the Sleeper
 - **Team Rocket's Spidops**: Abilità Charging Up, attacco Rocket Rush
 - **Team Rocket's Tarountula**: attacco Take Down
+- **Team Rocket's Tyranitar**: Abilità Sand Stream (sempre attiva)
 - **Team Rocket's Wobbuffet**: attacco Rocket Mirror
 - **Thwackey**: Abilità Boom Boom Groove
 - **Togekiss**: Abilità Wonder Kiss (sempre attiva)
@@ -373,7 +380,7 @@ Sempre attivi finché sono assegnati: PS, danni, costi di ritirata e di attacco,
 - Punk Helmet
 - Sparkling Crystal
 
-## Stadi (25)
+## Stadi (26)
 
 Quelli sempre attivi cambiano le regole finché sono in gioco:
 
@@ -389,6 +396,7 @@ Quelli sempre attivi cambiano le regole finché sono in gioco:
 - **Legendary Trench**: cure doppie
 - **Lively Stadium**: +30 PS ai Pokémon Base
 - **N's Castle**: ritirata
+- **Perilous Jungle**: 2 segnalini in più ai Pokémon avvelenati non Oscurità
 - **Nighttime Mine**: costo degli attacchi Tera
 - **Postwick**: +30 ai Pokémon di Hop
 - **Risky Ruins**: 2 segnalini a chi entra in panchina
