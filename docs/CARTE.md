@@ -1,12 +1,12 @@
 # Carte con effetto automatico
 
-Queste carte fanno da sole il loro effetto: ti chiedono le scelte che servono (quali carte scartare, quale Pokémon cercare, su chi mettere i segnalini) e fanno il resto, con le loro condizioni e i loro limiti (una volta per turno, solo dall'attivo, solo quando entrano in panchina dalla mano…). Ogni carta ha il suo test in `test/effects.test.js`, `test/pokemon.test.js`, `test/tools.test.js` e `test/meta*.test.js`.
+Queste carte fanno da sole il loro effetto: ti chiedono le scelte che servono (quali carte scartare, quale Pokémon cercare, su chi mettere i segnalini) e fanno il resto, con le loro condizioni e i loro limiti (una volta per turno, solo dall'attivo, solo quando entrano in panchina dalla mano…). Ogni carta ha il suo test in `test/effects.test.js`, `test/pokemon.test.js`, `test/tools.test.js` e `test/meta*.test.js` e `test/carte-meta.test.js`.
 
 Le altre si giocano come prima: gli effetti si fanno a mano con gli strumenti del tavolo.
 
 Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagross…). Il motore riconosce l'Abilità o l'attacco per nome, quindi è automatica solo la versione elencata qui.
 
-## Allenatori (91)
+## Allenatori (95)
 
 - Aarune
 - Accompanying Flute
@@ -61,6 +61,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Max Rod
 - Mega Signal
 - Miracle Headset
+- Morty's Conviction
 - N's Plan
 - N's PP Up
 - Night Stretcher
@@ -74,8 +75,10 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Redeemable Ticket
 - Rosa's Encouragement
 - Roto-Stick
+- Ruffian
 - Sacred Ash
 - Salvatore
+- Scoop Up Cyclone
 - Secret Box
 - Special Red Card
 - Strange Timepiece
@@ -90,6 +93,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Team Rocket's Petrel
 - Team Rocket's Proton
 - Team Rocket's Transceiver
+- Team Rocket's Venture Bomb
 - Tera Orb
 - Tool Scrapper
 - Ultra Ball
@@ -100,9 +104,10 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - Xerosic's Machinations
 - Zinnia's Trust
 
-## Pokémon (224)
+## Pokémon (242)
 
 - **Abra**: Abilità Teleporter, attacco Teleportation Attack
+- **Aegislash**: attacco Metal Slash
 - **Alakazam**: Abilità Psychic Draw, attacco Powerful Hand
 - **Annihilape**: Abilità Durable Body (sempre attiva), attacco Impact Blow, attacco Ghostly Blow
 - **Applin**: attacco Tumbling Attack, attacco Find a Friend
@@ -117,8 +122,8 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Beldum**: attacco Iron Tackle
 - **Binacle**: attacco Double Draw
 - **Blaziken ex**: Abilità Seething Spirit, attacco Smolder-sault
-- **Bloodmoon Ursaluna**: Abilità Battle-Hardened, attacco Mad Bite
 - **Bloodmoon Ursaluna ex**: Abilità Seasoned Skill (sempre attiva), attacco Blood Moon
+- **Bloodmoon Ursaluna**: Abilità Battle-Hardened, attacco Mad Bite
 - **Bouffalant**: Abilità Curly Wall (sempre attiva), attacco Boundless Power, attacco Ready to Ram, attacco Smashing Headbutt
 - **Bronzong**: attacco Evolution Jammer
 - **Bronzor**: attacco Mirror Attack
@@ -126,6 +131,8 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Budew**: attacco Itchy Pollen
 - **Bulbasaur**: attacco Bind Down
 - **Buneary**: attacco Charm, attacco Run Around
+- **Cacnea**: attacco Knock Away
+- **Cacturne**: attacco Punishing Needles, attacco Linear Attack
 - **Camerupt**: attacco Roasting Burn, attacco Power Stomp
 - **Carvanha**: attacco Reckless Charge
 - **Celebi**: attacco Traverse Time
@@ -152,12 +159,13 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Dhelmise**: attacco Bind Down, attacco Vengeful Anchor
 - **Dialga**: attacco Chrono Burst
 - **Dipplin**: Abilità Festival Lead (sempre attiva), attacco Do the Wave
+- **Doublade**: attacco Weaponized Swords
 - **Dragapult ex**: attacco Phantom Dive
 - **Dragonair**: Abilità Evolutionary Guidance
 - **Drakloak**: Abilità Recon Directive
 - **Drilbur**: Abilità Dig Dig Dig, attacco Call for Family
-- **Dudunsparce**: Abilità Run Away Draw
 - **Dudunsparce ex**: attacco Tenacious Tail, attacco Destructive Drill
+- **Dudunsparce**: Abilità Run Away Draw
 - **Dunsparce**: attacco Trading Places, attacco Dig
 - **Duraludon**: attacco Duralubeam
 - **Dusclops**: Abilità Cursed Blast
@@ -165,33 +173,40 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Duskull**: attacco Come and Get You
 - **Dwebble**: attacco Flail, attacco Ascension
 - **Eelektrik**: Abilità Dynamotor
-- **Eevee**: Abilità Boosted Evolution (sempre attiva), attacco Reckless Charge, attacco Colorful Catch
 - **Eevee ex**: Abilità Rainbow DNA (sempre attiva)
+- **Eevee**: Abilità Boosted Evolution (sempre attiva), attacco Reckless Charge, attacco Colorful Catch
 - **Electrike**: attacco Thunder Jolt, attacco Collect
 - **Elgyem**: attacco Slight Shift
 - **Empoleon ex**: Abilità Emperor's Stance (sempre attiva), attacco Iron Feathers
+- **Enamorus**: Abilità Incarnate Solidarity (sempre attiva), attacco Love Resonance, attacco Rising Heart
+- **Entei**: attacco Flare Fall
 - **Ethan's Cyndaquil**: attacco Ember
 - **Ethan's Ho-Oh ex**: Abilità Golden Flame, attacco Shining Feathers
 - **Ethan's Pichu**: attacco Zapping Draw
 - **Ethan's Quilava**: Abilità Bonded by the Journey
 - **Ethan's Typhlosion**: attacco Buddy Blast
 - **Fan Rotom**: Abilità Fan Call, attacco Assault Landing
+- **Farigiraf ex**: Abilità Armor Tail (sempre attiva), attacco Dirty Beam
 - **Fezandipiti ex**: Abilità Flip the Script, attacco Cruel Arrow
 - **Flareon ex**: attacco Burning Charge, attacco Carnelian
 - **Fletchling**: attacco Send Back
+- **Flutter Mane**: Abilità Midnight Fluttering (sempre attiva), attacco Hex Hurl
 - **Frillish**: attacco Oceanic Gloom
 - **Froakie**: attacco Collect
 - **Frogadier**: attacco Summoning Jutsu
 - **Froslass**: Abilità Freezing Shroud (sempre attiva)
 - **Galvantula**: Abilità Compound Eyes (sempre attiva), attacco Shocking Web
 - **Gastly**: attacco Mysterious Beam
-- **Genesect**: Abilità ACE Nullifier (sempre attiva), attacco Bug's Cannon
 - **Genesect ex**: Abilità Metallic Signal, attacco Protect Charge
+- **Genesect**: Abilità ACE Nullifier (sempre attiva), attacco Bug's Cannon
 - **Gengar ex**: Abilità Fainting Spell (sempre attiva), attacco Chaotic Pain
+- **Girafarig** (TWM 83): attacco Dual Headbutt
 - **Glalie**: attacco Damage Beat, attacco Crazy Headbutt
 - **Goldeen**: Abilità Festival Lead (sempre attiva), attacco Whirlpool
+- **Gouging Fire ex**: attacco Blaze Blitz
 - **Greninja ex**: attacco Shinobi Blade, attacco Mirage Barrage, attacco Stealthy Slash
 - **Hariyama**: Abilità Heave-Ho Catcher, attacco Wild Press
+- **Haunter** (POR 49): attacco Haunt
 - **Heatran**: Abilità Incandescent Body (sempre attiva), attacco Steel Burst
 - **Ho-Oh**: attacco Flames of Revival, attacco Bright Wing
 - **Hoothoot**: attacco Triple Stab
@@ -200,6 +215,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Hop's Phantump**: attacco Splashing Dodge
 - **Hop's Snorlax**: Abilità Extra Helpings (sempre attiva), attacco Dynamic Press
 - **Hop's Trevenant**: attacco Horrifying Revenge, attacco Corner
+- **Hop's Zacian ex**: attacco Insta-Strike, attacco Brave Slash
 - **Hydrapple ex**: Abilità Ripening Charge, attacco Syrup Storm
 - **Hydreigon ex**: attacco Crashing Headbutt, attacco Obsidian
 - **Igglybuff**: attacco Bouncy Circle
@@ -241,6 +257,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Mega Froslass ex**: attacco Resentful Refrain, attacco Absolute Snow
 - **Mega Gengar ex**: Abilità Shadowy Concealment (sempre attiva), attacco Void Gale
 - **Mega Golisopod ex**: attacco Finishing Blow, attacco Quadruple Hold
+- **Mega Golurk ex**: Abilità Restricted Activation (sempre attiva), attacco Goliath's Punch
 - **Mega Greninja ex**: Abilità Mortal Shuriken, attacco Ninja Spinner
 - **Mega Kangaskhan ex**: Abilità Run Errand, attacco Rapid-Fire Combo
 - **Mega Latias ex**: attacco Strafe, attacco Illusory Impulse
@@ -268,13 +285,14 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **N's Zoroark ex**: Abilità Trade, attacco Night Joker
 - **Noctowl**: Abilità Jewel Seeker
 - **Numel**: Abilità Incandescent Body (sempre attiva), attacco Call for Family
-- **Okidogi**: Abilità Adrena-Power (sempre attiva)
 - **Okidogi ex**: attacco Poisonous Musculature, attacco Chain-Crazed
+- **Okidogi**: Abilità Adrena-Power (sempre attiva)
 - **Oricorio ex**: Abilità Excited Turbo
+- **Paldean Tauros** (Fuoco): attacco Spirited Tackle
 - **Passimian**: attacco Coordinated Throwing
 - **Patrat**: Abilità Watchful Eye (sempre attiva)
-- **Pecharunt**: Abilità Toxic Subjugation (sempre attiva), attacco Poison Chain
 - **Pecharunt ex**: Abilità Subjugating Chains, attacco Irritated Outburst
+- **Pecharunt**: Abilità Toxic Subjugation (sempre attiva), attacco Poison Chain
 - **Pikachu ex**: Abilità Resolute Heart (sempre attiva), attacco Topaz Bolt
 - **Pikipek**: attacco Double Stab
 - **Piplup**: attacco Call for Support
@@ -282,6 +300,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Psyduck**: Abilità Damp (sempre attiva)
 - **Rabsca**: Abilità Spherical Shield (sempre attiva), attacco Psychic
 - **Raging Bolt ex**: attacco Burst Roar, attacco Bellowing Thunder
+- **Regigigas**: attacco Jewel Breaker
 - **Rellor**: attacco Collect, attacco Slight Intrusion
 - **Riolu**: attacco Accelerating Stab, attacco Quick Attack
 - **Seaking**: Abilità Festival Lead (sempre attiva), attacco Rapid Draw
@@ -293,12 +312,13 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Solrock**: attacco Cosmic Beam
 - **Steven's Metagross ex**: Abilità X-Boot
 - **Steven's Metang**: attacco Metal Slash
+- **Stunfisk**: attacco Pouncing Trap
 - **Sylveon ex**: attacco Magical Charm, attacco Angelite
 - **Talonflame ex**: Abilità Excited Dive, attacco Talon Hunt
 - **Tapu Bulu**: attacco Wood Hammer
 - **Tatsugiri**: Abilità Attract Customers
-- **Teal Mask Ogerpon**: attacco Mountain Stroll, attacco Ogre Comeback
 - **Teal Mask Ogerpon ex**: Abilità Teal Dance, attacco Myriad Leaf Shower
+- **Teal Mask Ogerpon**: attacco Mountain Stroll, attacco Ogre Comeback
 - **Team Rocket's Articuno**: Abilità Repelling Veil (sempre attiva), attacco Dark Frost
 - **Team Rocket's Honchkrow**: attacco Rocket Feathers
 - **Team Rocket's Mewtwo ex**: Abilità Power Saver (sempre attiva), attacco Erasure Ball
@@ -309,7 +329,9 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Team Rocket's Sneasel**: attacco Strike the Sleeper
 - **Team Rocket's Spidops**: Abilità Charging Up, attacco Rocket Rush
 - **Team Rocket's Tarountula**: attacco Take Down
+- **Team Rocket's Wobbuffet**: attacco Rocket Mirror
 - **Thwackey**: Abilità Boom Boom Groove
+- **Togekiss**: Abilità Wonder Kiss (sempre attiva)
 - **Torchic**: attacco Collect
 - **Toucannon**: Abilità Aerial Draw, attacco Feather Rondo
 - **Toxel**: attacco Call for Family
@@ -327,7 +349,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Zeraora**: attacco Thunder Raid
 - **Zweilous**: attacco Stomp Off
 
-## Oggetti Pokémon (17)
+## Oggetti Pokémon (19)
 
 Sempre attivi finché sono assegnati: PS, danni, costi di ritirata e di attacco, premi.
 
@@ -338,7 +360,9 @@ Sempre attivi finché sono assegnati: PS, danni, costi di ritirata e di attacco,
 - Counter Gain
 - Custom Vest
 - Cynthia's Power Weight
+- Deluxe Bomb (12 segnalini a chi mette KO il Pokémon con la Bomb)
 - Gravity Gemstone
+- Handheld Fan (un’Energia dell’attaccante passa alla sua panchina)
 - Hero's Cape
 - Hop's Choice Band
 - Light Ball
@@ -404,4 +428,4 @@ Le Energie che forniscono, e i loro effetti (protezioni, danni, effetti quando l
 
 ## In arrivo
 
-Tutte le carte delle liste del meta ora sono automatiche. Le carte nuove si aggiungono man mano che entrano nelle liste.
+Tutte le carte delle liste del meta ora sono automatiche, tranne **Backtrack Badge** (rilancio della moneta): per ora si usa a mano. Snorunt, Dolliv e Litwick nelle versioni giocate non hanno effetti. Le carte nuove si aggiungono man mano che entrano nelle liste.

@@ -76,6 +76,9 @@ const energyNames = (s, db, slot) => slot.energy.map(i => card(s, db, i).name);
 // Abilities work unless a Stadium takes them away: Team Rocket's Watchtower (Colorless Pokémon), Legendary Pyroduct (Evolution Pokémon)
 export function abilitiesOn(s, db, slot) {
   const t = slotTop(s, db, slot), st = stadiumName(s, db);
+  // Flutter Mane (Midnight Fluttering) in the Active Spot: the opponent's Active Pokémon has no Abilities, except Midnight Fluttering
+  if (!t.abilities.some(x => x.name === 'Midnight Fluttering')) for (const p of [0, 1]) if (s.players[p].active === slot) { const o = s.players[1 - p].active;
+    if (o && slotTop(s, db, o).abilities.some(x => x.name === 'Midnight Fluttering')) return false; }
   if (st === "Team Rocket's Watchtower" && t.types.includes('Colorless')) return false;
   if (st === 'Legendary Pyroduct' && isEvolution(t)) return false;
   // Iron Thorns ex in the Active Spot (with its Ability working): no Abilities for the Pokémon with a Rule Box, except Future
@@ -176,6 +179,8 @@ export function attackCost(s, db, slot, atk) {
   const p = ownerOf(s, slot), on = name => t.abilities.some(a => a.name === name) && abilitiesOn(s, db, slot);
   if (hasTool(s, db, slot, 'Counter Gain') && p != null && s.players[p].prizes.length > s.players[other(p)].prizes.length) { cost = [...cost]; drop('Colorless'); }
   if (atk.name === 'Blood Moon' && on('Seasoned Skill') && p != null) { cost = [...cost]; for (let k = 6 - s.players[other(p)].prizes.length; k > 0; k--) drop('Colorless'); }
+  // Enamorus (Incarnate Solidarity): with Tornadus, Thundurus, Landorus and Enamorus in play, no Colorless in its costs
+  if (on('Incarnate Solidarity') && p != null && ['Tornadus', 'Thundurus', 'Landorus', 'Enamorus'].every(n => inPlayOf(s, p).some(sl => slotTop(s, db, sl).name === n))) cost = cost.filter(x => x !== 'Colorless');
   if (atk.name === 'Trifrost' && on('Plasma Bane') && p != null && s.players[other(p)].discard.some(i => /Colress/.test(card(s, db, i).name))) cost = ['Colorless'];
   return cost;
 }
@@ -269,6 +274,7 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
     if (!active && ownAbility(s, db, defenderSlot, 'Storehouse Hideaway')) return { dmg: 0, notes: ['Storehouse Hideaway: nessun danno in panchina'] };
     if (!active && hasAbility(s, db, dp, 'Spherical Shield')) return { dmg: 0, notes: ['Spherical Shield: nessun danno in panchina'] };
     if (a.abilities.length && ownAbility(s, db, defenderSlot, 'Cornerstone Stance')) return { dmg: 0, notes: ['Cornerstone Stance: nessun danno dai Pokémon con Abilità'] };
+    if (isBasic(a) && a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Armor Tail')) return { dmg: 0, notes: ['Armor Tail: nessun danno dai Pokémon Base ex'] };
     if (a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Mysterious Rock Inn')) return { dmg: 0, notes: ['Mysterious Rock Inn: nessun danno dai Pokémon ex'] };
   }
   // Shaymin, Flower Curtain: no damage to the Benched Pokémon without a Rule Box
@@ -279,6 +285,8 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   if (dfx.noWeakOn === s.turn) weak = [];
   if (dmg > 0 && active && !opts.noWR && !opts.noWeak) for (const w of weak) if (a.types.includes(w.type)) { dmg = w.mult ? dmg * w.mult : dmg + w.add; notes.push(`debolezza ${w.mult ? '×' + w.mult : '+' + w.add}`); }
   if (dmg > 0 && active && !opts.noWR && !opts.noRes) for (const r of d.resistance) if (a.types.includes(r.type)) { dmg = Math.max(0, dmg + r.add); notes.push(`resistenza ${r.add}`); }
+  const more = dfx.moreDmg;   // Stunfisk, Pouncing Trap: more damage after Weakness and Resistance
+  if (dmg > 0 && opts.attack && more && more.on === s.turn) { dmg += more.amount; notes.push(`+${more.amount} Pouncing Trap`); }
   const red = (defenderSlot.fx || {}).reduce;
   if (dmg > 0 && red && red.on === s.turn && !opts.ignoreEffects) { dmg = Math.max(0, dmg - red.amount); notes.push(`−${red.amount} per un effetto`); }
   // less damage (after Weakness and Resistance)
@@ -313,7 +321,13 @@ function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
       if (energyNames(s, db, defSlot).includes('Spiky Energy')) { back(2); log.push(`Spiky Energy: 2 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
       if (hasTool(s, db, defSlot, 'Punk Helmet') && d.types.includes('Darkness')) { back(4); log.push(`Punk Helmet: 4 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
       if (ownAbility(s, db, defSlot, 'Incandescent Body')) { log.push('Incandescent Body:'); setCond(s, db, attSlot, 'burned', log); }
+      if (hasTool(s, db, defSlot, 'Deluxe Bomb')) { back(12); const b = defSlot.tools.find(i => card(s, db, i).name === 'Deluxe Bomb'); defSlot.tools.splice(defSlot.tools.indexOf(b), 1); s.players[dp].discard.push(b);
+        log.push(`Deluxe Bomb: 12 segnalini danno su ${slotTop(s, db, attSlot).name}, poi va negli scarti`); }
       if (hasTool(s, db, defSlot, 'Lucky Helmet')) { const k = draw(s, dp, 2); log.push(`Lucky Helmet: ${whoName(s, dp)} pesca ${k} carte`); }
+      // Handheld Fan: an Energy of the attacker goes to one of its Benched Pokémon (chosen here: the one with the fewest Energy)
+      if (hasTool(s, db, defSlot, 'Handheld Fan') && attSlot.energy.length) { const ap = ownerOf(s, attSlot), B = ap != null ? s.players[ap].bench : [];
+        if (B.length) { const to = B.reduce((m, b) => b.energy.length < m.energy.length ? b : m, B[0]), i = attSlot.energy.pop(); to.energy.push(i);
+          log.push(`Handheld Fan: ${card(s, db, i).name} passa da ${slotTop(s, db, attSlot).name} a ${slotTop(s, db, to).name}`); } }
     }
   }
   return { dmg: put, notes };
@@ -340,6 +354,7 @@ function checkKOs(s, db, log) {
         if (p !== s.current && O.active && ownAbility(s, db, slot, 'Fainting Spell')) { const h = R.coin(s); log.push(`Fainting Spell · moneta: ${h ? `testa, ${att.name} va KO` : 'croce'}`); if (h) O.active.damage = Math.max(O.active.damage, hpOf(s, db, O.active)); }
         if (zone === 'active' && O.briarOn === s.turn && other(p) === s.current && att && att.subtypes.includes('Tera')) { prizes++; O.briarOn = 0; log.push('Briar: 1 premio in più'); }
       }
+      if (zone === 'active' && hasAbility(s, db, other(p), 'Wonder Kiss')) { const h = R.coin(s); log.push(`Wonder Kiss · moneta: ${h ? 'testa, 1 premio in più' : 'croce'}`); if (h) prizes++; }
       P.discard.push(...slot.cards, ...slot.energy, ...slot.tools);
       if (zone === 'active') P.active = null; else P.bench.splice(P.bench.indexOf(slot), 1);
       P.koOn = s.turn;
@@ -720,8 +735,10 @@ H.attack = (s, db, a, log) => {
   if (!a.force && !canAttack(s, db, act, atk)) no(`${top.name} non ha le Energie per ${atk.name}`);
   const fxs = act.fx || {};
   if (ownAbility(s, db, act, 'Power Saver') && inPlayOf(s, p).filter(sl => /^Team Rocket's /.test(slotTop(s, db, sl).name)).length < 4) no(`${top.name} non può attaccare: servono almeno 4 Pokémon del Team Rocket in gioco (Power Saver)`);
+  if (ownAbility(s, db, act, 'Restricted Activation') && s.players[p].hand.length < 10) no(`${top.name} attacca solo se hai almeno 10 carte in mano (Restricted Activation)`);
   if (fxs.noAttackOn === s.turn) no(`${top.name} non può attaccare in questo turno (effetto del suo attacco precedente)`);
   if (fxs.lock && fxs.lock.on === s.turn && fxs.lock.name === atk.name) no(`${top.name} non può usare ${atk.name} in questo turno`);
+  if (fxs.lock && fxs.lock.on === 'active' && fxs.lock.name === atk.name) no(`${top.name} non può usare di nuovo ${atk.name} finché non lascia il posto di Pokémon attivo`);
   const afx = ATTACKS[`${src.name}|${atk.name}`];
   if (afx && afx.can) { const w = afx.can(s, db, p, X); if (w) no(w); }
   const lead = !again && src === top && top.abilities.some(x => x.name === 'Festival Lead') && abilitiesOn(s, db, act) && stadiumName(s, db) === 'Festival Grounds';

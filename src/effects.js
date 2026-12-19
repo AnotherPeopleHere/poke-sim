@@ -117,6 +117,26 @@ export const EFFECTS = {
   'Buddy-Buddy Poffin': {
     can: (s, db, p, X) => s.players[p].bench.length < X.benchMax(s, db, p) ? null : 'La panchina è piena',
     steps: [...toBench('get', c => isBasic(c) && c.hp <= 70, 2, 'Cerca fino a 2 Pokémon Base con 70 PS o meno: vanno in panchina'), shuffleDeck()] },
+  // ACE SPEC: one of your Pokémon and everything attached back to the hand (the Active only if there is someone to replace it)
+  'Scoop Up Cyclone': { can: hasBench(), steps: [pickSlots('t', { filter: (c, sl, s) => { const P = s.players.find(P => P.active === sl || P.bench.includes(sl)); return P.active !== sl || P.bench.length > 0; }, prompt: 'Quale tuo Pokémon riprendi in mano, con le carte assegnate?' }),
+    { do: (s, db, e, X, log) => { const ref = (e.vars.t || [])[0]; if (!ref) return; const P = s.players[e.player], sl = X.slot(s, ref), n = X.top(s, db, sl).name;
+      P.hand.push(...sl.cards, ...sl.energy, ...sl.tools); if (P.active === sl) P.active = null; else P.bench.splice(P.bench.indexOf(sl), 1);
+      log.push(`${P.name} riprende in mano ${n} e le carte assegnate${ref.includes('active') ? ': sceglie il nuovo Pokémon attivo' : ''}`); } }] },
+  "Team Rocket's Venture Bomb": { steps: [coin('h'),
+    { ...pickSlots('t', { side: 'opp', prompt: 'Testa: su quale Pokémon dell’avversario metti 2 segnalini danno?' }), when: (s, e) => e.vars.h },
+    { do: (s, db, e, X, log) => { const P = s.players[e.player], t = e.vars.h ? X.slot(s, (e.vars.t || [])[0]) : P.active; if (!t) return;
+      if (e.vars.h && X.countersBlocked(s, db, t, e.player)) return log.push(`${X.top(s, db, t).name} è protetto da Battle Cage`);
+      t.damage += 20; log.push(`2 segnalini danno su ${X.top(s, db, t).name}`); } }] },
+  "Morty's Conviction": { can: (s, db, p) => s.players[p].hand.length >= 2 ? null : 'Per usare Morty’s Conviction devi scartare un’altra carta dalla mano',
+    steps: [pickCards('cost', { zone: 'hand', min: 1, max: 1, prompt: 'Scegli la carta da scartare' }), discardFromHand('cost'), drawN((s, e) => s.players[1 - e.player].bench.length)] },
+  // a Tool and a Special Energy from one of the opponent's Pokémon
+  Ruffian: { steps: [pickSlots('t', { side: 'opp', filter: (c, sl, s, db) => sl.tools.length || sl.energy.some(i => !isBasicEnergy(db.get(s.instances[i]))), prompt: 'Da quale Pokémon dell’avversario scarti un Oggetto e un’Energia speciale?' }),
+    { id: 'en', ask: (s, db, e, X) => { const ref = (e.vars.t || [])[0]; if (!ref) return null; const o = X.slot(s, ref).energy.filter(i => !isBasicEnergy(X.card(s, db, i)));
+      return o.length > 1 ? { kind: 'cards', player: e.player, owner: 1 - e.player, zone: 'attached', options: o, min: 1, max: 1, prompt: 'Quale Energia speciale scarti?' } : null; } },
+    { do: (s, db, e, X, log) => { const ref = (e.vars.t || [])[0]; if (!ref) return; const O = s.players[1 - e.player], sl = X.slot(s, ref), out = [];
+      if (sl.tools.length) out.push(sl.tools.shift());
+      const en = (e.vars.en || [])[0] || sl.energy.find(i => !isBasicEnergy(X.card(s, db, i))); if (en) { X.take(sl.energy, en); out.push(en); }
+      O.discard.push(...out); log.push(`Ruffian: ${out.map(i => X.nm(s, db, i)).join(' e ')} di ${X.top(s, db, sl).name} negli scarti`); } }] },
   'Night Stretcher': {
     can: (s, db, p, X) => s.players[p].discard.some(i => { const c = X.card(s, db, i); return isPokemon(c) || isBasicEnergy(c); }) ? null : 'Negli scarti non ci sono Pokémon né Energie base',
     steps: [pickCards('get', { zone: 'discard', filter: c => isPokemon(c) || isBasicEnergy(c), min: 1, max: 1, prompt: 'Scegli un Pokémon o un’Energia base dagli scarti' }), toHand('get', 'discard')] },

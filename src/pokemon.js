@@ -130,6 +130,11 @@ const noAttackNext = { do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (s
 
 export const ABILITIES = {
   'Latias ex|Skyliner': { passive: true },
+  'Enamorus|Incarnate Solidarity': { passive: true },   // in attackCost (engine.js)
+  'Flutter Mane|Midnight Fluttering': { passive: true },   // in abilitiesOn (engine.js)
+  'Farigiraf ex|Armor Tail': { passive: true },   // in damageAgainst (engine.js)
+  'Mega Golurk ex|Restricted Activation': { passive: true },   // in the attack (engine.js)
+  'Togekiss|Wonder Kiss': { passive: true },   // in checkKOs (engine.js)
   "Lillie's Clefairy ex|Fairy Zone": { passive: true },
   'Crustle|Sturdy': { passive: true },
 
@@ -395,6 +400,35 @@ export const ATTACKS = {
 };
 
 Object.assign(ATTACKS, {
+  // “+” attacks: more damage when…
+  'Enamorus|Love Resonance': { damage: (s, db, e, X, log) => { const types = p => new Set(inPlay(s, p).flatMap(sl => X.top(s, db, sl).types));
+    const mine = types(e.player), same = [...types(opp(e))].some(t => mine.has(t)); if (same) log.push('Love Resonance: un tuo Pokémon ha lo stesso tipo di uno dell’avversario, +120'); return same ? 200 : 80; } },
+  'Enamorus|Rising Heart': { damage: (s, db, e, X) => { const a = s.players[opp(e)].active; return a && isEx(X.top(s, db, a)) ? 200 : 100; } },
+  'Regigigas|Jewel Breaker': { damage: (s, db, e, X) => { const a = s.players[opp(e)].active; return a && X.top(s, db, a).subtypes.includes('Tera') ? 330 : 100; } },
+  // not again until it leaves the Active Spot (going to the Bench clears its effects)
+  'Gouging Fire ex|Blaze Blitz': { steps: [{ do: (s, db, e, X) => { const sl = me(s, e, X); if (sl) (sl.fx || (sl.fx = {})).lock = { on: 'active', name: 'Blaze Blitz' }; } }] },
+  'Paldean Tauros|Spirited Tackle': { damage: (s, db, e, X) => { const a = s.players[opp(e)].active; return a && X.top(s, db, a).subtypes.includes('Stage 1') ? 180 : 90; } },
+  'Entei|Flare Fall': { damage: (s, db, e, X, log) => { const n = inPlay(s, e.player).reduce((k, sl) => k + energyCount(s, db, X, sl, 'Fire'), 0); if (n >= 4) log.push(`Flare Fall: ${n} Energie Fuoco in gioco, +90`); return n >= 4 ? 120 : 30; } },
+  'Cacnea|Knock Away': coinPlus(10, 10),
+  'Cacturne|Punishing Needles': { damage: (s, db, e, X, log) => { const n = inPlay(s, opp(e)).filter(sl => X.top(s, db, sl).abilities.length).length; if (n) log.push(`Punishing Needles: ${n} ${n === 1 ? 'Pokémon' : 'Pokémon'} dell’avversario con Abilità, +${50 * n}`); return 10 + 50 * n; } },
+  'Cacturne|Linear Attack': { steps: [pickSlots('t', { side: 'opp', prompt: 'Quale Pokémon dell’avversario colpisci? (30 danni)' }), hitChosen('t', 30)] },
+  // all the Honedge, Doublade and Aegislash of the hand are revealed (revealing more never hurts)
+  'Doublade|Weaponized Swords': { damage: (s, db, e, X, log) => { const n = s.players[e.player].hand.filter(i => ['Honedge', 'Doublade', 'Aegislash'].includes(X.nm(s, db, i))).length;
+    log.push(`Weaponized Swords: ${n} ${n === 1 ? 'carta mostrata' : 'carte mostrate'} dalla mano`); return 60 * n; } },
+  'Aegislash|Metal Slash': { steps: [noAttackNext] },
+  "Hop's Zacian ex|Insta-Strike": { steps: [{ ...pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon in panchina dell’avversario colpisci? (30 danni)' }), when: (s, e) => s.players[opp(e)].bench.length }, hitChosen('t', 30)] },
+  "Hop's Zacian ex|Brave Slash": { steps: [lockNext('lock', { name: 'Brave Slash' })] },
+  'Farigiraf ex|Dirty Beam': { steps: [{ ...pickSlots('t', { side: 'opp', where: 'bench', prompt: 'Quale Pokémon in panchina dell’avversario colpisci? (30 danni)' }), when: (s, e) => s.players[opp(e)].bench.length }, hitChosen('t', 30)] },
+  'Girafarig|Dual Headbutt': { steps: [{ ...pickSlots('t', { where: 'bench', prompt: 'Quale tuo Pokémon in panchina prende 10 danni?' }), when: (s, e) => s.players[e.player].bench.length }, hitChosen('t', 10)] },
+  'Mega Golurk ex|Goliath\'s Punch': { steps: [{ do: (s, db, e, X, log) => { const sl = me(s, e, X); if (!sl) return; sl.damage += 30; log.push(`${X.top(s, db, sl).name} si fa 30 danni`); } }] },
+  'Haunter|Haunt': { steps: [{ do: (s, db, e, X, log) => { const a = s.players[opp(e)].active; if (a) counters(s, db, X, a, 3, log); } }] },
+  "Team Rocket's Wobbuffet|Rocket Mirror": { steps: [pickSlots('t', { where: 'bench', filter: (c, sl) => /^Team Rocket's /.test(c.name) && sl.damage > 0, prompt: 'Da quale tuo Pokémon del Team Rocket in panchina sposti i segnalini danno?' }),
+    { do: (s, db, e, X, log) => { const ref = (e.vars.t || [])[0], a = s.players[opp(e)].active; if (!ref || !a) return; const sl = X.slot(s, ref), n = sl.damage / 10; sl.damage = 0;
+      log.push(`Rocket Mirror: i segnalini di ${X.top(s, db, sl).name} passano all’attivo dell’avversario`); counters(s, db, X, a, n, log); } }] },
+  'Flutter Mane|Hex Hurl': { steps: [spread('c', 2, (s, db, e, X) => X.refs(s, opp(e)).filter(r => r.includes('bench')), 'Metti 2 segnalini danno sulla panchina dell’avversario, come vuoi'),
+    { do: (s, db, e, X, log) => { (e.vars.c || []).forEach(r => counters(s, db, X, X.slot(s, r), 1, log)); } }] },
+  // the Defending Pokémon can't retreat in the opponent's next turn, and takes 100 more damage in your next turn
+  'Stunfisk|Pouncing Trap': { steps: [onDefending((fx, s, t, log) => { fx.noRetreatOn = s.turn + 1; fx.moreDmg = { amount: 100, on: s.turn + 2 }; log.push(`${t.name} non può ritirarsi nel prossimo turno e nel tuo prossimo turno prende 100 danni in più`); })] },
   'Dudunsparce ex|Tenacious Tail': { damage: (s, db, e, X) => 60 * X.refs(s, opp(e)).filter(r => X.top(s, db, X.slot(s, r)).subtypes.includes('ex')).length },
   'Dudunsparce ex|Destructive Drill': { ignoreEffects: true },
   'Dunsparce|Dig': { steps: coinShield },
