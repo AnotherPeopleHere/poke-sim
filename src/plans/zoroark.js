@@ -36,12 +36,18 @@ export const ZOROARK = {
     // otherwise Meowth ex only with a dead hand: no Supporter and nothing left to go on with the setup (Poffin, Ultra Ball,
     // Poké Pad, Secret Box); an Ultra Ball spent on it early is better spent on Budew (a note of the group)
     if (searchesSupporter(c) && !(deadHand(s, db, p, H) && !s.players[p].hand.some(i => SETUP.test(H.card(s, db, i).name)))) return 3;
+    // Yveltal (in the lists from December 2026): Clutch and Dark Feather (110, not a Pokémon ex) are the damage against Crustle
+    // (Mysterious Rock Inn); otherwise it comes after the Zorua: Poké Pad took it instead of N's Zorua on turn 2 and the first
+    // N's Zoroark ex came on turn 14 (a log of the group against Dragapult, 20/12)
+    if (c.name === 'Yveltal') return rockInn(s, db, p, H) ? 8 : lines(s, db, p, H) + zHand >= 2 ? 5.5 : 4;
     // Budew early in the game: Itchy Pollen locks the Items the opponent sets up with (Poké Pad, Fighting Gong, Premium Power Pro…)
     if (s.turn <= 6 && c.attacks.some(a => H.LOCK.test(a.text || '')) && !H.inPlayOf(s, db, p, x => x.name === c.name)) return 9;
     // against Crustle (Mysterious Rock Inn: no damage from Pokémon ex) the damage is Shred (70, copied by Night Joker) and
     // Munkidori moving 3 damage counters every turn (a note of the group): one Munkidori in play, never discarded
     // (only with a free place on the Bench: an Ultra Ball for a Munkidori that cannot go down is two cards lost, a log of the group)
     if (H.mover(c) && rockInn(s, db, p, H) && H.inPlayOf(s, db, p, H.mover) < 1 && s.players[p].bench.length < H.benchMax(s, db, p)) return 9;
+    // otherwise Munkidori after the first two Zorua: a tie at 9.5 gave Poké Pad to Munkidori on turn 2 (a log of the group)
+    if (H.mover(c) && !rockInn(s, db, p, H) && lines(s, db, p, H) + zHand < 2) return 6.5;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     // the Energy of this turn (not attached yet) is never what Trade or Ultra Ball throws away
@@ -108,6 +114,8 @@ export const ZOROARK = {
       if (t.attacks.some(x => H.LOCK.test(x.text || ''))) return true;
       // nor Meowth ex and Pecharunt ex on the Bench: they never attack (a note of the group: a Darkness Energy on Meowth ex)
       if (a.target.includes('bench') && (searchesSupporter(t) || H.pivot(t))) return true;
+      // nor Yveltal while a Zorua or a Zoroark ex still misses the Energy of Night Joker (except against Crustle: Dark Feather)
+      if (t.name === 'Yveltal' && !rockInn(s, db, p, H) && H.refsOf(s, p).some(r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length < 2; })) return true;
       return H.copySource(t) && H.refsOf(s, p).some(r => { const x = H.slotOf(s, r), u = H.top(s, db, x); return (H.copier(u) || H.futureForms(s, db, p, u).some(H.copier)) && x.energy.length < 2; }); }
     // Trade (discard 1, draw 2) stops when the deck is almost over: the game was lost by having no card to draw on turn 23
     // after Trade on turn 22 drew nothing (a log of the group)

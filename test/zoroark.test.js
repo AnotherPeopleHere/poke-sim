@@ -204,3 +204,19 @@ test('contro Crustle Fezandipiti ex non prende il posto di Zekrom e Munkidori', 
   P.bench.push(slot('Fezandipiti ex'));
   assert.notEqual(ZOROARK.want(s, db, 0, db.byName('Munkidori'), H), 9);
 });
+
+// a log of the group against Dragapult (20/12), with the list of December 2026 (Yveltal): Poké Pad took Yveltal, then
+// Munkidori (a tie), instead of N's Zorua on turn 2; and the Energy went on Yveltal for Clutch while Zorua had none
+test('Zoroark: Poké Pad prende Zorua, non Yveltal o Munkidori; niente Energia a Yveltal finché Zorua non è carico', () => {
+  let s = play(deckOf([['Dreepy', 4], ['Munkidori', 1]]), list('zoroark2').cards, { active: ['Munkidori', "N's Zekrom"] });
+  s = end(s);
+  s = handOf(s, 1, ['Poké Pad', 'Darkness Energy']);
+  const pad = s.players[1].hand[0];
+  s = A(s, { type: 'playTrainer', card: pad }).state;
+  const m = botMove(s, db, 1, {}, { level: 1 });
+  assert.equal(name(s, m.picks[0]), "N's Zorua");
+  s = A(s, m).state;
+  const P = s.players[1], slot = n => { const i = 'z' + uid++; s.instances[i] = db.byName(n).id; return { cards: [i], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} }; };
+  P.bench.push(slot("N's Zorua"), slot('Yveltal'));
+  assert.equal(ZOROARK.skip(s, db, 1, { type: 'attachEnergy', card: P.hand.find(i => name(s, i) === 'Darkness Energy'), target: `1:bench:${P.bench.length - 1}` }, H), true);
+});
