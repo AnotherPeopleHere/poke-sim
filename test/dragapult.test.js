@@ -119,3 +119,14 @@ test('Dragapult: Fezandipiti ex bloccato in attivo prende l’Energia per ritira
   assert.ok(at && at.target === '0:active', 'Energia su Fezandipiti ex'); assert.ok(rt, 'si è ritirato');
   assert.ok(atk && atk.name === 'Phantom Dive', 'Phantom Dive nello stesso turno: ' + moves.map(m => m.type + (m.name ? ' ' + m.name : '') + (m.cardName ? ' ' + m.cardName : '')).join(', '));
 });
+
+// a log of the group (20/12): both Drakloak evolved with no Energy, then nothing to attack with nor to search
+test('l’ultimo Drakloak resta Drakloak (Recon Directive) finché c’è un Dragapult ex e lui non ha Energie', () => {
+  let s = start([['Budew', 4]], { active: ['Dreepy', 'Budew'], bench: [['Dreepy'], []] });
+  const P = s.players[0]; become(s, P.active, 'Drakloak'); become(s, P.active, 'Dragapult ex'); become(s, P.bench[0], 'Drakloak');
+  const c = 'd' + uid++; s.instances[c] = db.byName('Dragapult ex').id; P.hand.push(c);
+  const a = { type: 'evolve', card: c, target: '0:bench:0' };
+  assert.equal(DRAGAPULT.skip(s, db, 0, a, H), true);
+  load(s, P.bench[0], 'Fire Energy');
+  assert.equal(DRAGAPULT.skip(s, db, 0, a, H), false, 'con un’Energia evolve: attacca prima');
+});

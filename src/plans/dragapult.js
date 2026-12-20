@@ -83,6 +83,11 @@ export const DRAGAPULT = {
   },
 
   skip(s, db, p, a, H) {
+    // the last Drakloak stays a Drakloak while a Dragapult ex is in play and it has no Energy to attack with: Recon Directive
+    // (look at 2, take 1) finds the pieces turn after turn (a log of the group, 20/12: both Drakloak evolved with no Energy,
+    // and two turns with nothing to attack with nor to search)
+    if (a.type === 'evolve' && H.card(s, db, a.card).name === 'Dragapult ex') { const sl = H.slotOf(s, a.target);
+      if (!sl.energy.length && named(s, db, p, H, 'Dragapult ex') >= 1 && named(s, db, p, H, 'Drakloak') === 1) return true; }
     if (a.type === 'attachEnergy') {
       const t = H.top(s, db, H.slotOf(s, a.target)), e = H.card(s, db, a.card).name, sl = H.slotOf(s, a.target);
       if (stuck(s, db, p, a.target, t, H)) return false;

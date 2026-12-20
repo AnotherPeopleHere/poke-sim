@@ -144,3 +144,20 @@ test('Zoroark contro Lucario: Meowth ex solo a mano morta, Budew presto, Pecharu
   assert.equal(ZOROARK.activeBonus(s, db, 0, '0:bench:0', H), -150);
   assert.ok(!ZOROARK.activeBonus(s, db, 0, '0:bench:1', H));
 });
+
+// a log of the group against Dragapult (20/12): no knock out on Moltres while the big one (Dragapult ex) comes next turn
+test('primo KO: niente KO da 1 premio che regala Unfair Stamp mentre il KO su un Pokémon ex arriva il turno dopo', () => {
+  let s = start([['Moltres', 2], ['Dreepy', 2], ['Dragapult ex', 2], ['Unfair Stamp', 2]], { active: ["N's Zorua", 'Moltres'], bench: [['Budew', "N's Zorua"], ['Dreepy']] });
+  const P = s.players[0], O = s.players[1];
+  for (const sl of [P.active, P.bench[1]]) { become(s, sl, "N's Zoroark ex"); sl.energy.push(...P.deck.filter(i => name(s, i) === 'Darkness Energy').slice(0, 2).map(i => (P.deck.splice(P.deck.indexOf(i), 1), i))); }
+  const atk = { name: 'Night Joker', text: '' }, e = { ko: true, prizes: 1 };
+  // no Unfair Stamp seen yet: the knock out is fine
+  assert.equal(ZOROARK.attackBonus(s, db, 0, '0:active', '1:active', atk, e, H), undefined);
+  O.discard.push(O.deck.find(i => name(s, i) === 'Unfair Stamp'));
+  // Dreepy is not a Pokémon ex: still fine
+  assert.equal(ZOROARK.attackBonus(s, db, 0, '0:active', '1:active', atk, e, H), undefined);
+  become(s, O.bench[0], 'Dragapult ex');
+  assert.equal(ZOROARK.attackBonus(s, db, 0, '0:active', '1:active', atk, e, H), -1000, 'Itchy Pollen di nuovo, il KO da 2 premi il turno dopo');
+  // a 2-prize knock out, or Budew's own attack, are never held back
+  assert.equal(ZOROARK.attackBonus(s, db, 0, '0:active', '1:active', atk, { ko: true, prizes: 2 }, H), undefined);
+});

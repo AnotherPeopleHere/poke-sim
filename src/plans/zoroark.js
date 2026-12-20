@@ -151,6 +151,19 @@ export const ZOROARK = {
     if ((s.turn <= 8 || !readyLines(s, db, p, H)) && t.attacks.some(a => H.LOCK.test(a.text || ''))) return 80;
   },
 
+  // the first knock outs, from a log of the group against Dragapult (20/12): a knock out on a 1-prize Pokémon (Moltres) while
+  // a Zoroark ex is ready to knock out a Pokémon ex next turn only gives the opponent Unfair Stamp (their hand and ours shuffled
+  // back, ours to 2 cards: the Boss's Orders and the pieces of the big knock out gone). Itchy Pollen again instead, as long as
+  // the opponent has a Pokémon ex in play to take two prizes from. With no Pokémon ex to aim at, the 1-prize knock out is taken:
+  // the prize map goes from 2-2-2 to 2-1-1-2
+  attackBonus(s, db, p, attRef, defRef, atk, e, H) {
+    if (!e.ko || e.prizes !== 1 || H.LOCK_ATK(atk)) return;
+    const O = s.players[1 - p];
+    if (![O.active, ...O.bench].some(sl => sl && H.isEx(H.top(s, db, sl)))) return;
+    if (!H.oppHas(s, db, p, 'Unfair Stamp') || !H.inPlayOf(s, db, p, c => c.attacks.some(H.LOCK_ATK)) || !readyLines(s, db, p, H)) return;
+    return -1000;
+  },
+
   // Binding Mochi only on a Zorua or a Zoroark ex: the attacker that plays every turn (not on N's Zekrom, a note of the group)
   toolOn(s, db, p, c, ref, H) {
     if (/Mochi/.test(c.name)) return H.futureForms(s, db, p, H.top(s, db, H.slotOf(s, ref))).some(H.copier) || H.copier(H.top(s, db, H.slotOf(s, ref)));

@@ -111,6 +111,10 @@ const inPlayOf = (s, db, p, f) => refsOf(s, p).filter(r => f(top(s, db, slotOf(s
 const oppSeen = (s, db, p) => { const O = s.players[other(p)];
   const known = MEM_NOW && MEM_NOW.p === p && MEM_NOW.openList ? [...O.hand, ...O.deck, ...O.prizes] : [];
   return [...[O.active, ...O.bench].filter(Boolean).flatMap(sl => sl.cards), ...O.discard, ...(O.lost || []), ...known].map(i => card(s, db, i)).filter(isPokemon); };
+// a card of the opponent's deck by name: seen (in play, discard pile) or in their list when the lists are open
+const oppHas = (s, db, p, name) => { const O = s.players[other(p)];
+  const known = MEM_NOW && MEM_NOW.p === p && MEM_NOW.openList ? [...O.hand, ...O.deck, ...O.prizes] : [];
+  return [...O.discard, ...known].some(i => card(s, db, i).name === name); };
 // a Pokémon of the opponent that is still growing (Dreepy, Drakloak, Duskull…): knocked out now, its big form never comes
 function growing(s, db, p, sl) {
   const t = top(s, db, sl); if (isEx(t) || t.subtypes.includes('Stage 2')) return false;
@@ -125,6 +129,8 @@ const SPREAD_LINE = new Set(['Dreepy', 'Drakloak', 'Dragapult ex']);
 const spreadOpp = (s, db, p) => once1(s, 'spread' + p, () => oppSeen(s, db, p).some(c => SPREAD_LINE.has(c.name) || c.attacks.some(a => /Benched Pokémon/i.test(a.text || '') && /damage counters/i.test(a.text || ''))));
 const LOCK = /can't play any Item cards/i;
 // the best attack this Pokémon could use now against a target (ready = it has the Energy for it)
+// the plan of the deck may change what an attack is worth (plans/: attackBonus), e.g. a knock out that is better not taken yet
+const planAttack = (s, db, p, attRef, defRef, atk, e) => { const pl = planOf(s, db, p); return (pl && pl.attackBonus && pl.attackBonus(s, db, p, attRef, defRef, atk, e, H)) || 0; };
 function bestAttack(s, db, p, attRef, defRef) {
   const sl = slotOf(s, attRef); if (!sl) return null;
   const fx = sl.fx || {};
@@ -133,7 +139,7 @@ function bestAttack(s, db, p, attRef, defRef) {
   for (const atk of attacksOf(s, db, sl)) {
     if (!canAttack(s, db, sl, atk) || (fx.lock && fx.lock.on === s.turn && fx.lock.name === atk.name)) continue;
     const e = estimate(s, db, p, attRef, defRef, atk);
-    const score = atkScore(e, atk);
+    const score = atkScore(e, atk) + planAttack(s, db, p, attRef, defRef, atk, e);
     if (!best || score > best.score) best = { atk, score, ...e };
   }
   return best;
@@ -447,7 +453,7 @@ function turn(s, db, p, mem) {
   function attackOrEnd() {
     if (myAct && oppAct) {
       const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
-        .map(x => ({ ...x, score: atkScore(x.e, x.atk) + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) + benchSpread(x.atk) }))
+        .map(x => ({ ...x, score: atkScore(x.e, x.atk) + planAttack(s, db, p, myAct, oppAct, x.atk, x.e) + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) + benchSpread(x.atk) }))
         .sort((a, b) => b.score - a.score);
       for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
     }
@@ -568,7 +574,7 @@ function turn(s, db, p, mem) {
     const run = (t, seq) => { try { for (const a of seq) t = apply(t, a, db).state; return t.pending ? null : t; } catch (e) { return null; } };
     let best = null;
     const dfs = (t, path) => { if (best && path.length >= best.length) return;
-      const b = path.length && t.players[other(p)].active && bestAttack(t, db, p, `${p}:active`, `${other(p)}:active`); if (b && b.ko) { best = path; return; }
+      const b = path.length && t.players[other(p)].active && bestAttack(t, db, p, `${p}:active`, `${other(p)}:active`); if (b && b.ko && b.score >= 900) { best = path; return; }   // a knock out the plan wants (attackBonus)
       if (path.length >= 3) return;
       for (const seq of moves(t)) { const u = run(t, seq); if (u) dfs(u, [...path, seq]); } };
     dfs(s, []);
@@ -726,7 +732,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-export const H = { top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
+export const H = { oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
