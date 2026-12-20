@@ -23,7 +23,9 @@ function pickCards(id, { zone, filter = () => true, min = 0, max = 1, prompt, wh
     const p = who === 'opp' ? 1 - e.player : e.player, P = s.players[p];
     const pool = from ? from(s, db, e, X) : P[zone];
     const options = pool.filter(i => filter(X.card(s, db, i), s, db, e));
-    return { kind: 'cards', player: e.player, owner: p, zone, options, min: Math.min(min, options.length), max, prompt };   // fewer cards than asked: all of them
+    // the whole revealed hand of the opponent (Eri) or the cards looked at (the top cards of the deck): shown, the fitting ones chosen
+    const shown = ((who === 'opp' && zone === 'hand') || (from && zone === 'deck')) && pool.length > options.length ? [...pool] : undefined;
+    return { kind: 'cards', player: e.player, owner: p, zone, options, ...(shown ? { shown } : {}), min: Math.min(min, options.length), max, prompt };   // fewer cards than asked: all of them
   } };
 }
 // choose Pokémon in play

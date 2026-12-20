@@ -57,7 +57,9 @@ test("Gladion's Final Battle: solo come ultima carta, +80 ai Pokémon senza Rego
 test('Eri, Tasty Rice Ball, Explorer’s Guidance, Colress’s Tenacity', () => {
   let s = at([['Budew', 4], 'Eri', ['Tasty Rice Ball', 3], "Explorer's Guidance", "Colress's Tenacity", 'Prism Tower'], [['Budew', 4], ['Ultra Ball', 3]], ['Budew', 'Budew']);
   s.players[1].hand.push(pull(s, 1, 'Ultra Ball'), pull(s, 1, 'Ultra Ball'));
-  s = A(s, { type: 'playTrainer', card: give(s, 0, 'Eri') }).state; assert.equal(s.pending.max, 2); s = choose(s, opts(s).slice(0, 2));
+  s = A(s, { type: 'playTrainer', card: give(s, 0, 'Eri') }).state; assert.equal(s.pending.max, 2);
+  assert.deepEqual([...s.pending.shown].sort(), [...s.players[1].hand].sort(), 'si vede tutta la mano dell’avversario');
+  s = choose(s, opts(s).slice(0, 2));
   assert.equal(s.players[1].discard.filter(i => nameOf(s, i) === 'Ultra Ball').length, 2);
   toDiscard(s, 0, 'Tasty Rice Ball'); s.players[0].active.damage = 20;
   s = A(s, { type: 'playTrainer', card: give(s, 0, 'Tasty Rice Ball') }).state; assert.equal(s.players[0].active.damage, 0);

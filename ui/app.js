@@ -857,6 +857,9 @@ function choiceSheet() {
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
         return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
     : q.options.length && q.zone === 'attached' ? attachedGroups(s, q)
+    : q.options.length && q.shown ? `<p class="calc">${q.zone === 'hand' ? 'La mano dell’avversario' : 'Le carte guardate'} (${q.shown.length}): tocca quelle che puoi scegliere</p><div class="grid">${q.shown.map(i => q.options.includes(i)
+        ? `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}</button>`
+        : `<button type="button" class="no-pk" disabled title="${esc(C(i).name)} (non si può scegliere)">${img(C(i), '')}</button>`).join('')}</div>`
     : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
   const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? (q.options[0] === 'si' ? 'sì o no' : 'scegli un attacco') : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;

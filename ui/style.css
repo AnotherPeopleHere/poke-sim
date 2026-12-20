@@ -667,3 +667,6 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .shr input,.shr textarea,.shr select{width:100%;box-sizing:border-box;background:var(--sunk);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:10px;font:15px Inter;resize:vertical}
 .shr input:focus,.shr textarea:focus{outline:2px solid var(--accent);outline-offset:0}
 .shr .row{display:flex;gap:8px;justify-content:flex-end}
+
+/* the cards shown but not choosable (Eri: the whole hand of the opponent) */
+.grid button.no-pk{opacity:.38;filter:grayscale(.6);cursor:default}
