@@ -273,9 +273,12 @@ export function damageAgainst(s, db, attackerSlot, defenderSlot, base, opts = {}
   if (dmg > 0 && opts.attack && dp != null && dp !== ap) {
     if (!active && ownAbility(s, db, defenderSlot, 'Storehouse Hideaway')) return { dmg: 0, notes: ['Storehouse Hideaway: nessun danno in panchina'] };
     if (!active && hasAbility(s, db, dp, 'Spherical Shield')) return { dmg: 0, notes: ['Spherical Shield: nessun danno in panchina'] };
-    if (a.abilities.length && ownAbility(s, db, defenderSlot, 'Cornerstone Stance')) return { dmg: 0, notes: ['Cornerstone Stance: nessun danno dai Pokémon con Abilità'] };
-    if (isBasic(a) && a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Armor Tail')) return { dmg: 0, notes: ['Armor Tail: nessun danno dai Pokémon Base ex'] };
-    if (a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Mysterious Rock Inn')) return { dmg: 0, notes: ['Mysterious Rock Inn: nessun danno dai Pokémon ex'] };
+    // the Abilities of the Defending Pokémon are effects on it: an attack whose damage "isn't affected by any effects on your
+    // opponent's Active Pokémon" (N's Zekrom's Shred, also copied by Night Joker) goes through them (a note of the group)
+    const through = active && opts.ignoreEffects;
+    if (!through && a.abilities.length && ownAbility(s, db, defenderSlot, 'Cornerstone Stance')) return { dmg: 0, notes: ['Cornerstone Stance: nessun danno dai Pokémon con Abilità'] };
+    if (!through && isBasic(a) && a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Armor Tail')) return { dmg: 0, notes: ['Armor Tail: nessun danno dai Pokémon Base ex'] };
+    if (!through && a.subtypes.includes('ex') && ownAbility(s, db, defenderSlot, 'Mysterious Rock Inn')) return { dmg: 0, notes: ['Mysterious Rock Inn: nessun danno dai Pokémon ex'] };
   }
   // Shaymin, Flower Curtain: no damage to the Benched Pokémon without a Rule Box
   if (dmg > 0 && opts.attack && !active && dp != null && dp !== ap && !hasRuleBox(d) && hasAbility(s, db, dp, 'Flower Curtain')) return { dmg: 0, notes: ['Flower Curtain: nessun danno in panchina'] };

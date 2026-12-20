@@ -112,6 +112,8 @@ test('Crustle, Rabsca, Repelling Veil, Life-Locked: protezioni', () => {
   onTop(s, '1:active', 'Crustle');
   assert.equal(damageAgainst(s, db, s.players[0].active, s.players[1].active, 200, { attack: 'x' }).dmg, 0);
   assert.ok(damageAgainst(s, db, s.players[0].bench[0], s.players[1].active, 20, { attack: 'x' }).dmg > 0);
+  // an attack that ignores the effects on the Active Pokémon (Shred) goes through the Ability (a note of the group)
+  assert.equal(damageAgainst(s, db, s.players[0].active, s.players[1].active, 70, { attack: 'Shred', ignoreEffects: true }).dmg, 70);
   const R = withText('Rabsca', 'Spherical Shield');
   let r = at([['Budew', 4]], [['Rellor', 2], [R, 1], ['Budew', 2]], ['Budew', 'Rellor'], [[], ['Budew']]);
   onTop(r, '1:active', 'Rabsca');
@@ -215,4 +217,15 @@ test('Thwackey, Goldeen, Seaking, Dwebble, Azurill, Riolu, Rellor, Buneary', () 
   let r = at([[R, 2]], [['Mega Kangaskhan ex', 4]], ['Rellor', 'Mega Kangaskhan ex']); r = atk(r, 'Slight Intrusion'); assert.equal(r.players[0].active.damage, 10);
   const B = withText('Buneary', 'Charm');
   let b = at([[B, 2]], [['Mega Kangaskhan ex', 4]], ['Buneary', 'Mega Kangaskhan ex']); b = atk(b, 'Charm'); assert.equal(b.players[1].active.fx.weak.amount, 20);
+});
+
+// a log of the group (Crustle against N's Zoroark, 20/12): Night Joker copying Shred did 0 damage to Crustle
+test('Night Joker con Shred di N’s Zekrom passa Mysterious Rock Inn di Crustle', () => {
+  const C = withText('Crustle', 'Mysterious Rock Inn');
+  let s = at([["N's Zorua", 2], ["N's Zoroark ex", 2], ["N's Zekrom", 1], ['Darkness Energy', 6]], [['Dwebble', 2], [C, 1]], ["N's Zorua", 'Dwebble'], [["N's Zekrom"], []]);
+  onTop(s, '0:active', "N's Zoroark ex"); onTop(s, '1:active', 'Crustle'); energize(s, '0:active', 'Darkness Energy', 2);
+  s = A(s, { type: 'attack', name: 'Night Joker' }).state;
+  if (s.pending && s.pending.kind === 'slots') s = choose(s, [s.pending.options[0]]);
+  if (s.pending) s = choose(s, ['Shred']);
+  assert.equal(s.players[1].active.damage, 70);
 });
