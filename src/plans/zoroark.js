@@ -40,7 +40,8 @@ export const ZOROARK = {
     if (s.turn <= 6 && c.attacks.some(a => H.LOCK.test(a.text || '')) && !H.inPlayOf(s, db, p, x => x.name === c.name)) return 9;
     // against Crustle (Mysterious Rock Inn: no damage from Pokémon ex) the damage is Shred (70, copied by Night Joker) and
     // Munkidori moving 3 damage counters every turn (a note of the group): one Munkidori in play, never discarded
-    if (H.mover(c) && rockInn(s, db, p, H) && H.inPlayOf(s, db, p, H.mover) < 1) return 9;
+    // (only with a free place on the Bench: an Ultra Ball for a Munkidori that cannot go down is two cards lost, a log of the group)
+    if (H.mover(c) && rockInn(s, db, p, H) && H.inPlayOf(s, db, p, H.mover) < 1 && s.players[p].bench.length < H.benchMax(s, db, p)) return 9;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     // the Energy of this turn (not attached yet) is never what Trade or Ultra Ball throws away
@@ -89,7 +90,7 @@ export const ZOROARK = {
     // against Dragapult small Pokémon ex are easy prizes; the first Pecharunt ex goes down all the same (Vinícius: always Pecharunt and Zekrom on the Bench)
     if (H.spreadOpp(s, db, p) && n >= 2 && H.isEx(c) && c.hp <= 210 && !H.copier(c) && !(H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot))) return true;
     // against Crustle the last place of the Bench is Munkidori's: no other Basic Pokémon ex (Fezandipiti, Meowth) takes it
-    if (rockInn(s, db, p, H) && !H.inPlayOf(s, db, p, H.mover) && n >= H.benchMax(s, db, p) - 1 && H.isEx(c) && !H.copier(c) && !H.pivot(c)) return true;
+    if (crowdsRockInn(s, db, p, c, H)) return true;
     // one Pecharunt ex is enough: a second one is a Bench place and two prizes for nothing
     if (H.pivot(c) && H.inPlayOf(s, db, p, H.pivot)) return true;
     // one N's Zekrom is enough
@@ -117,6 +118,9 @@ export const ZOROARK = {
       return P.deck.length <= 4 || (!P.used.energy && P.hand.length === 1 && H.card(s, db, P.hand[0]).supertype === 'Energy'); }
     if (a.type !== 'bench') return false;
     const c = H.card(s, db, a.card);
+    // also when the bot tries its moves in copies of the game (level 2): there Fezandipiti ex went onto the Bench for Flip the
+    // Script and took the place of N's Zekrom, then discarded by Trade (a log of the group against Crustle, 20/12)
+    if (crowdsRockInn(s, db, p, c, H)) return true;
     return searchesSupporter(c) && (stadiumIs(s, db, H, "Team Rocket's Watchtower") || !!s.players[p].used.supporter);
   },
 
@@ -200,6 +204,14 @@ export const ZOROARK = {
 const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Supporter/i.test(ab.text || ''));
 // the opponent plays Crustle (Mysterious Rock Inn), seen or in the open list
 const rockInn = (s, db, p, H) => H.oppSeen(s, db, p).some(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn'));
+// against Crustle the last places of the Bench are for N's Zekrom (Shred, the damage that goes through Mysterious Rock Inn)
+// and one Munkidori, while they are not in play: no other Basic Pokémon ex (Fezandipiti, Meowth) takes them
+function crowdsRockInn(s, db, p, c, H) {
+  if (!rockInn(s, db, p, H) || !H.isEx(c) || !H.isBasic(c) || H.copier(c) || H.futureForms(s, db, p, c).some(H.copier) || H.pivot(c) || H.copySource(c) || H.mover(c)) return false;
+  if (searchesSupporter(c) && deadHand(s, db, p, H)) return false;   // Meowth ex with a dead hand: the Supporter comes first
+  const free = (H.inPlayOf(s, db, p, H.copySource) ? 0 : 1) + (H.inPlayOf(s, db, p, H.mover) ? 0 : 1);
+  return free > 0 && s.players[p].bench.length + free >= H.benchMax(s, db, p);
+}
 const SETUP = /Poffin|Ultra Ball|Poké Pad|Nest Ball|Secret Box/;
 const stadiumIs = (s, db, H, name) => !!s.stadium && H.card(s, db, s.stadium.card).name === name;
 // Meowth ex in the hand, about to be played for its Supporter (a hand with no Supporter, a free place on the Bench)

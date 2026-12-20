@@ -185,3 +185,22 @@ test('contro Crustle Munkidori torna in gioco e l’ultimo posto in panchina è 
   assert.equal(ZOROARK.spare(s, db, 0, fez, H), true, 'Fezandipiti ex aspetta in mano');
   assert.equal(ZOROARK.spare(s, db, 0, munk, H), false);
 });
+
+// a log of the group against Crustle (20/12, turn 8): Fezandipiti ex onto the Bench (Flip the Script) filled it, then
+// Trade discarded N's Zekrom and Ultra Ball took a Munkidori that could not go down
+test('contro Crustle Fezandipiti ex non prende il posto di Zekrom e Munkidori', () => {
+  let s = start([['Dwebble', 4], ['Crustle', 2]], { active: ['Budew', 'Dwebble'] });
+  const O = s.players[1]; become(s, O.active, 'Crustle');
+  O.active.cards[O.active.cards.length - 1] = (() => { const i = 'z' + uid++; s.instances[i] = db.cardsNamed('Crustle').find(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn')).id; return i; })();
+  const P = s.players[0], slot = n => { const i = 'z' + uid++; s.instances[i] = db.byName(n).id; return { cards: [i], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} }; };
+  P.bench = [slot('Pecharunt ex'), slot("N's Zorua"), slot("N's Zorua"), slot("N's Zorua")];
+  s = handOf(s, 0, ['Fezandipiti ex', 'Darkness Energy', "N's Zekrom"]);
+  const fez = P.hand[0];
+  assert.equal(ZOROARK.skip(s, db, 0, { type: 'bench', card: fez }, H), true);
+  const { moves } = turn(s);
+  assert.ok(!moves.some(m => m.type === 'bench' && m.cardName === 'Fezandipiti ex'), 'Fezandipiti ex resta in mano');
+  assert.ok(moves.some(m => m.type === 'bench' && m.cardName === "N's Zekrom"), 'Zekrom va in panchina');
+  // with the Bench full Munkidori is not what Ultra Ball takes
+  P.bench.push(slot('Fezandipiti ex'));
+  assert.notEqual(ZOROARK.want(s, db, 0, db.byName('Munkidori'), H), 9);
+});
