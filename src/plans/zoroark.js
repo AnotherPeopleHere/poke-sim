@@ -38,6 +38,9 @@ export const ZOROARK = {
     if (searchesSupporter(c) && !(deadHand(s, db, p, H) && !s.players[p].hand.some(i => SETUP.test(H.card(s, db, i).name)))) return 3;
     // Budew early in the game: Itchy Pollen locks the Items the opponent sets up with (Poké Pad, Fighting Gong, Premium Power Pro…)
     if (s.turn <= 6 && c.attacks.some(a => H.LOCK.test(a.text || '')) && !H.inPlayOf(s, db, p, x => x.name === c.name)) return 9;
+    // against Crustle (Mysterious Rock Inn: no damage from Pokémon ex) the damage is Shred (70, copied by Night Joker) and
+    // Munkidori moving 3 damage counters every turn (a note of the group): one Munkidori in play, never discarded
+    if (H.mover(c) && rockInn(s, db, p, H) && H.inPlayOf(s, db, p, H.mover) < 1) return 9;
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     // the Energy of this turn (not attached yet) is never what Trade or Ultra Ball throws away
@@ -85,6 +88,8 @@ export const ZOROARK = {
     if (n >= H.benchMax(s, db, p) - (noSource ? 2 : 1) && !H.copySource(c) && !H.futureForms(s, db, p, c).some(H.copier) && !(H.mover(c) && !H.inPlayOf(s, db, p, x => x.name === c.name))) return true;
     // against Dragapult small Pokémon ex are easy prizes; the first Pecharunt ex goes down all the same (Vinícius: always Pecharunt and Zekrom on the Bench)
     if (H.spreadOpp(s, db, p) && n >= 2 && H.isEx(c) && c.hp <= 210 && !H.copier(c) && !(H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot))) return true;
+    // against Crustle the last place of the Bench is Munkidori's: no other Basic Pokémon ex (Fezandipiti, Meowth) takes it
+    if (rockInn(s, db, p, H) && !H.inPlayOf(s, db, p, H.mover) && n >= H.benchMax(s, db, p) - 1 && H.isEx(c) && !H.copier(c) && !H.pivot(c)) return true;
     // one Pecharunt ex is enough: a second one is a Bench place and two prizes for nothing
     if (H.pivot(c) && H.inPlayOf(s, db, p, H.pivot)) return true;
     // one N's Zekrom is enough
@@ -181,6 +186,7 @@ export const ZOROARK = {
     if (H.copySource(t) && (ref.includes('bench') || lines(s, db, p, H))) return 0;
     if (H.pivot(t)) return 0;   // Pecharunt ex brings Zoroark in, it does not attack
     // Munkidori (one Darkness Energy for Adrena-Brain) after the first attacker: the Energy is short in this deck
+    if (H.mover(t) && !H.slotOf(s, ref).energy.length && rockInn(s, db, p, H)) return { bonus: 60 };
     if (H.mover(t) && !H.slotOf(s, ref).energy.length && !readyLines(s, db, p, H)) return 5;
     if (!H.copier(t) && !H.futureForms(s, db, p, t).some(H.copier)) return;
     // the Energy goes on N's Zoroark ex (or the Zorua that becomes one); when one is ready for next turn, on the next one:
@@ -192,6 +198,8 @@ export const ZOROARK = {
 };
 
 const searchesSupporter = c => c.abilities.some(ab => /search your deck for a Supporter/i.test(ab.text || ''));
+// the opponent plays Crustle (Mysterious Rock Inn), seen or in the open list
+const rockInn = (s, db, p, H) => H.oppSeen(s, db, p).some(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn'));
 const SETUP = /Poffin|Ultra Ball|Poké Pad|Nest Ball|Secret Box/;
 const stadiumIs = (s, db, H, name) => !!s.stadium && H.card(s, db, s.stadium.card).name === name;
 // Meowth ex in the hand, about to be played for its Supporter (a hand with no Supporter, a free place on the Bench)

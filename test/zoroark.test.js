@@ -172,3 +172,16 @@ test('con tre Energie Oscurità in mano la terza si scarta prima di Judge e di U
   assert.equal(w(dk[0]), 8.5, 'la prima resta: è l’Energia del turno');
   assert.equal(w(dk[2]), 4.5, 'la terza è la prima da scartare');
 });
+
+// logs of the group against Crustle (20/12): Shred and Munkidori are the damage; Munkidori taken back and never benched
+test('contro Crustle Munkidori torna in gioco e l’ultimo posto in panchina è suo', () => {
+  let s = start([['Dwebble', 4], ['Crustle', 2]], { active: ["N's Zorua", 'Dwebble'] });
+  const O = s.players[1]; become(s, O.active, 'Crustle');
+  // the Crustle with Mysterious Rock Inn
+  O.active.cards[O.active.cards.length - 1] = (() => { const i = 'z' + uid++; s.instances[i] = db.cardsNamed('Crustle').find(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn')).id; return i; })();
+  const munk = db.byName('Munkidori'), fez = db.byName('Fezandipiti ex');
+  assert.equal(ZOROARK.want(s, db, 0, munk, H), 9);
+  while (s.players[0].bench.length < H.benchMax(s, db, 0) - 1) { const i = 'z' + uid++; s.instances[i] = db.byName("N's Zorua").id; s.players[0].bench.push({ cards: [i], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} }); }
+  assert.equal(ZOROARK.spare(s, db, 0, fez, H), true, 'Fezandipiti ex aspetta in mano');
+  assert.equal(ZOROARK.spare(s, db, 0, munk, H), false);
+});
