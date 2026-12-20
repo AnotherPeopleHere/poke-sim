@@ -220,3 +220,17 @@ test('Zoroark: Poké Pad prende Zorua, non Yveltal o Munkidori; niente Energia a
   P.bench.push(slot("N's Zorua"), slot('Yveltal'));
   assert.equal(ZOROARK.skip(s, db, 1, { type: 'attachEnergy', card: P.hand.find(i => name(s, i) === 'Darkness Energy'), target: `1:bench:${P.bench.length - 1}` }, H), true);
 });
+
+// a log of the group against Mega Excadrill ex (20/12, turn 7): no attacker ready, Pecharunt ex promoted and knocked out
+// by Maximum Drilling (two prizes) while Munkidori (one prize) could stand there
+test('Zoroark: senza attaccanti pronti promuove Munkidori, non Pecharunt ex che va KO', () => {
+  let s = start([['Drilbur', 4], ['Mega Excadrill ex', 2], ['Metal Energy', 10]], { active: ["N's Zorua", 'Drilbur'] });
+  const O = s.players[1]; become(s, O.active, 'Mega Excadrill ex');
+  for (let k = 0; k < 4; k++) { const i = 'z' + uid++; s.instances[i] = db.byName('Metal Energy').id; O.active.energy.push(i); }
+  const P = s.players[0], slot = n => { const i = 'z' + uid++; s.instances[i] = db.byName(n).id; return { cards: [i], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} }; };
+  P.bench = [slot('Pecharunt ex'), slot('Munkidori'), slot("N's Zekrom")];
+  P.active.damage = 999; P.discard.push(...P.active.cards); P.active = null;
+  s.pending = { type: 'promote', players: [0] };
+  const m = botMove(s, db, 0, {}, { level: 1 });
+  assert.equal(name(s, P.bench[m.bench].cards[0]), 'Munkidori');
+});

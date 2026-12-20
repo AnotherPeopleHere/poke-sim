@@ -167,7 +167,18 @@ export const ZOROARK = {
     // Pecharunt ex in the Active Spot against an Active of the type of its Weakness (Fighting: Mega Lucario ex) is a knock out and
     // two prizes for the opponent: it stays on the Bench, where Subjugating Chains brings Zoroark in (a note of the group)
     if (H.pivot(t)) { const O = s.players[1 - p], oa = O.active && H.top(s, db, O.active);
-      if (oa && (t.weakness || []).some(w => oa.types.includes(w.type))) return -150; }
+      if (oa && (t.weakness || []).some(w => oa.types.includes(w.type))) return -150;
+      // nor when the opponent's Active knocks it out next turn and a 1-prize Pokémon can stand there instead (Munkidori, Budew,
+      // a Zorua; not N's Zekrom, the damage of Night Joker): a log of the group against Mega Excadrill ex (20/12), Pecharunt ex
+      // promoted with no attacker ready and two prizes given to Maximum Drilling
+      const P = s.players[p], cheap = P.bench.some((sl, k) => `${p}:bench:${k}` !== ref && !H.isEx(H.top(s, db, sl)) && !H.copySource(H.top(s, db, sl)));
+      if (oa && cheap) { const b = H.bestAttack(s, db, 1 - p, `${1 - p}:active`, ref); if (b && b.ko) return -150; } }
+    // N's Zekrom as the one to be knocked out while it cannot attack: the damage of Night Joker lost, when Munkidori, Budew or a
+    // Zorua could stand there instead (same log)
+    if (H.copySource(t)) { const P = s.players[p], O = s.players[1 - p];
+      const cheap = P.bench.some((sl, k) => `${p}:bench:${k}` !== ref && !H.isEx(H.top(s, db, sl)) && !H.copySource(H.top(s, db, sl)));
+      if (O.active && cheap && !(H.attacksOf(s, db, H.slotOf(s, ref)).some(a => H.canAttack(s, db, H.slotOf(s, ref), a)))) {
+        const b = H.bestAttack(s, db, 1 - p, `${1 - p}:active`, ref); if (b && b.ko) return -150; } }
     // and later too while no Zoroark ex is ready to attack: it slows the opponent while the deck sets up again (a note of the group)
     if ((s.turn <= 8 || !readyLines(s, db, p, H)) && t.attacks.some(a => H.LOCK.test(a.text || ''))) return 80;
   },
