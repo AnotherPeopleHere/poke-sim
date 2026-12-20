@@ -179,7 +179,7 @@ function once1(s, key, f) { let m = MEMO.get(s); if (!m) MEMO.set(s, m = {}); re
 function want(s, db, p, iid) {
   const c = card(s, db, iid), P = s.players[p], mine = refsOf(s, p).map(r => top(s, db, slotOf(s, r)));
   if (!c) return 0;
-  const pl = planOf(s, db, p), pw = pl && pl.want ? pl.want(s, db, p, c, H) : undefined;
+  const pl = planOf(s, db, p), pw = pl && pl.want ? pl.want(s, db, p, c, H, iid) : undefined;
   if (pw !== undefined) return pw;
   if (isPokemon(c)) {
     // a thin board loses to one knock out: Basics first while there are few Pokémon in play

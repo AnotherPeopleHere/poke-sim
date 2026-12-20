@@ -17,7 +17,7 @@ export const ZOROARK = {
   goFirst: (s, db, p, H) => H.oppSeen(s, db, p).some(c => /Alakazam|Slowking|Hydreigon|Hydrapple/.test(c.name)),
 
   // how much the bot wants a card (searches, discards, Trade)
-  want(s, db, p, c, H) {
+  want(s, db, p, c, H, iid) {
     // Zorua first, always: evolved into N's Zoroark ex it is the engine (Trade) and the attacker of the deck; N's Zekrom
     // (the damage Zoroark copies) after the first Zorua (a note of the group: Poké Pad took Zekrom with no Zorua in play)
     // Zorua is searched first until two are in play or in the hand (counted with the hand: extra copies are ordinary cards)
@@ -41,6 +41,10 @@ export const ZOROARK = {
     if (c.name === 'Night Stretcher') return 7.5;
     // the Energy of the second attacker: kept and taken back (Night Stretcher) while fewer than two Zoroark are loaded
     // the Energy of this turn (not attached yet) is never what Trade or Ultra Ball throws away
+    // only the first copies in the hand: with three Darkness Energy in the hand the third one is what Ultra Ball discards, not
+    // Judge and the second Ultra Ball (a log of the group against Dragapult, 20/12: turn 2 with one Zorua and no Supporter)
+    if (c.supertype === 'Energy' && /Darkness/.test(c.name)) { const dk = s.players[p].hand.filter(i => /Darkness/.test(H.card(s, db, i).name)), k = dk.indexOf(iid);
+      if (k >= 2 || (k === 1 && readyLines(s, db, p, H) >= 1)) return 4.5; }
     if (c.supertype === 'Energy' && /Darkness/.test(c.name) && !s.players[p].used.energy) return 8.5;
     if (c.supertype === 'Energy' && /Darkness/.test(c.name) && readyLines(s, db, p, H) < 2) return 8;
     // the cards of the knock out (Gravity Mountain, Black Belt's Training, Binding Mochi): kept for their turn, not traded away
