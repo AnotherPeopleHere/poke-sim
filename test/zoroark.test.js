@@ -165,7 +165,7 @@ test('primo KO: niente KO da 1 premio che regala Unfair Stamp mentre il KO su un
 // a second log against Dragapult (20/12), replayed by the bot: with three Darkness Energy in the hand, Ultra Ball discarded
 // Judge and the other Ultra Ball (all three Energy counted as "the Energy of this turn"); turn 2 ended with one Zorua
 test('con tre Energie Oscurità in mano la terza si scarta prima di Judge e di Ultra Ball', () => {
-  let s = start([['Dreepy', 4], ['Dragapult ex', 2]]);
+  let s = start([['Dreepy', 4], ['Dragapult ex', 2]], { active: ["N's Zorua", 'Dreepy'] });
   s = handOf(s, 0, ['Darkness Energy', 'Judge', 'Ultra Ball', 'Darkness Energy', 'Darkness Energy', 'Ultra Ball']);
   const P = s.players[0], dk = P.hand.filter(i => name(s, i) === 'Darkness Energy');
   const w = i => ZOROARK.want(s, db, 0, db.get(s.instances[i]), H, i);
