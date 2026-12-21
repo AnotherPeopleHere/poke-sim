@@ -235,3 +235,33 @@ test('Zoroark contro Crustle: Boss’s Orders su Mega Kangaskhan ex anche senza 
   const mi = 'z' + uid++; s.instances[mi] = db.byName('Munkidori').id; P.bench.push({ cards: [mi], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} });
   assert.equal(ZOROARK.want(s, db, 0, db.byName('Munkidori'), H), 7);
 });
+
+// notes of the group against Crustle (21/12): Azurill is never knocked out (it is not on the way to the six prizes, and with
+// Gravity Gemstone it costs the opponent an Energy to retreat); a Mega Kangaskhan ex stuck in the Active Spot stays there
+// while Munkidori moves the damage counters; the knock out that wins the game is always taken
+test('Zoroark contro Crustle: niente KO su Azurill, Kangaskhan bloccato resta lì, il KO della vittoria sì', () => {
+  let s = start([['Azurill', 2], ['Crustle', 2], ['Mega Kangaskhan ex', 2], ['Spiky Energy', 6]], { active: ["N's Zorua", 'Azurill'], bench: [[], ['Mega Kangaskhan ex']] });
+  const O = s.players[1], P = s.players[0], slot = n => { const i = 'z' + uid++; s.instances[i] = db.byName(n).id; return { cards: [i], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} }; };
+  const ci = 'z' + uid++; s.instances[ci] = db.cardsNamed('Crustle').find(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn')).id;
+  O.bench.push({ cards: [ci], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} });
+  become(s, P.active, "N's Zoroark ex");
+  for (let k = 0; k < 2; k++) { const i = 'z' + uid++; s.instances[i] = db.byName('Darkness Energy').id; P.active.energy.push(i); }
+  P.bench.push(slot("N's Zekrom"), slot('Munkidori'));
+  const de = 'z' + uid++; s.instances[de] = db.byName('Darkness Energy').id; P.bench[P.bench.length - 1].energy.push(de);
+  const atk = { type: 'attack', name: 'Night Joker' };
+  assert.equal(ZOROARK.skip(s, db, 0, atk, H), false, 'senza Gravity Gemstone Azurill va KO');
+  const gg = 'z' + uid++; s.instances[gg] = db.byName('Gravity Gemstone').id; O.active.tools.push(gg);
+  assert.equal(ZOROARK.skip(s, db, 0, atk, H), true, 'con Gravity Gemstone Azurill resta');
+  assert.equal(ZOROARK.spareTarget(s, db, 0, '1:bench:1', H), false);
+  // Mega Kangaskhan ex in the Active Spot with 250 damage and one Energy: stuck
+  [O.active, O.bench[0]] = [O.bench[0], O.active]; O.active.damage = 250;
+  const sp = 'z' + uid++; s.instances[sp] = db.byName('Spiky Energy').id; O.active.energy.push(sp);
+  assert.equal(ZOROARK.skip(s, db, 0, atk, H), true, 'Kangaskhan bloccato resta');
+  // with two Energy it could attack next turn: the knock out is taken
+  const sp2 = 'z' + uid++; s.instances[sp2] = db.byName('Spiky Energy').id; O.active.energy.push(sp2);
+  assert.equal(ZOROARK.skip(s, db, 0, atk, H), false);
+  O.active.energy.pop();
+  // the last prizes: the knock out wins the game
+  while (P.prizes.length > 3) P.discard.push(P.prizes.pop());
+  assert.equal(ZOROARK.skip(s, db, 0, atk, H), false);
+});

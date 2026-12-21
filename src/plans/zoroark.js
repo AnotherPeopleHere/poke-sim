@@ -111,6 +111,21 @@ export const ZOROARK = {
   // N's Zekrom gets no Energy from the hand while a Zorua or a Zoroark ex still needs one for Night Joker: its own attack
   // (Shred) knocks out nothing without a Boss's Orders, the Energy is worth more on the attacker of next turn (a note of the group)
   skip(s, db, p, a, H) {
+    // against Crustle no attack that knocks out Azurill (see spareTarget)
+    // nor the knock out of a Pokémon ex stuck in the Active Spot: with one Energy more it still cannot attack nor retreat, so it
+    // stays there, Crustle waits behind it and Munkidori moves the damage counters of N's Zoroark ex onto it, healing while it
+    // hits (a note of the group, 21/12: Mega Kangaskhan ex at 250 of 300, finished by Munkidori two turns later).
+    // A knock out that wins the game is always taken
+    if (a.type === 'attack') { const O = s.players[1 - p], P = s.players[p], oa = `${1 - p}:active`;
+      if (!O.active || !P.active || !rockInn(s, db, p, H)) return false;
+      const b = H.bestAttack(s, db, p, `${p}:active`, oa); if (!b || !b.ko || b.prizes >= P.prizes.length) return false;
+      // Azurill in the Active Spot only with Gravity Gemstone: with its free retreat it is just a wall that moves away (in games
+      // against the list with no Gemstone, leaving it there cost a game in seven)
+      if (ZOROARK.spareTarget(s, db, p, oa, H)) return O.active.tools.some(i => H.card(s, db, i).name === 'Gravity Gemstone');
+      const t = H.top(s, db, O.active), e = O.active.energy.length + 1;
+      const stuck = H.isEx(t) && t.attacks.every(x => x.cost.filter(c => c !== 'Free').length > e) && H.retreatCost(s, db, O.active) > e;
+      const munk = H.refsOf(s, p).some(r => { const x = H.slotOf(s, r); return H.mover(H.top(s, db, x)) && x.energy.length > 0; });
+      return stuck && munk; }
     if (a.type === 'attachEnergy') { const t = H.top(s, db, H.slotOf(s, a.target));
       // never on Budew: Itchy Pollen costs nothing and it retreats for free (a note of the group)
       if (t.attacks.some(x => H.LOCK.test(x.text || ''))) return true;
@@ -168,6 +183,15 @@ export const ZOROARK = {
   // Rampaging Thunder (250, copied by Night Joker) leaves it stuck in the Active Spot (Retreat 3, Run Errand off under Team
   // Rocket's Watchtower) and Munkidori, Shred or Black Belt's Training finish it (a game of the group, 21/12: the two Mega
   // Kangaskhan ex were five of the six prizes)
+  // a Pokémon left alone against Crustle: Azurill (no damage, one prize) is not on the way to the six prizes (the two Mega
+  // Kangaskhan ex); in the Active Spot with Gravity Gemstone it makes the opponent spend an Energy to retreat it instead of
+  // giving it to Crustle, while N's Zoroark switches for free (Pecharunt ex, N's Castle): a note of the group, 21/12
+  spareTarget(s, db, p, ref, H) {
+    if (!rockInn(s, db, p, H)) return false;
+    const t = H.top(s, db, H.slotOf(s, ref));
+    return !!t && !H.isEx(t) && !t.attacks.some(x => (parseInt(x.damage, 10) || 0) > 0);
+  },
+
   gustTo(s, db, p, H) {
     if (!rockInn(s, db, p, H) || !s.players[p].active) return null;
     const O = s.players[1 - p]; let best = null, bv = 0;

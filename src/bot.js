@@ -462,7 +462,7 @@ function turn(s, db, p, mem) {
       const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
         .map(x => ({ ...x, score: atkScore(x.e, x.atk) + planAttack(s, db, p, myAct, oppAct, x.atk, x.e) + 1 + (LOCK.test(x.atk.text || '') && s.turn <= 8 ? 60 : 0) + benchSpread(x.atk) }))
         .sort((a, b) => b.score - a.score);
-      for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
+      for (const { atk } of list) { const m = { type: 'attack', name: atk.name, damage: dmg0(atk) }; if (pl && pl.skip && pl.skip(s, db, p, m, H)) continue; const a = once(`atk:${atk.name}`, m); if (a) return a; }
     }
     if (s.stadium && ENDS_TURN.has(card(s, db, s.stadium.card).name)) { const a = once('useStadiumEnd', { type: 'useStadium' }); if (a) return a; }
     return { type: 'endTurn', player: p };
@@ -520,7 +520,9 @@ function turn(s, db, p, mem) {
     const worth = (b, r) => b.prizes + (growing(s, db, p, slotOf(s, r)) ? 0.75 : 0);
     const now = oppAct ? bestAttack(s, db, p, myAct, oppAct) : null, nowScore = now && now.ko ? worth(now, oppAct) : 0;
     let target = null, val = nowScore;
-    O.bench.forEach((_, k) => { const r = `${other(p)}:bench:${k}`, b = bestAttack(s, db, p, myAct, r); if (b && b.ko && worth(b, r) > val) { val = worth(b, r); target = r; } });
+    // the plan may leave a Pokémon alone (N's Zoroark against Crustle: Azurill, see plans/)
+    const spared = r => !!(pl && pl.spareTarget && pl.spareTarget(s, db, p, r, H));
+    O.bench.forEach((_, k) => { const r = `${other(p)}:bench:${k}`, b = bestAttack(s, db, p, myAct, r); if (b && b.ko && !spared(r) && worth(b, r) > val) { val = worth(b, r); target = r; } });
     // or the target the plan wants even with no knock out this turn (N's Zoroark against Crustle: Mega Kangaskhan ex, see plans/)
     if (!target && !(now && now.ko) && pl && pl.gustTo) target = pl.gustTo(s, db, p, H);
     if (!target) return null;
