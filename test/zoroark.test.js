@@ -220,3 +220,18 @@ test('Zoroark: Poké Pad prende Zorua, non Yveltal o Munkidori; niente Energia a
   P.bench.push(slot("N's Zorua"), slot('Yveltal'));
   assert.equal(ZOROARK.skip(s, db, 1, { type: 'attachEnergy', card: P.hand.find(i => name(s, i) === 'Darkness Energy'), target: `1:bench:${P.bench.length - 1}` }, H), true);
 });
+
+// a game of the group against Crustle (21/12): Boss's Orders on a Benched Mega Kangaskhan ex even with no knock out
+// (Rampaging Thunder 250, then it is stuck: Retreat 3), and a second Munkidori on the Bench
+test('Zoroark contro Crustle: Boss’s Orders su Mega Kangaskhan ex anche senza KO, due Munkidori', () => {
+  let s = start([['Azurill', 2], ['Crustle', 2], ['Mega Kangaskhan ex', 2]], { active: ["N's Zorua", 'Azurill'], bench: [[], ['Mega Kangaskhan ex']] });
+  const O = s.players[1];
+  const ci = 'z' + uid++; s.instances[ci] = db.cardsNamed('Crustle').find(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn')).id;
+  O.bench.push({ cards: [ci], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} });
+  const P = s.players[0]; become(s, P.active, "N's Zoroark ex");
+  for (let k = 0; k < 2; k++) { const i = 'z' + uid++; s.instances[i] = db.byName('Darkness Energy').id; P.active.energy.push(i); }
+  const zi = 'z' + uid++; s.instances[zi] = db.byName("N's Zekrom").id; P.bench.push({ cards: [zi], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} });
+  assert.equal(ZOROARK.gustTo(s, db, 0, H), '1:bench:0');
+  const mi = 'z' + uid++; s.instances[mi] = db.byName('Munkidori').id; P.bench.push({ cards: [mi], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} });
+  assert.equal(ZOROARK.want(s, db, 0, db.byName('Munkidori'), H), 7);
+});

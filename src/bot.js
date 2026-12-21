@@ -521,6 +521,8 @@ function turn(s, db, p, mem) {
     const now = oppAct ? bestAttack(s, db, p, myAct, oppAct) : null, nowScore = now && now.ko ? worth(now, oppAct) : 0;
     let target = null, val = nowScore;
     O.bench.forEach((_, k) => { const r = `${other(p)}:bench:${k}`, b = bestAttack(s, db, p, myAct, r); if (b && b.ko && worth(b, r) > val) { val = worth(b, r); target = r; } });
+    // or the target the plan wants even with no knock out this turn (N's Zoroark against Crustle: Mega Kangaskhan ex, see plans/)
+    if (!target && !(now && now.ko) && pl && pl.gustTo) target = pl.gustTo(s, db, p, H);
     if (!target) return null;
     const cards = handOf(c => GUST.has(c.name) && (trainerKind(c) !== 'Supporter' || !P.used.supporter));
     for (const i of cards) { mem.plan.gust = target; const a = once(`g:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
@@ -646,8 +648,8 @@ function candidates(s, db, p) {
     const mine = refs.filter(r => r.includes('active') || (!P.used.retreat && retreatCost(s, db, P.active) <= P.active.energy.length) || P.hand.some(i => SWITCH.has(card(s, db, i).name)));
     return O.bench.some((_, k) => mine.some(r => { const b = bestAttack(s, db, p, r, `${other(p)}:bench:${k}`); return b && b.ko; })); };
   const isGust = a => a.type === 'playTrainer' && GUST.has(card(s, db, a.card).name) && card(s, db, a.card).name !== 'Cyrano';   // Cyrano searches, it does not gust
-  const gustOk = out.some(isGust) ? koable() : false;
-  const pl = planOf(s, db, p), held = a => a.type === 'playTrainer' && pl && pl.hold && pl.hold(s, db, p, card(s, db, a.card), H);
+  const pl = planOf(s, db, p), gustOk = out.some(isGust) ? koable() || !!(pl && pl.gustTo && pl.gustTo(s, db, p, H)) : false;
+  const held = a => a.type === 'playTrainer' && pl && pl.hold && pl.hold(s, db, p, card(s, db, a.card), H);
   // nor a second copy of what the plan keeps once in play (Pecharunt ex for N's Zoroark: a note of the group)
   const kept = a => a.type === 'bench' && pl && pl.pivot1 && pl.pivot1(s, db, p, card(s, db, a.card), H);
   // and the moves the plan never makes (Meowth ex onto the Bench when its Ability can do nothing: a note of the group)
@@ -740,7 +742,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-export const H = { oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
+export const H = { retreatCost, oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));

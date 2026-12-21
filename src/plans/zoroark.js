@@ -46,6 +46,8 @@ export const ZOROARK = {
     // Munkidori moving 3 damage counters every turn (a note of the group): one Munkidori in play, never discarded
     // (only with a free place on the Bench: an Ultra Ball for a Munkidori that cannot go down is two cards lost, a log of the group)
     if (H.mover(c) && rockInn(s, db, p, H) && H.inPlayOf(s, db, p, H.mover) < 1 && s.players[p].bench.length < H.benchMax(s, db, p)) return 9;
+    // and a second one: two Adrena-Brain a turn, six damage counters (the same game: both Munkidori on the Bench by turn 3)
+    if (H.mover(c) && rockInn(s, db, p, H) && H.inPlayOf(s, db, p, H.mover) < 2 && s.players[p].bench.length < H.benchMax(s, db, p)) return 7;
     // otherwise Munkidori after the first two Zorua: a tie at 9.5 gave Poké Pad to Munkidori on turn 2 (a log of the group)
     if (H.mover(c) && !rockInn(s, db, p, H) && lines(s, db, p, H) + zHand < 2) return 6.5;
     if (c.name === 'Night Stretcher') return 7.5;
@@ -92,7 +94,7 @@ export const ZOROARK = {
     // Budew attacks from the Active Spot (Itchy Pollen): on the Bench it takes the place of a Zorua; never with a dead hand
     if (c.attacks.some(a => H.LOCK.test(a.text || '')) && (n >= 2 || deadHand(s, db, p, H))) return true;
     // the last places of the Bench for Zorua and the Pokémon whose attack Zoroark copies, not for liabilities (one Munkidori is welcome)
-    if (n >= H.benchMax(s, db, p) - (noSource ? 2 : 1) && !H.copySource(c) && !H.futureForms(s, db, p, c).some(H.copier) && !(H.mover(c) && !H.inPlayOf(s, db, p, x => x.name === c.name))) return true;
+    if (n >= H.benchMax(s, db, p) - (noSource ? 2 : 1) && !H.copySource(c) && !H.futureForms(s, db, p, c).some(H.copier) && !(H.mover(c) && H.inPlayOf(s, db, p, x => x.name === c.name) < (rockInn(s, db, p, H) ? 2 : 1))) return true;
     // against Dragapult small Pokémon ex are easy prizes; the first Pecharunt ex goes down all the same (Vinícius: always Pecharunt and Zekrom on the Bench)
     if (H.spreadOpp(s, db, p) && n >= 2 && H.isEx(c) && c.hp <= 210 && !H.copier(c) && !(H.pivot(c) && !H.inPlayOf(s, db, p, H.pivot))) return true;
     // against Crustle the last place of the Bench is Munkidori's: no other Basic Pokémon ex (Fezandipiti, Meowth) takes it
@@ -162,6 +164,19 @@ export const ZOROARK = {
 
   // a Benched Pokémon worth more in the Active Spot than its damage says: Budew early in the game, Itchy Pollen locks the
   // opponent's Items (Poffin, Ultra Ball, Crushing Hammer) for a turn; worth a cheap retreat (a note of the group)
+  // against Crustle the prizes are the Mega Kangaskhan ex (three each): Boss's Orders brings one in even with no knock out,
+  // Rampaging Thunder (250, copied by Night Joker) leaves it stuck in the Active Spot (Retreat 3, Run Errand off under Team
+  // Rocket's Watchtower) and Munkidori, Shred or Black Belt's Training finish it (a game of the group, 21/12: the two Mega
+  // Kangaskhan ex were five of the six prizes)
+  gustTo(s, db, p, H) {
+    if (!rockInn(s, db, p, H) || !s.players[p].active) return null;
+    const O = s.players[1 - p]; let best = null, bv = 0;
+    O.bench.forEach((sl, k) => { const t = H.top(s, db, sl), r = `${1 - p}:bench:${k}`; if (!H.isEx(t)) return;
+      const b = H.bestAttack(s, db, p, `${p}:active`, r); if (!b || b.dmg < 150) return;
+      const v = b.prizes * 100 + H.retreatCost(s, db, sl) * 20 + b.dmg / 10; if (v > bv) { bv = v; best = r; } });
+    return best;
+  },
+
   activeBonus(s, db, p, ref, H) {
     const t = H.top(s, db, H.slotOf(s, ref));
     // Pecharunt ex in the Active Spot against an Active of the type of its Weakness (Fighting: Mega Lucario ex) is a knock out and
