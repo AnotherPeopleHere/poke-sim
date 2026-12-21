@@ -197,6 +197,8 @@ function want(s, db, p, iid) {
     const needed = mine.concat(mine.flatMap(m => futureForms(s, db, p, m))).some(m => m.attacks.some(a => a.cost.includes(t)));
     return isBasicEnergy(c) ? (needed ? 6 : 3) : 4.5;
   }
+  // a switch while the Active cannot attack and cannot pay its retreat (Mega Kangaskhan ex stuck for four turns: a log of the group)
+  if (SWITCH.has(c.name) && trainerKind(c) === 'Item' && P.active && !attacksOf(s, db, P.active).some(x => canAttack(s, db, P.active, x)) && retreatCost(s, db, P.active) > P.active.energy.length && P.bench.length) return 7.5;
   if (isTrainer(c)) { const k = trainerKind(c); return k === 'Supporter' ? 6 : k === 'Item' ? 5 : k === 'Pokémon Tool' ? 3.5 : 3; }
   return 1;
 }
@@ -293,7 +295,9 @@ function choose(s, db, p, mem) {
   const cheap = lose && /scart/i.test(q.prompt || '') && fromDiscard(s, db, p);   // Energy it gets back from the discard pile anyway
   const util = i => { const h = attachedOwn(i); if (h) return -slotValue(s, db, p, h) / 100;
     const own = ownerOfCard(s, i) === p, v = want(s, db, own ? p : other(p), i) - (own && cheap && isBasicEnergy(card(s, db, i)) ? 5 : 0); return (own ? 1 : -1) * (lose && !boost ? -1 : 1) * v; };
-  const U = new Map(q.options.map(i => [i, util(i)]));   // once per option (the sort would ask many times)
+  // a search of the deck never takes a copy of the card that is searching (Team Rocket's Petrel took a Petrel: a log of the group)
+  const self = q.zone === 'deck' && s.effect && s.instances[s.effect.card] ? card(s, db, s.effect.card).name : null;
+  const U = new Map(q.options.map(i => [i, util(i) - (self && card(s, db, i).name === self ? 4 : 0)]));   // once per option (the sort would ask many times)
   const ranked = [...q.options].sort((a, b) => U.get(b) - U.get(a));
   const good = ranked.filter(i => U.get(i) > 0).length;
   const n = boost ? q.max : Math.min(q.max, Math.max(q.min, good));   // what is worth taking (own cards to keep, the opponent's to remove), at least the minimum
@@ -366,6 +370,9 @@ const HEAL = /Potion|Cook|Rosa|Heal|Hyper Potion|Super Potion|Penny|Cheren|Poké
 const KEEP = new Set(['Unfair Stamp', 'Counter Gain', 'Hero\'s Cape', 'Lost Vacuum', 'Tool Scrapper', 'Enhanced Hammer', 'Crushing Hammer', 'Super Rod', 'Night Stretcher', 'Energy Retrieval', 'Pal Pad', 'Brilliant Blender']);
 // Stadiums whose use only rearranges the deck: no help to the bot (it would lose a good card)
 const NO_STADIUM_USE = new Set(['Academy at Night']);
+// Stadiums whose use ends the turn (Lumiose City): only when the Active has no attack to make (a log of the group against
+// Crustle, 21/12: Lumiose City instead of Azurill's free Bouncy-Bounce Charge, and a Mega Kangaskhan ex on the Bench)
+const ENDS_TURN = new Set(['Lumiose City']);
 // Supporters that put the hand back into the deck: the cards that can still be played go first
 const RESET = new Set(["Lillie's Determination", 'Judge', 'Iono', 'Unfair Stamp', 'Harlequin', "Professor's Research", 'Marnie', 'Cynthia', 'N', 'Reset Stamp', "Team Rocket's Petrel"]);
 const DRAW_SUP = { "Professor's Research": 9, "Lillie's Determination": 8, Iono: 7, Arven: 8, 'Carmine': 7, 'Crispin': 7, "Dawn": 7, 'Judge': 6, 'Colress\'s Tenacity': 7, 'Brock\'s Scouting': 6, 'Hilda': 7, "Team Rocket's Petrel": 6 };
@@ -431,7 +438,7 @@ function turn(s, db, p, mem) {
     const a = once(`t:${i}:${r}`, { type: 'playTrainer', card: i, target: r }); if (a) return a; }
   // 7. a Stadium, if there is none or it is the opponent's
   if (!s.stadium || s.stadium.owner !== p) for (const i of handOf(c => trainerKind(c) === 'Stadium' && !(pl && pl.hold && pl.hold(s, db, p, c, H)))) { const a = once(`st:${i}`, { type: 'playTrainer', card: i }); if (a) return a; }
-  if (s.stadium && STADIUM_USES[card(s, db, s.stadium.card).name] && !NO_STADIUM_USE.has(card(s, db, s.stadium.card).name)) { const a = once('useStadium', { type: 'useStadium' }); if (a) return a; }
+  if (s.stadium && STADIUM_USES[card(s, db, s.stadium.card).name] && !NO_STADIUM_USE.has(card(s, db, s.stadium.card).name) && !ENDS_TURN.has(card(s, db, s.stadium.card).name)) { const a = once('useStadium', { type: 'useStadium' }); if (a) return a; }
   // 8. Energy from the hand
   if (!P.used.energy) { const a = energyMove(); if (a) return a; }
   // 9. knock out a Benched Pokémon with a gust (Boss's Orders…), if that is better than hitting the Active
@@ -457,6 +464,7 @@ function turn(s, db, p, mem) {
         .sort((a, b) => b.score - a.score);
       for (const { atk } of list) { const a = once(`atk:${atk.name}`, { type: 'attack', name: atk.name, damage: dmg0(atk) }); if (a) return a; }
     }
+    if (s.stadium && ENDS_TURN.has(card(s, db, s.stadium.card).name)) { const a = once('useStadiumEnd', { type: 'useStadium' }); if (a) return a; }
     return { type: 'endTurn', player: p };
   }
   function drawSupporter() {
@@ -630,7 +638,7 @@ function candidates(s, db, p) {
     if (cost <= P.active.energy.length) { const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
       P.bench.forEach((_, k) => add({ type: 'retreat', bench: k, energies: pay })); } }
   if (P.active) for (const atk of attacksOf(s, db, P.active)) add({ type: 'attack', name: atk.name, damage: dmgOf(s, db, P.active, atk) });
-  if (s.stadium) add({ type: 'useStadium' });
+  if (s.stadium && !(ENDS_TURN.has(card(s, db, s.stadium.card).name) && P.active && attacksOf(s, db, P.active).some(x => canAttack(s, db, P.active, x)))) add({ type: 'useStadium' });
   add({ type: 'endTurn', player: p });
   // a gust (Boss's Orders…) only when a Benched Pokémon of the opponent can be knocked out this turn: brought in for
   // nothing it is a card lost (the opponent switches it back: Pecharunt ex, Switch, a cheap retreat)
