@@ -107,7 +107,14 @@ function cardText(c) {
 function toast(msg, err) {
   msg = say(msg);
   const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
+  placeToast();
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 3600 : 2200);
+}
+// phone, at the table: the message goes just above your hand, below the bars with names and counters. Elsewhere (start
+// screen, a sheet open, computer) it stays where the stylesheet puts it
+function placeToast() {
+  const t = $('#toast'), bar = $('.half.bottom .bar'); if (t.hidden) return;
+  t.style.top = bar && !ui.sheet && innerWidth < 1100 ? Math.round(bar.getBoundingClientRect().bottom + 6) + 'px' : '';
 }
 function save() { if (R.on) return; try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJSON(), meta })); } catch (e) { } }
 
@@ -653,7 +660,7 @@ function render() {
       <button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva" ${atEnd ? 'disabled' : ''}>▶</button>
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
-  fit(); fitStadium();
+  fit(); fitStadium(); placeToast();
   if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
   if (meta.bot != null) scheduleBot();
   const lp = $('.logpanel');
@@ -664,10 +671,11 @@ function render() {
 function openSheet(html, name) {
   ui.sheet = name || 'x'; clearTimeout(closeSheet.t); $('#sheet').classList.remove('closing'); $('#sheetBack').classList.remove('closing');
   $('#sheet').innerHTML = `<div class="grab"></div>${html}`; $('#sheet').hidden = false; $('#sheetBack').hidden = false;
+  placeToast();
 }
 // the back button of the Android app asks this first: an open sheet (menu, log, choices…) closes, otherwise the page goes back
 window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { closeSheet(); return true; } return false; };
-function closeSheet() { ui.sheet = null; const sh = $('#sheet'), bk = $('#sheetBack');
+function closeSheet() { ui.sheet = null; placeToast(); const sh = $('#sheet'), bk = $('#sheetBack');
   if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
     closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
   else { sh.hidden = true; bk.hidden = true; } document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }

@@ -234,7 +234,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .zoom{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(6,8,12,.82);backdrop-filter:blur(4px);padding:24px}
 .zoom img{max-width:min(92vw,520px);max-height:84dvh;border-radius:3.5%/2.5%;box-shadow:0 24px 60px rgba(0,0,0,.6)}
 .zoom .x{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(20,22,30,.8);color:#fff;font-size:18px}
-.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:#2a2f3d;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;z-index:50;max-width:min(92vw,480px);box-shadow:0 8px 30px rgba(0,0,0,.5);animation:up .2s}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:#2a2f3d;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;z-index:50;width:max-content;max-width:min(92vw,480px);pointer-events:none;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:up .2s}
 .toast.err{background:#4a1f26;border:1px solid var(--bad)}
 
 @media (min-width:700px){ :root{--cw:72px;--ch:100px;--aw:110px;--ah:153px} }
