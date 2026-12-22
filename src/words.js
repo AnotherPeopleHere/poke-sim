@@ -1,0 +1,39 @@
+// Against the bot the player is called “Tu”: the log is written in the third person (“Tu mette…”), and here it becomes the
+// second one (“Metti…”). It works on the finished sentence, when it is shown: games already saved read well too, and
+// whatever reads the raw log (the bot, the report of the knock outs) does not change.
+const YOU = 'Tu';
+const VERBS = { ha: 'hai', può: 'puoi', deve: 'devi', assegna: 'assegni', evolve: 'evolvi', gioca: 'giochi', mette: 'metti', mostra: 'mostri', pesca: 'peschi',
+  prende: 'prendi', promuove: 'promuovi', rimescola: 'rimescoli', riprende: 'riprendi', ritira: 'ritiri', scarta: 'scarti', sceglie: 'scegli', sposta: 'sposti',
+  termina: 'termini', trova: 'trovi', usa: 'usi', vince: 'vinci' };
+const V = `(${Object.keys(VERBS).join('|')})(?![\\p{L}])`;
+const SUBJECT = new RegExp(`(?<![\\p{L}])Tu ((?:non |ne )?)${V}`, 'u');
+const NEXT = new RegExp(`( e (?:li |ne )?|, |: |· |\\()${V}`, 'gu');   // the other verbs of the same sentence: “scarta X e pesca 3 carte”
+const up = t => t.charAt(0).toUpperCase() + t.slice(1);
+const second = t => t.replace(NEXT, (_, a, v) => a + VERBS[v]).replace('i suoi Pokémon', 'i tuoi Pokémon');
+
+export function say(line) {
+  let t = String(line == null ? '' : line);
+  if (!/(?<![\p{L}])Tu(?![\p{L}])/u.test(t)) return t;
+  // whose: “X di Tu” → “il tuo X”
+  t = t.replace(/nella panchina di Tu$/, 'nella tua panchina').replace('è il turno di Tu', 'è il tuo turno').replace(/dei Pokémon (\S+) di Tu /, 'dei tuoi Pokémon $1 ')
+    .replace(/^(.+?) di Tu (va KO|non è più)/, 'Il tuo $1 $2').replace(/ su (.+?) di Tu$/, ' sul tuo $1').replace(/ tornano in mano a Tu$/, ' ti tornano in mano')
+    .replace(/ a Tu$/, ' a te').replace(/· di Tu(?![\p{L}])/u, '· tuo').replace(/ di Tu(?![\p{L}])/u, ' (tuo)');
+  // both players in the same sentence
+  t = t.replace(/^(Prima )?(Tu e \S+|\S+ e Tu) (deve|non ha) /, (_, b, w, v) => `${b || ''}${w} ${v === 'deve' ? 'dovete' : 'non avete'} `);
+  // the verb before the name
+  t = t.replace(/la vince Tu(.*)$/, (_, r) => 'la vinci tu' + second(r)).replace(/([Ii])nizia:? Tu$/, '$1nizi tu');
+  t = t.replace(/Tu si arrende/, 'Ti arrendi');
+  const m = SUBJECT.exec(t);
+  if (m) { const head = t.slice(0, m.index), verb = m[1] + VERBS[m[2]]; t = head + (head ? verb : up(verb)) + second(t.slice(m.index + m[0].length)); }
+  else if (/^Tu: nessun/.test(t)) t = up(second(t.slice(4)));
+  else if (/^Tu · moneta/.test(t)) t = second(t);
+  else if (/^Tu: (scarta|quale)/.test(t)) t = up(t.slice(4));   // a request to the player: already in the second person
+  return t;
+}
+// the title of a pile: “Il tuo mazzo”, “Mazzo di Avversario”
+const MINE = { Mazzo: 'Il tuo mazzo', Scarti: 'I tuoi scarti', 'Lost Zone': 'La tua Lost Zone', Premi: 'I tuoi premi', Mano: 'La tua mano' };
+export const pileOf = (what, name) => name === YOU ? MINE[what] || what : `${what} di ${name}`;
+export const winText = name => name === YOU ? 'Hai vinto' : `${name} vince`;
+// why the game ended, next to who won
+export const reasonText = (winner, why) => winner === YOU ? say(why).replace(/^ha /, 'hai ') : say(why);
+export const isYou = name => name === YOU;

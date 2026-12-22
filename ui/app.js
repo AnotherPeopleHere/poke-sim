@@ -11,6 +11,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
+import { say, pileOf, winText, reasonText, isYou } from '../src/words.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
 import { whoAmI, shareGame, loadShared, deleteShared, commentsOf, addComment, deleteComment } from './shared.js';
 
@@ -65,6 +66,7 @@ const trName = id => (TRAINERS.find(t => t[0] === id) || Object.values(REGIONS).
 const levelOf = k => LEVELS.find(l => l[0] === k) || LEVELS[2];
 // the trainer of each side: the chosen one, or the one of the bot's difficulty
 const trainerOf = p => G ? (meta.trainers || ['red', 'blue'])[p] : p === 1 && ui.mode === 'bot' ? levelOf(ui.level)[2] : ui.trainers[p];
+const overWhy = s => reasonText(s.winner == null ? '' : s.players[s.winner].name, s.reason);
 const nameOf = p => (G && S().players[p].name) || NAMES[p];
 const TYPE_IT = { Grass: 'Erba', Fire: 'Fuoco', Water: 'Acqua', Lightning: 'Lampo', Psychic: 'Psico', Fighting: 'Lotta', Darkness: 'Oscurità', Metal: 'Metallo', Dragon: 'Drago', Colorless: 'Incolore', Fairy: 'Folletto' };
 const SUB_IT = { Basic: 'Base', 'Stage 1': 'Fase 1', 'Stage 2': 'Fase 2', Supporter: 'Aiuto', Item: 'Strumento', Stadium: 'Stadio', 'Pokémon Tool': 'Oggetto Pokémon', Special: 'speciale', 'ACE SPEC': 'ACE SPEC' };
@@ -103,6 +105,7 @@ function cardText(c) {
 }
 
 function toast(msg, err) {
+  msg = say(msg);
   const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 3600 : 2200);
 }
@@ -503,7 +506,7 @@ function stadiumChip(s) {
   if (!s.stadium) return '';
   const c = C(s.stadium.card);
   const can = STADIUM_USES[c.name] && s.phase === 'play' && !s.pending && !why({ type: 'useStadium' });   // it can be used now: say so on the chip
-  return `<button type="button" class="stad-chip${can ? ' can' : ''}" data-stadium="1" title="${esc(c.name)} · di ${esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>${can ? 'Stadio · tocca per usarlo' : 'Stadio'}</small><b>${esc(c.name)}</b></span></button>`;
+  return `<button type="button" class="stad-chip${can ? ' can' : ''}" data-stadium="1" title="${esc(c.name)} · ${isYou(s.players[s.stadium.owner].name) ? 'tuo' : 'di ' + esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>${can ? 'Stadio · tocca per usarlo' : 'Stadio'}</small><b>${esc(c.name)}</b></span></button>`;
 }
 // computer: the prizes as face-down cards on the left, deck and discard pile on the right
 const back = (extra = '') => `<span class="back"${extra}><i></i></span>`;
@@ -523,12 +526,12 @@ function mid(s) {
     const extra = Math.max(0, s.players[1 - sd].mulligans - P.mulligans) - P.drawnExtra;
     return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd || meta.bot != null ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
       <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>+${extra} ${extra === 1 ? 'carta' : 'carte'} (mulligan avv.)</button>` : ''}
-      <button type="button" class="btn small" data-do="whoFirst">Inizia: ${esc(s.players[s.first].name)}</button></div></div>`; }
-  if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">${esc(s.reason)}</span></div>`;
+      <button type="button" class="btn small" data-do="whoFirst">${esc(say(`Inizia: ${s.players[s.first].name}`))}</button></div></div>`; }
+  if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">${esc(overWhy(s))}</span></div>`;
   if (s.attacked && s.again) return `<div class="mid"><b>Turno ${s.turn} · primo attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">Festival Lead: tocca il Pokémon attivo per attaccare di nuovo, oppure “Fine turno”</span></div>`;
   if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
-  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${meta.bot != null && s.current !== meta.bot ? 'te' : esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${isYou(nameOf(s.current)) ? 'te' : esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
 // the Stadium as the background of the board: only its artwork (the top part of the card, without name and text), scaled
 // so that it covers the whole board and centred on the picture
@@ -640,7 +643,7 @@ function render() {
   ui.lastStadium = st ? st.id : null;
   $('#app').innerHTML = `<div class="table"><div class="board">${stBg}
     ${R.on ? sharedBanner() : atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
-    ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(s.players[s.winner].name)} vince</b> · ${esc(s.reason)}`}</div>` : ''}
+    ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(winText(s.players[s.winner].name))}</b> · ${esc(overWhy(s))}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
     <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me)">La tua mano</b>' : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
@@ -709,7 +712,7 @@ function handSheet(p, iid) {
   const mv = [B('Scarta', { type: 'move', player: p, card: iid, from: 'hand', to: 'discard' }), B('In fondo al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deckBottom' }),
     B('In cima al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deck' })];
   if (isBasic(c) && s.phase === 'play' && !mineTurn) mv.unshift(B('In panchina (effetto)', { type: 'toBench', player: p, card: iid, from: 'hand' }));
-  const why0 = !out.size && out.reasons.length ? `<p class="calc why">${esc(out.reasons[0])}</p>` : '';
+  const why0 = !out.size && out.reasons.length ? `<p class="calc why">${esc(say(out.reasons[0]))}</p>` : '';
   openSheet(`${pv(c)}${out.size ? `<div class="lab">Cosa puoi fare</div><div class="acts">${out.html}</div>` : s.phase === 'play' && !mineTurn ? '<p class="calc">Non è il turno di questo giocatore.</p>' : why0}
     <div class="lab">Sposta (per gli effetti delle carte)</div><div class="acts">${mv.join('')}</div>`, 'hand');
 }
@@ -758,7 +761,7 @@ function slotSheet(ref) {
   }
   if (s.phase === 'play' && zone === 'bench') acts.add('Diventa il Pokémon attivo (effetto)', { type: 'switch', player: p, bench: +ref.split(':')[2] }, 'full');
   const actNo = acts.reasons.filter(r => r !== atkNo);
-  if (acts.size || actNo.length) html += `<div class="lab">Azioni</div>${acts.size ? `<div class="acts">${acts.html}</div>` : ''}${actNo.length ? `<p class="calc why">${esc(actNo.join(' · '))}</p>` : ''}`;
+  if (acts.size || actNo.length) html += `<div class="lab">Azioni</div>${acts.size ? `<div class="acts">${acts.html}</div>` : ''}${actNo.length ? `<p class="calc why">${esc(actNo.map(say).join(' · '))}</p>` : ''}`;
   if (s.phase === 'play') {
     html += `<div class="lab">Danni · ${slot.damage}</div><div class="dmgctl">${[-50, -10].map(v => B(String(v), { type: 'damage', target: ref, amount: v }, 'small')).join('')}<b>${slot.damage}</b>${[10, 30, 50, 100].map(v => B('+' + v, { type: 'damage', target: ref, amount: v }, 'small')).join('')}</div>`;
     if (zone === 'active') {
@@ -777,15 +780,15 @@ function slotSheet(ref) {
 function zoneSheet(p, zone) {
   const s = S(), P = s.players[p];
   if (isBot(p) && ['hand', 'deck', 'prizes'].includes(zone)) return toast(`${zone === 'hand' ? `La mano del bot è nascosta (${P.hand.length} carte)` : zone === 'deck' ? `Il mazzo del bot è coperto (${P.deck.length} carte)` : `I premi del bot sono coperti (${P.prizes.length} rimasti)`}`);
-  if (zone === 'hand') { if (p === shownHand(s)) return closeSheet(); return listSheet(p, 'hand', { title: `Mano di ${esc(P.name)}` }); }
+  if (zone === 'hand') { if (p === shownHand(s)) return closeSheet(); return listSheet(p, 'hand', { title: esc(pileOf('Mano', P.name)) }); }
   if (zone === 'deck') {
-    return openSheet(`<div class="sh"><b>Mazzo di ${esc(P.name)}</b><small>${P.deck.length} carte</small></div>
+    return openSheet(`<div class="sh"><b>${esc(pileOf('Mazzo', P.name))}</b><small>${P.deck.length} carte</small></div>
       <div class="acts">${B('Pesca 1 carta', { type: 'drawCards', player: p, n: 1 }, 'p')}<button type="button" class="btn" data-search="${p}">Cerca nel mazzo</button>
       <button type="button" class="btn" data-top="${p}:1">Guarda la prima</button><button type="button" class="btn" data-top="${p}:3">Guarda le prime 3</button>
       <button type="button" class="btn" data-top="${p}:7">Guarda le prime 7</button>${B('Rimescola', { type: 'shuffle', player: p })}${B('Lancia una moneta', { type: 'coin' }, 'full')}</div>`, 'deck');
   }
   if (zone === 'prizes') {
-    return openSheet(`<div class="sh"><b>Premi di ${esc(P.name)}</b><small>${P.prizes.length} rimasti</small></div>
+    return openSheet(`<div class="sh"><b>${esc(pileOf('Premi', P.name))}</b><small>${P.prizes.length} rimasti</small></div>
       <div class="acts">${B('Prendi 1 premio', { type: 'takePrize', player: p, n: 1 }, 'p')}<button type="button" class="btn" data-list="${p}:prizes">Guarda i premi</button></div>
       <p class="calc">I premi si prendono da soli quando un Pokémon va KO. Guardarli serve solo per studiare la partita.</p>`, 'prizes');
   }
@@ -796,7 +799,7 @@ function listSheet(p, zone, opts = {}) {
   const s = S(), P = s.players[p], ids = opts.only || P[zone];
   ui.list = { p, zone, opts };
   const grid = ids.map(iid => `<button type="button" data-pickcard="${iid}" aria-label="${esc(C(iid).name)}">${img(C(iid), '')}</button>`).join('');
-  openSheet(`<div class="sh"><b>${opts.title || `${ZONE_IT[zone]} di ${esc(P.name)}`}</b><small>${ids.length} carte · tocca una carta</small></div>
+  openSheet(`<div class="sh"><b>${opts.title || esc(pileOf(ZONE_IT[zone], P.name))}</b><small>${ids.length} carte · tocca una carta</small></div>
     ${ids.length ? `<div class="grid">${grid}</div>` : '<p class="calc">Nessuna carta.</p>'}
     ${zone === 'deck' ? `<div class="row">${B('Rimescola e chiudi', { type: 'shuffle', player: p }, 'p')}</div>` : '<div class="row"><button type="button" class="btn" data-close="1">Chiudi</button></div>'}`, 'list');
 }
@@ -816,13 +819,13 @@ function pileCardSheet(p, zone, iid) {
 function firstSheet() {
   const s = S(); if (s.phase !== 'setup') return;
   if (isBot(s.coinWinner)) return toast(`La moneta l’ha vinta il bot e ha scelto: inizia ${s.players[s.first].name}`);
-  openSheet(`<div class="sh"><b>Chi inizia?</b><small>la moneta l’ha vinta ${esc(s.players[s.coinWinner].name)}, che sceglie</small></div>
+  openSheet(`<div class="sh"><b>Chi inizia?</b><small>${isYou(s.players[s.coinWinner].name) ? 'hai vinto la moneta: scegli tu' : `la moneta l’ha vinta ${esc(s.players[s.coinWinner].name)}, che sceglie`}</small></div>
     <p class="calc">Chi inizia non può attaccare né giocare carte Aiuto nel primo turno, ma pesca e gioca per primo.</p>
-    <div class="acts">${[0, 1].map(p => B(`Inizia ${esc(s.players[p].name)}`, { type: 'chooseFirst', player: p }, s.first === p ? 'p' : '')).join('')}</div>`, 'first');
+    <div class="acts">${[0, 1].map(p => B(isYou(s.players[p].name) ? 'Inizi tu' : `Inizia ${esc(s.players[p].name)}`, { type: 'chooseFirst', player: p }, s.first === p ? 'p' : '')).join('')}</div>`, 'first');
 }
 function promoteSheet() {
   const s = S(); if (!s.pending || s.pending.players.every(isBot)) return;
-  const html = s.pending.players.filter(p => !isBot(p)).map(p => `<div class="sh"><b>${esc(s.players[p].name)}: scegli il nuovo Pokémon attivo</b></div><div class="list">${s.players[p].bench.map((b, i) =>
+  const html = s.pending.players.filter(p => !isBot(p)).map(p => `<div class="sh"><b>${isYou(s.players[p].name) ? 'Scegli' : `${esc(s.players[p].name)}: scegli`} il nuovo Pokémon attivo</b></div><div class="list">${s.players[p].bench.map((b, i) =>
     `<div class="li">${img(top(b), '')}<div class="n"><b>${esc(top(b).name)}</b><small>${Math.max(0, hpOf(s, db, b) - b.damage)} PS rimasti</small></div><div class="bs">${B('Promuovi', { type: 'promote', player: p, bench: i }, 'p small')}</div></div>`).join('')}</div>`).join('');
   openSheet(html, 'promote');
 }
@@ -834,7 +837,7 @@ function attachedGroups(s, q) {
   for (const p of [0, 1]) for (const r of refsOf(s, p)) { const sl = slotOf(s, r), list = q.options.filter(i => sl.energy.includes(i) || sl.tools.includes(i)); if (list.length) groups.push({ p, r, sl, list }); }
   const both = new Set(groups.map(g => g.p)).size > 1 || groups.some(g => g.p !== q.player);
   return `<div class="att-groups">${groups.map(({ p, r, sl, list }) => { const t = top(sl);
-    return `<div class="att-g${p === q.player ? ' mine' : ' theirs'}"><div class="att-h"><span class="att-t">${img(t, '')}</span><span class="att-n"><b>${esc(t.name)}</b>${both ? `<small>${p === q.player ? 'tuo' : 'di ' + esc(S().players[p].name)}</small>` : ''}</span>
+    return `<div class="att-g${p === q.player ? ' mine' : ' theirs'}"><div class="att-h"><span class="att-t">${img(t, '')}</span><span class="att-n"><b>${esc(t.name)}</b>${both ? `<small>${p === q.player ? 'tuo' : isYou(S().players[p].name) ? 'tuo' : 'di ' + esc(S().players[p].name)}</small>` : ''}</span>
       <span class="att-w${r.includes('active') ? ' act' : ''}">${r.includes('active') ? 'Attivo' : 'Panchina ' + (+r.split(':')[2] + 1)}</span></div>
       <div class="grid">${list.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)} su ${esc(t.name)} (${where(r)})">${img(C(i), '')}</button>`).join('')}</div></div>`; }).join('')}</div>`;
 }
@@ -863,7 +866,7 @@ function choiceSheet() {
     : q.options.length ? `<div class="grid">${q.options.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}</button>`).join('')}</div>`
     : `<p class="calc">Nessuna carta adatta${q.zone === 'deck' ? ' nel mazzo' : ''}.</p>`;
   const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? (q.options[0] === 'si' ? 'sì o no' : 'scegli un attacco') : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
-  openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(q.prompt)}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
+  openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(say(q.prompt))}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
     ${body}
     ${q.kind === 'number' || q.kind === 'option' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');
 }
@@ -871,11 +874,18 @@ function stadiumSheet() {
   const s = S(); if (!s.stadium) return;
   const c = C(s.stadium.card);
   const usable = STADIUM_USES[c.name] && s.phase === 'play', no = usable ? why({ type: 'useStadium' }) : null;
-  const use = usable ? (no ? `<p class="calc why">${esc(no)}</p>` : '') + `<div class="acts">${no ? '' : B(`Usa lo Stadio (${esc(s.players[s.current].name)})`, { type: 'useStadium' }, 'p')}` : '<div class="acts">';
-  openSheet(`${pv(c, `Stadio in gioco · di ${s.players[s.stadium.owner].name}`)}${use}${B('Scarta lo Stadio', { type: 'move', player: s.stadium.owner, card: s.stadium.card, from: 'stadium', to: 'discard' })}</div>`, 'stadium');
+  const use = usable ? (no ? `<p class="calc why">${esc(say(no))}</p>` : '') + `<div class="acts">${no ? '' : B(isYou(s.players[s.current].name) ? 'Usa lo Stadio' : `Usa lo Stadio (${esc(s.players[s.current].name)})`, { type: 'useStadium' }, 'p')}` : '<div class="acts">';
+  openSheet(`${pv(c, say(`Stadio in gioco · di ${s.players[s.stadium.owner].name}`))}${use}${B('Scarta lo Stadio', { type: 'move', player: s.stadium.owner, card: s.stadium.card, from: 'stadium', to: 'discard' })}</div>`, 'stadium');
 }
 
 /* ---------- the log ---------- */
+// the lines of a move: the name of who made it in the colour of that side (or the verb, when it is you: “Metti…”)
+function logLines(log) {
+  const html = log.map(l => esc(say(l))).join('<br>'), raw = log[0] || '', p = [0, 1].find(k => new RegExp(`^${nameOf(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(raw));
+  if (p == null) return html;
+  const name = esc(nameOf(p)), first = html.startsWith(name) ? name : html.split(' ')[0];
+  return `<span class="${p ? 'op' : 'me'}">${first}</span>${html.slice(first.length)}`;
+}
 function logHtml() {
   const line = G.line(), cur = G.cursor;
   let html = `<div class="logtop"><div class="sh"><b>Registro</b><small>${line.all.length - 1} mosse · tocca una mossa per tornarci</small></div>
@@ -889,7 +899,7 @@ function logHtml() {
     const turn = before.phase === 'play' ? before.turn : 0, who = before.current;
     if (turn !== lastTurn || (turn && who !== lastWho)) { html += `<div class="turn">${turn ? `Turno ${turn} · ${esc(before.players[who].name)}` : 'Preparazione'}</div>`; lastTurn = turn; lastWho = who; }
     const kids = G.children(n.parent).length, fut = line.future.includes(id);
-    const text = n.log.map(esc).join('<br>').replace(new RegExp(`^(${esc(nameOf(0))}|${esc(nameOf(1))})\\b`), m => `<span class="${m === esc(nameOf(0)) ? 'me' : 'op'}">${m}</span>`);
+    const text = logLines(n.log);
     html += `<button type="button" class="lr${id === cur ? ' cur' : ''}${fut ? ' fut' : ''}" data-goto="${id}"><span class="t">${k}</span><span>${text}${kids > 1 ? `<span class="br" data-branch="${n.parent}">${kids} linee</span>` : ''}${n.note ? `<span class="note">✎ ${esc(n.note)}</span>` : ''}${R.on ? cmtsOf(id).map(c => `<span class="cmt">💬 <b>${esc(c.who)}</b> ${esc(c.text)}</span>`).join('') : ''}</span></button>`;
   });
   return html + '</div>';
@@ -910,14 +920,14 @@ function logText() {
   const line = G.line(), end = G.stateAt(line.all[line.all.length - 1]);
   const ini = line.all.map(id => G.stateAt(id)).find(x => x.phase === 'play');
   const out = [`POKE REPORT · SIMULATORE`, `${new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}`, '',
-    `${nameOf(0)}: ${meta.decks[0] || ''}`, `${nameOf(1)}: ${meta.decks[1] || ''}`, ini ? `Inizia: ${ini.players[ini.first].name}` : '',
-    end.phase === 'over' ? `Risultato: ${end.winner == null ? 'pareggio' : end.players[end.winner].name + ' vince'} (${end.reason})` : `Partita in corso: ${line.all.length - 1} mosse`, ''].filter(x => x !== null);
+    `${nameOf(0)}: ${meta.decks[0] || ''}`, `${nameOf(1)}: ${meta.decks[1] || ''}`, ini ? say(`Inizia: ${ini.players[ini.first].name}`) : '',
+    end.phase === 'over' ? `Risultato: ${end.winner == null ? 'pareggio' : winText(end.players[end.winner].name)} (${overWhy(end)})` : `Partita in corso: ${line.all.length - 1} mosse`, ''].filter(x => x !== null);
   let last = '';
   line.all.forEach((id, k) => {
     if (!k) return;
     const n = G.nodes[id], before = G.stateAt(n.parent), turn = before.phase === 'play' ? `TURNO ${before.turn} · ${before.players[before.current].name.toUpperCase()}` : 'PREPARAZIONE';
     if (turn !== last) { out.push('', turn); last = turn; }
-    n.log.forEach((l, i) => out.push(`${i ? '    ' : String(k).padStart(3) + '. '}${l}`));
+    n.log.forEach((l, i) => out.push(`${i ? '    ' : String(k).padStart(3) + '. '}${say(l)}`));
     if (G.children(n.parent).length > 1) out.push(`     ⑂ da qui è stata provata anche un’altra linea`);
     if (n.note) out.push(`     ✎ NOTA: ${n.note}`);
   });
@@ -948,14 +958,14 @@ function gameReport() {
     const key = before.phase === 'play' ? `t${before.turn}` : 'setup';
     if (!cur || cur.key !== key) { cur = { key, turn: before.phase === 'play' ? before.turn : 0, p: before.phase === 'play' ? before.current : null, rows: [] }; turns.push(cur); }
     const ko = n.log.filter(l => / va KO/.test(l));
-    ko.forEach(l => { const who = players.findIndex(pl => l.includes(` di ${pl.name} va KO`)); if (who >= 0) players[1 - who].kos++; keys.push({ kind: 'ko', turn: cur.turn, p: who >= 0 ? 1 - who : cur.p, text: l }); });
-    if (n.note) { nNotes++; keys.push({ kind: 'note', turn: cur.turn, p: cur.p, text: n.note, move: n.log[0] || '' }); }
-    cur.rows.push({ k, lines: n.log, ko: ko.length > 0, prize: n.log.some(l => /prende \d+ prem/.test(l)), note: n.note || '', branch: G.children(n.parent).length > 1 });
+    ko.forEach(l => { const who = players.findIndex(pl => l.includes(` di ${pl.name} va KO`)); if (who >= 0) players[1 - who].kos++; keys.push({ kind: 'ko', turn: cur.turn, p: who >= 0 ? 1 - who : cur.p, text: say(l) }); });
+    if (n.note) { nNotes++; keys.push({ kind: 'note', turn: cur.turn, p: cur.p, text: n.note, move: say(n.log[0]) }); }
+    cur.rows.push({ k, lines: n.log.map(say), ko: ko.length > 0, prize: n.log.some(l => /prende \d+ prem/.test(l)), note: n.note || '', branch: G.children(n.parent).length > 1 });
     if (after.phase === 'play' || after.phase === 'over') { const last = race[race.length - 1], t = after.phase === 'over' ? (last ? last.t : 1) : after.turn;
       const pt = { t, a: 6 - after.players[0].prizes.length, b: 6 - after.players[1].prizes.length };
       if (last && last.t === pt.t) Object.assign(last, pt); else race.push(pt); }
   });
-  const result = end.phase === 'over' ? (end.winner == null ? { text: 'Pareggio', why: end.reason, p: null } : { text: `${end.players[end.winner].name} vince`, why: end.reason, p: end.winner })
+  const result = end.phase === 'over' ? (end.winner == null ? { text: 'Pareggio', why: end.reason, p: null } : { text: winText(end.players[end.winner].name), why: overWhy(end), p: end.winner })
     : { text: 'Partita in corso', why: `${ids.length - 1} mosse finora`, p: null };
   return { players, result, first: ini ? ini.first : null, turns, keys, race, nNotes, nTurns: end.turn || 0, moves: ids.length - 1 };
 }
@@ -1054,7 +1064,7 @@ function recordDeckNote(id, text) {
   if (p == null) return;
   if (!meta.gid) meta.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   setDeckNote({ id: `${meta.gid}:${id}`, deck: meta.decks[p] || 'Mazzo', vs: meta.decks[1 - p] || '', who: nameOf(p), bot: meta.bot === p,
-    turn: before.phase === 'play' ? before.turn : 0, move: n.log[0] || '', note: String(text || '').trim(), date: new Date().toISOString().slice(0, 10) });
+    turn: before.phase === 'play' ? before.turn : 0, move: say(n.log[0]), note: String(text || '').trim(), date: new Date().toISOString().slice(0, 10) });
 }
 const fmtDay = d => { try { return new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
 // the notes of one deck, grouped by the deck it played against (the one of this game first)
@@ -1084,7 +1094,7 @@ function menuSheet() {
   if (R.on) return sharedMenu();
   openSheet(`<div class="sh"><b>Partita</b></div><div class="acts">
     ${B('Lancia una moneta', { type: 'coin' })}
-    ${S().phase === 'play' ? B(`Si arrende: ${esc(S().players[S().current].name)}`, { type: 'concede', player: S().current }, 'bad') : ''}
+    ${S().phase === 'play' ? B(isYou(S().players[S().current].name) ? 'Arrenditi' : `Si arrende: ${esc(S().players[S().current].name)}`, { type: 'concede', player: S().current }, 'bad') : ''}
     <button type="button" class="btn full p" data-do="shareSheet">Condividi con il gruppo</button>
     <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
@@ -1135,7 +1145,7 @@ function sharedMenu() {
     <p class="calc">“Gioca da qui” copia la partita sul tuo dispositivo, dalla mossa che stai guardando: l’originale del gruppo non cambia.</p>`, 'menu');
 }
 function commentSheet(node) {
-  const n = G.nodes[node], L = cmtsOf(node), first = n.log[0] || (node ? '' : 'Inizio della partita');
+  const n = G.nodes[node], L = cmtsOf(node), first = say(n.log[0]) || (node ? '' : 'Inizio della partita');
   openSheet(`<div class="sh"><b>Commenti sulla mossa</b><small>${esc(first)}</small></div>
     ${n.note ? `<p class="note shr-note">✎ <b>${esc(R.row.author)}</b> ${esc(n.note)}</p>` : ''}
     <div class="cmts">${L.length ? L.map(c => `<div class="cm"><p><b>${esc(c.who)}</b> ${esc(c.text)}</p><small>${esc(new Date(c.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>${c.mine ? `<button type="button" class="dn-x" data-do="cmtDel" data-id="${esc(c.id)}" data-node="${node}" aria-label="Elimina il commento">✕</button>` : ''}</div>`).join('') : '<p class="calc">Ancora nessun commento su questa mossa.</p>'}</div>
@@ -1181,7 +1191,7 @@ async function shareGo(btn) {
   if (!title) return toast('Dai un titolo alla partita', true);
   btn.disabled = true; btn.textContent = 'Condivido…';
   const end = G.stateAt(G.line().all[G.line().all.length - 1]);
-  const result = end.phase === 'over' ? (end.winner == null ? 'Pareggio' : `Vince ${end.players[end.winner].name}`) : end.phase === 'play' ? `Fino al turno ${end.turn}` : 'Preparazione';
+  const result = end.phase === 'over' ? (end.winner == null ? 'Pareggio' : isYou(end.players[end.winner].name) ? 'Vinta contro il bot' : `Vince ${end.players[end.winner].name}`) : end.phase === 'play' ? `Fino al turno ${end.turn}` : 'Preparazione';
   try {
     const id = await shareGame({ title, description, decks: meta.decks || [], result, notes: G.nodes.filter(n => n.note).length, game: { game: G.toJSON(), meta }, group: ($('#shrGroup') || {}).value });
     openSheet(`<div class="sh"><b>Partita condivisa</b><small>${esc(title)}</small></div>
