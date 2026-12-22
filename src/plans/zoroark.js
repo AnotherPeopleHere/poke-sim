@@ -118,7 +118,8 @@ export const ZOROARK = {
     // A knock out that wins the game is always taken
     if (a.type === 'attack') { const O = s.players[1 - p], P = s.players[p], oa = `${1 - p}:active`;
       if (!O.active || !P.active || !rockInn(s, db, p, H)) return false;
-      const b = H.bestAttack(s, db, p, `${p}:active`, oa); if (!b || !b.ko || b.prizes >= P.prizes.length) return false;
+      // attack by attack: only the one that knocks it out is left out, another one (Shred instead of Rampaging Thunder) is fine
+      const b = H.attackResult(s, db, p, `${p}:active`, oa, a.name); if (!b || !b.ko || b.prizes >= P.prizes.length) return false;
       // Azurill in the Active Spot only with Gravity Gemstone: with its free retreat it is just a wall that moves away (in games
       // against the list with no Gemstone, leaving it there cost a game in seven)
       if (ZOROARK.spareTarget(s, db, p, oa, H)) return O.active.tools.some(i => H.card(s, db, i).name === 'Gravity Gemstone');

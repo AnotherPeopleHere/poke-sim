@@ -265,3 +265,22 @@ test('Zoroark contro Crustle: niente KO su Azurill, Kangaskhan bloccato resta l�
   while (P.prizes.length > 3) P.discard.push(P.prizes.pop());
   assert.equal(ZOROARK.skip(s, db, 0, atk, H), false);
 });
+
+// the choice is made attack by attack: N's Zekrom has two, and only the one that knocks out the Pokémon to spare is left out
+// (before, with Rampaging Thunder enough for the knock out, Shred was left out too and the turn ended with no attack)
+test('Zoroark contro Crustle: si scarta solo l’attacco che manda KO, non gli altri', () => {
+  const s = start([['Azurill', 2], ['Crustle', 2], ['Mega Kangaskhan ex', 2], ['Spiky Energy', 6]], { active: ["N's Zekrom", 'Mega Kangaskhan ex'], bench: [[], ['Azurill']] });
+  const O = s.players[1], P = s.players[0], make = id => { const i = 'z' + uid++; s.instances[i] = id; return i; }, slot = id => ({ cards: [make(id)], energy: [], tools: [], damage: 0, cond: {}, fx: {}, ab: {} });
+  O.bench.push(slot(db.cardsNamed('Crustle').find(c => c.abilities.some(a => a.name === 'Mysterious Rock Inn')).id));
+  const cost = Math.max(...db.byName("N's Zekrom").attacks.map(a => a.cost.length));
+  for (let k = 0; k < cost; k++) P.active.energy.push(make(db.byName('Darkness Energy').id), make(db.byName('Lightning Energy').id));
+  P.bench.push(slot(db.byName('Munkidori').id)); P.bench[P.bench.length - 1].energy.push(make(db.byName('Darkness Energy').id));
+  O.active.energy.push(make(db.byName('Spiky Energy').id)); O.active.damage = 200;   // 100 HP left: Shred (70) no, Rampaging Thunder (250) yes
+  const skip = name => ZOROARK.skip(s, db, 0, { type: 'attack', name }, H);
+  assert.equal(skip('Rampaging Thunder'), true, 'il KO su Kangaskhan bloccato si evita');
+  assert.equal(skip('Shred'), false, 'Shred non fa KO: si può usare');
+  const m = botMove(s, db, 0, {}, { level: 1 });
+  assert.notDeepEqual([m.type, m.name], ['attack', 'Rampaging Thunder']);
+  O.active.damage = 230;   // 70 left: now Shred knocks out too
+  assert.equal(skip('Shred'), true);
+});

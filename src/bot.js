@@ -123,6 +123,11 @@ function growing(s, db, p, sl) {
   if (t.subtypes.includes('Stage 1')) return bestPrinted(t) <= 120;
   return isBasic(t) && t.hp <= 80 && [s.players[other(p)].active, ...s.players[other(p)].bench].filter(x => x && top(s, db, x).name === t.name).length >= 2;
 }
+// what one attack, by name, would do (null: the Pokémon does not have it)
+function attackResult(s, db, p, attRef, defRef, name) {
+  const sl = slotOf(s, attRef), atk = sl && attacksOf(s, db, sl).find(x => x.name === name);
+  return atk ? estimate(s, db, p, attRef, defRef, atk) : null;
+}
 // the opponent puts damage on the Bench (Dragapult ex, Phantom Dive): small Pokémon ex on the Bench are easy prizes for it
 // (Dreepy and Drakloak already say it: Dragapult ex comes next)
 const SPREAD_LINE = new Set(['Dreepy', 'Drakloak', 'Dragapult ex']);
@@ -744,7 +749,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-export const H = { retreatCost, oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
+export const H = { retreatCost, oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, attackResult, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
