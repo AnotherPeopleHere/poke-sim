@@ -670,3 +670,10 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 
 /* the cards shown but not choosable (Eri: the whole hand of the opponent) */
 .grid button.no-pk{opacity:.38;filter:grayscale(.6);cursor:default}
+
+/* Phone: the red bar reaches the edges exactly (the page has 12 px of margin), and everything you tap is at least about 40×40 px:
+   the small buttons keep their look and get a larger invisible touch area (::before: ::after is the dot of the new guide) */
+@media (max-width:640px){
+  .start .st-h{margin-left:-12px;margin-right:-12px}
+  .vs-card{max-width:100%}
+}
