@@ -1,17 +1,17 @@
 /* The table of the simulator, in the style of Poke Report (the Pokédex look): light or dark as the site (the choice saved
    in Poke Report, or the system), red as the colour of the site, yellow for the main action. Phone first. */
 :root{--bg:#e9ecf2;--panel:#ffffff;--sunk:#f1f3f7;--line:#dfe3ea;--edge:#d3d8e2;--fg:#1b1e28;--muted:#5f6678;
-  --accent:#dc2a3a;--accent-2:#b51d2c;--accent-soft:#fde4e6;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#c79c00;--yel-fg:#3b2d00;
+  --accent:#dc2a3a;--link:#dc2a3a;--accent-2:#b51d2c;--accent-soft:#fde4e6;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#c79c00;--yel-fg:#3b2d00;
   --ok:#1f8054;--bad:#c62d3a;--opp:#d3303f;--me:#2b7fd4;--mat:#dfe4ec;--mat-line:#c3cad6;--scrim:rgba(23,26,36,.45);
   --display:Outfit,'Trebuchet MS',sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
   --cw:62px;--ch:86px;--aw:96px;--ah:134px;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#12141b;--panel:#1d2029;--sunk:#252935;--line:#2c3140;--edge:#0a0b10;--fg:#eceef4;--muted:#9aa1b5;
-  --accent:#e5394a;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
+  --accent:#e5394a;--link:#ff6b75;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
   --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12141b;--panel:#1d2029;--sunk:#252935;--line:#2c3140;--edge:#0a0b10;--fg:#eceef4;--muted:#9aa1b5;
-  --accent:#e5394a;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
+  --accent:#e5394a;--link:#ff6b75;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
   --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -90,7 +90,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   .vs-mid{grid-column:1/-1;grid-row:2;flex-direction:row;justify-content:center;min-width:0}
   .vs-vs{display:none}
   .vs-row{position:relative}
-  .vs-row::before{content:'VS';position:absolute;left:50%;top:96px;transform:translate(-50%,-50%);z-index:2;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);font:800 14px var(--display);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  .vs-row::before{content:'VS';position:absolute;left:50%;top:96px;transform:translate(-50%,-50%);z-index:2;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);font:800 14px var(--display);color:var(--fg);box-shadow:0 4px 14px rgba(0,0,0,.5)}
   .vs-spr{height:64px} .vs-spr .spr{width:60px;height:60px}
   .vs-card{padding:14px 8px 10px} .vs-card b{font-size:15px}
   .start .go{width:100%}
@@ -165,7 +165,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tb .lg{flex:1}
 .tb .lg em{font:800 11px var(--mono);font-style:normal;background:var(--line);border-radius:99px;padding:1px 6px}
 .banner{margin:6px 10px 0;background:color-mix(in srgb,var(--accent) 14%,var(--panel));border:1px solid var(--accent);border-radius:12px;padding:7px 10px;font-size:12px;display:flex;gap:8px;align-items:center;flex:none}
-.banner b{color:var(--accent)}
+.banner b{color:var(--link)}
 .banner .btn{margin-left:auto;flex:none}
 .over{margin:6px 10px 0;background:color-mix(in srgb,var(--ok) 16%,var(--panel));border:1px solid var(--ok);border-radius:12px;padding:8px 10px;font-size:13px;flex:none}
 
@@ -223,7 +223,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .lr.fut{opacity:.42}
 .lr .me{color:var(--me);font-weight:700}.lr .op{color:var(--opp);font-weight:700}
 .lr.cur .me,.lr.cur .op{color:var(--accent-fg)}
-.lr .note{display:block;margin-top:3px;font-style:italic;color:var(--accent)}
+.lr .note{display:block;margin-top:3px;font-style:italic;color:var(--link)}
 .lr .br{display:inline-block;margin-left:6px;font:700 10px Inter;border:1px solid currentColor;border-radius:99px;padding:0 6px;opacity:.8}
 .row{display:flex;gap:8px;margin-top:10px}
 .row .btn{flex:1}
@@ -250,7 +250,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* phone / computer parts */
 .desk,.logpanel{display:none!important}
 .board{display:contents}
-.linkbtn{border:0;background:none;color:var(--accent);font:600 11.5px Inter;padding:0;cursor:pointer}
+.linkbtn{border:0;background:none;color:var(--link);font:600 11.5px Inter;padding:0;cursor:pointer}
 .field{display:block}
 .center{padding:2px 10px}
 
@@ -398,7 +398,7 @@ body{position:relative;isolation:isolate}
 .stad-img{width:48px;height:34px;position:relative;flex:none;overflow:hidden;border-radius:5px}
 .stad-img img{position:absolute;width:34px;height:48px;left:7px;top:-7px;transform:rotate(90deg);border-radius:3px}
 .stad-n{display:flex;flex-direction:column;min-width:0;line-height:1.15;text-align:left}
-.stad-n small{font:700 9px Inter;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.stad-n small{font:700 9px Inter;color:var(--link);text-transform:uppercase;letter-spacing:.06em}
 .stad-n b{font:700 12px Inter;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stadium-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
 .stadium-art{position:absolute;max-width:none;opacity:.34;filter:saturate(1.1)}
@@ -412,7 +412,7 @@ body{position:relative;isolation:isolate}
 @media (prefers-reduced-motion:reduce){ .stadium-bg.new{animation:none} }
 
 .stad-chip.can{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 12px color-mix(in srgb,var(--accent) 35%,transparent)}
-.stad-chip.can small{color:var(--accent)}
+.stad-chip.can small{color:var(--link)}
 /* the offer to install the simulator on the phone */
 .inst{text-align:center;padding:4px 4px 2px}
 .inst img{border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
@@ -522,7 +522,7 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 @media (prefers-reduced-motion:reduce){ .guide,.g-hole,.g-tip{transition:none} .st-help.new::after{animation:none} }
 
 /* the archetype plan of the bot's deck */
-.plan-tag{display:inline-block;font-size:10.5px!important;font-weight:700;line-height:1.1;letter-spacing:.02em;padding:3px 7px;border-radius:99px;border:1px solid var(--accent);color:var(--accent);background:transparent;white-space:nowrap;margin:2px 0}
+.plan-tag{display:inline-block;font-size:10.5px!important;font-weight:700;line-height:1.1;letter-spacing:.02em;padding:3px 7px;border-radius:99px;border:1px solid var(--accent);color:var(--link);background:transparent;white-space:nowrap;margin:2px 0}
 .plan-tag.pro{background:var(--accent);color:var(--accent-fg)}
 .dt-n .plan-tag{margin:3px 0 1px}
 
@@ -569,9 +569,9 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 /* the table: a light or dark mat, the bar of controls in red */
 .table,.board{background:var(--bg)}
 .tb{background:var(--accent);border-top:0;box-shadow:inset 0 5px 0 var(--accent-2)}
-.tb .btn:not(.p){background:rgba(255,255,255,.16);border-color:transparent;color:#fff;box-shadow:0 2px 0 var(--accent-2)}
+.tb .btn:not(.p){background:rgba(0,0,0,.18);border-color:transparent;color:#fff;box-shadow:0 2px 0 var(--accent-2)}
 .tb .btn[disabled]{opacity:.45}
-.tb .lg em{background:rgba(255,255,255,.25);color:#fff}
+.tb .lg em{background:rgba(0,0,0,.25);color:#fff}
 /* the empty places of the mat (Bench, Active, prizes, Stadium) readable in both themes */
 .slot,.slot.big.empty,.stadium.empty,.back.gone{border-color:var(--mat-line);border-width:1.5px}
 .slot{background:color-mix(in srgb,var(--panel) 45%,transparent)}
@@ -647,7 +647,7 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .st-set{display:grid;place-items:center} .st-set svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .start .st-h .st-tools{gap:8px}
 .start .st-h .st-help{width:36px;height:36px}
-.lk{color:var(--accent);font-weight:700}
+.lk{color:var(--link);font-weight:700}
 .start .st-h .st-tools{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:16px}
 @media (min-width:1000px){ .start .st-h .st-tools{right:22px} }
 /* partite condivise (ui/shared.js): the banner of a game of the group, the comments, the form to share */
@@ -660,7 +660,7 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .cmts{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
 .cm{position:relative;padding:8px 36px 8px 12px;border-radius:12px;background:color-mix(in srgb,var(--me) 10%,var(--panel));border-left:4px solid var(--me)}
 .cm p{margin:0 0 3px} .cm small{color:var(--muted);font-size:11.5px}
-.shr-note{margin:4px 0 8px;font-style:italic;color:var(--accent)}
+.shr-note{margin:4px 0 8px;font-style:italic;color:var(--link)}
 .shr-desc{margin:2px 0 6px;line-height:1.45}
 .shr{display:flex;flex-direction:column;gap:10px;margin:6px 0}
 .shr label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
