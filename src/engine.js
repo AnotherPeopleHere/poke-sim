@@ -563,7 +563,9 @@ H.playTrainer = (s, db, a, log) => {
   if (!P.hand.includes(a.card)) no('Quella carta non è nella mano');
   if (!isTrainer(c)) no(`${c.name} non è una carta Allenatore`);
   const kind = trainerKind(c);
-  if ((kind === 'Item' || kind === 'Pokémon Tool') && P.noItemsOn === s.turn) no('In questo turno non puoi giocare carte Strumento dalla mano (effetto di un attacco)');
+  // only Items: Pokémon Tools are a kind of Trainer of their own since Sword & Shield, an Item lock (Itchy Pollen, Oceanic Gloom)
+  // does not stop them (a note of the group: Air Balloon refused after Itchy Pollen)
+  if (kind === 'Item' && P.noItemsOn === s.turn) no('In questo turno non puoi giocare carte Strumento dalla mano (effetto di un attacco)');
   if (c.subtypes.includes('ACE SPEC') && inPlayOf(s, other(p)).some(sl => slotTop(s, db, sl).abilities.some(x => x.name === 'ACE Nullifier') && toolsOf(s, db, sl).length && abilitiesOn(s, db, sl))) no('Non puoi giocare carte ACE SPEC: l’avversario ha Genesect con un Oggetto Pokémon (ACE Nullifier)');
   const fx = (kind === 'Supporter' || kind === 'Item') && EFFECTS[c.name];
   if (fx && fx.can) { const w = fx.can(s, db, p, X); if (w) no(w); }

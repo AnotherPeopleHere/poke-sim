@@ -129,7 +129,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Bronzong**: attacco Evolution Jammer
 - **Bronzor**: attacco Mirror Attack
 - **Brute Bonnet**: attacco Poison Spray, attacco Relentless Punches
-- **Budew**: attacco Itchy Pollen
+- **Budew**: attacco Itchy Pollen (blocca gli Strumenti, non gli Oggetti Pokémon)
 - **Bulbasaur**: attacco Bind Down
 - **Buneary**: attacco Charm, attacco Run Around
 - **Cacnea**: attacco Knock Away
@@ -193,7 +193,7 @@ Attenzione: carte diverse possono avere lo stesso nome (due Kadabra, tre Metagro
 - **Flareon ex**: attacco Burning Charge, attacco Carnelian
 - **Fletchling**: attacco Send Back
 - **Flutter Mane**: Abilità Midnight Fluttering (sempre attiva), attacco Hex Hurl
-- **Frillish**: attacco Oceanic Gloom
+- **Frillish**: attacco Oceanic Gloom (blocca gli Strumenti, non gli Oggetti Pokémon)
 - **Froakie**: attacco Collect
 - **Frogadier**: attacco Summoning Jutsu
 - **Froslass**: Abilità Freezing Shroud (sempre attiva)

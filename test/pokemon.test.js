@@ -179,9 +179,12 @@ test('effetti per il turno dopo: Eon Blade, Mega Brave, Itchy Pollen, Shadow Bin
   let s = at([['Latias ex', 2]], [['Budew', 4], ['Ultra Ball', 2]], ['Latias ex', 'Budew'], [[], ['Budew']]);
   s = atk(s, 'Eon Blade'); s = A(s, { type: 'promote', player: 1, bench: 0 }).state; s = A(s, { type: 'endTurn' }).state; s = A(s, { type: 'endTurn' }).state;
   fails(s, { type: 'attack', name: 'Eon Blade', force: true }, /non può attaccare/);
-  let b = at([['Budew', 4]], [['Budew', 4], ['Ultra Ball', 2]], ['Budew', 'Budew'], [[], ['Budew']]);
+  let b = at([['Budew', 4]], [['Budew', 4], ['Ultra Ball', 2], 'Air Balloon'], ['Budew', 'Budew'], [[], ['Budew']]);
   b = atk(b, 'Itchy Pollen'); b = A(b, { type: 'endTurn' }).state;
   fails(b, { type: 'playTrainer', card: give(b, 1, 'Ultra Ball') }, /Strumento/);
+  // a Pokémon Tool is not an Item: Air Balloon still goes on (a note of the group)
+  b = A(b, { type: 'playTrainer', card: give(b, 1, 'Air Balloon'), target: '1:active' }).state;
+  assert.equal(b.players[1].active.tools.length, 1);
   let d = at([['Dusknoir', 1], ['Budew', 3]], [['Mega Kangaskhan ex', 2], ['Budew', 2]], ['Budew', 'Mega Kangaskhan ex'], [[], ['Budew']]);
   d = onTop(d, '0:active', 'Dusknoir');
   d = atk(d, 'Shadow Bind'); d = A(d, { type: 'endTurn' }).state;
