@@ -677,3 +677,11 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
   .start .st-h{margin-left:-12px;margin-right:-12px}
   .vs-card{max-width:100%}
 }
+@media (max-width:999px){
+  .start .seg > button{min-height:40px}
+  .start .st-h .back-pr{position:relative} .start .st-h .back-pr::before{content:'';position:absolute;inset:-6px -8px}
+  .start .st-h .st-help::before{content:'';position:absolute;inset:-4px}
+  .st button,.prz{position:relative}
+  .st button::before{content:'';position:absolute;inset:-6px -3px}
+  .prz::before{content:'';position:absolute;inset:-9px -4px}
+}
