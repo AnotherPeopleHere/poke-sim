@@ -178,12 +178,6 @@ export const ZOROARK = {
     if (s.players[p].prizes.length > O.prizes.length && O.hand.length >= 5) return 8.5;
   },
 
-  // a Benched Pokémon worth more in the Active Spot than its damage says: Budew early in the game, Itchy Pollen locks the
-  // opponent's Items (Poffin, Ultra Ball, Crushing Hammer) for a turn; worth a cheap retreat (a note of the group)
-  // against Crustle the prizes are the Mega Kangaskhan ex (three each): Boss's Orders brings one in even with no knock out,
-  // Rampaging Thunder (250, copied by Night Joker) leaves it stuck in the Active Spot (Retreat 3, Run Errand off under Team
-  // Rocket's Watchtower) and Munkidori, Shred or Black Belt's Training finish it (a game of the group, 21/12: the two Mega
-  // Kangaskhan ex were five of the six prizes)
   // a Pokémon left alone against Crustle: Azurill (no damage, one prize) is not on the way to the six prizes (the two Mega
   // Kangaskhan ex); in the Active Spot with Gravity Gemstone it makes the opponent spend an Energy to retreat it instead of
   // giving it to Crustle, while N's Zoroark switches for free (Pecharunt ex, N's Castle): a note of the group, 21/12
@@ -193,6 +187,10 @@ export const ZOROARK = {
     return !!t && !H.isEx(t) && !t.attacks.some(x => (parseInt(x.damage, 10) || 0) > 0);
   },
 
+  // against Crustle the prizes are the Mega Kangaskhan ex (three each): Boss's Orders brings one in even with no knock out,
+  // Rampaging Thunder (250, copied by Night Joker) leaves it stuck in the Active Spot (Retreat 3, Run Errand off under Team
+  // Rocket's Watchtower) and Munkidori, Shred or Black Belt's Training finish it (a game of the group, 21/12: the two Mega
+  // Kangaskhan ex were five of the six prizes)
   gustTo(s, db, p, H) {
     if (!rockInn(s, db, p, H) || !s.players[p].active) return null;
     const O = s.players[1 - p]; let best = null, bv = 0;
@@ -202,6 +200,8 @@ export const ZOROARK = {
     return best;
   },
 
+  // a Benched Pokémon worth more in the Active Spot than its damage says: Budew early in the game, Itchy Pollen locks the
+  // opponent's Items (Poffin, Ultra Ball, Crushing Hammer) for a turn; worth a cheap retreat (a note of the group)
   activeBonus(s, db, p, ref, H) {
     const t = H.top(s, db, H.slotOf(s, ref));
     // Pecharunt ex in the Active Spot against an Active of the type of its Weakness (Fighting: Mega Lucario ex) is a knock out and
