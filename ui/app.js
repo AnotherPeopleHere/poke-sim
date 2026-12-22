@@ -349,7 +349,7 @@ function renderStart() {
     const trb = fixed ? `<span class="vs-tr" title="${esc(levelOf(ui.level)[3])}"><img src="${trUrl(tr)}" alt=""></span>`
       : `<button type="button" class="vs-tr" data-trainer="${p}" title="Allenatore: ${esc(trName(tr))} (tocca per cambiarlo)" aria-label="Allenatore: ${esc(trName(tr))}, cambia"><img src="${trUrl(tr)}" alt=""><i>cambia</i></button>`;
     return `<div class="vs-slot ${p ? 'opp' : 'me'}">${trb}<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
-      <span class="vs-who">${p ? (ui.mode === 'bot' ? `${esc(levelOf(ui.level)[3])} · il bot` : 'Rosso · avversario') : 'Blu · il tuo mazzo'}</span>
+      <span class="vs-who">${p ? (ui.mode === 'bot' ? `${esc(levelOf(ui.level)[3])} · il bot` : 'Rosso · avversario') : ui.mode === 'bot' ? 'Il tuo mazzo' : 'Blu · il tuo mazzo'}</span>
       <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
       <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
       ${p === 1 && ui.mode === 'bot' ? planTag(d) : ''}${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>${d && countOf(d.name) ? `<button type="button" class="vs-notes" data-do="deckNotes" data-deck="${esc(d.name)}">✎ ${countOf(d.name)} ${countOf(d.name) === 1 ? 'nota' : 'note'}</button>` : ''}</div>`;
@@ -993,7 +993,7 @@ function printLog() {
   const date = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
   const who = p => p == null ? '' : `<span class="who ${side(p)}">${esc(P[p].name)}</span>`;
   const deckBox = p => `<div class="deck ${side(p)}"><div class="spr">${P[p].spr.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>
-    <div><small>${p === 0 ? 'Blu' : 'Rosso'}${r.first === p ? ' · inizia' : ''}</small><b>${esc(P[p].name)}</b><span>${esc(P[p].deck)}</span></div></div>`;
+    <div><small>${meta.bot != null ? (p === meta.bot ? 'Il bot' : 'Il tuo mazzo') : p === 0 ? 'Blu' : 'Rosso'}${r.first === p ? ' · inizia' : ''}</small><b>${esc(P[p].name)}</b><span>${esc(P[p].deck)}</span></div></div>`;
   const stats = [['Turni', r.nTurns], ['Premi presi', `${P[0].taken} – ${P[1].taken}`], ['KO', `${P[0].kos} – ${P[1].kos}`], ['Mosse', r.moves], ['Note', r.nNotes]];
   const keys = r.keys.map(k => k.kind === 'ko' ? `<li class="ko"><span class="t">T${k.turn}</span>${who(k.p)}<span>${esc(k.text)}</span></li>`
     : `<li class="nt"><span class="t">T${k.turn}</span>${who(k.p)}<span><b>✎ ${esc(k.text)}</b><small>${esc(k.move)}</small></span></li>`).join('');
