@@ -164,6 +164,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tb{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
 .tb .lg{flex:1}
 .tb .lg em{font:800 11px var(--mono);font-style:normal;background:var(--line);border-radius:99px;padding:1px 6px}
+.banner,.over{position:relative;z-index:1}   /* above the picture of the Stadium */
 .banner{margin:6px 10px 0;background:color-mix(in srgb,var(--accent) 14%,var(--panel));border:1px solid var(--accent);border-radius:12px;padding:7px 10px;font-size:12px;display:flex;gap:8px;align-items:center;flex:none}
 .banner b{color:var(--link)}
 .banner .btn{margin-left:auto;flex:none}
