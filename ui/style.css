@@ -685,4 +685,9 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
   .st button,.prz{position:relative}
   .st button::before{content:'';position:absolute;inset:-6px -3px}
   .prz::before{content:'';position:absolute;inset:-9px -4px}
+  .theme-seg button,.sheet .btn.small,.banner .btn.small{min-height:40px}
+  .lr{min-height:40px;align-content:center}
+  .scrub{display:block;height:40px;margin:-8px 0 -10px}
+  .mid .chk .btn,.stad-chip{position:relative}
+  .mid .chk .btn::before,.stad-chip::before{content:'';position:absolute;inset:-6px 0}
 }
