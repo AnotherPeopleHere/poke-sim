@@ -653,7 +653,7 @@ function render() {
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(winText(s.players[s.winner].name))}</b> · ${esc(overWhy(s))}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me)">La tua mano</b>' : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
+    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}" data-k="h${iid}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
@@ -1131,6 +1131,8 @@ async function openShared(id) {
     R.on = true; R.row = row; R.bot = sv.meta ? sv.meta.bot ?? null : null;
     meta = { ...(sv.meta || { decks: row.decks || ['', ''] }), bot: null };
     // from the first turn (setup and coin flip are before: ◀ goes back to them)
+    // a game against the bot is written for who played it (“Tu”): the friends read the name of the author
+    R.names = g.setup.names || []; if (!row.mine && R.names.some(isYou)) g.rename(R.names.map(n => isYou(n) ? row.author : n));
     G = g; G.goto(0); const first = G.line().all.find(n => G.stateAt(n).phase === 'play'); if (first != null) G.goto(first);
     reloadComments().then(() => { if (R.on) { render(); if (ui.sheet === 'log') logSheet(); } });
   } catch (err) {
@@ -1176,7 +1178,8 @@ function playHere() {
   if (had && had.game && !confirm('La partita salvata su questo dispositivo verrà sostituita da questa. Continuare?')) return;
   const at = G.cursor, json = JSON.parse(JSON.stringify(G.toJSON()));
   meta = { ...meta, bot: R.bot }; R.on = false; R.comments = [];
-  G = Game.fromJSON(db, json); G.goto(at);
+  G = Game.fromJSON(db, json); if (R.names.some(isYou)) G.rename(R.names);   // from here on “Tu” is who plays
+  G.goto(at);
   history.replaceState(null, '', location.pathname);
   save(); closeSheet(); render(); toast('La partita è tua: prova un’altra linea da qui');
 }

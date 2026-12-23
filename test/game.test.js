@@ -82,3 +82,14 @@ test('una partita salvata con regole vecchie si riapre: le mosse non più valide
   assert.deepEqual(h.state, stateGood);
   assert.equal(Game.fromJSON(db, JSON.parse(JSON.stringify(g))).dropped, 0);
 });
+
+test('rename: la stessa partita con altri nomi (chi guarda una partita condivisa legge il nome dell’autore)', () => {
+  const g = new Game(db, { decks: [list('zoroark').cards, list('talonflame').cards], names: ['Tu', 'Avversario'], seed: 5 });
+  g.do({ type: 'start' }); g.back(); g.do({ type: 'start' }); g.setNote(1, 'Tu, qui, no');   // two lines from the same move
+  const same = JSON.stringify(g.toJSON()), log = g.nodes[2].log.join(' ');
+  g.rename(['Anna', 'Avversario']);
+  assert.equal(g.state.players[0].name, 'Anna'); assert.equal(g.cursor, 2); assert.equal(g.nodes[1].note, 'Tu, qui, no');
+  assert.deepEqual(g.nodes[1].log, g.nodes[2].log);
+  assert.equal(g.nodes[2].log.join(' '), log.replace(/(?<![\p{L}])Tu(?![\p{L}])/gu, 'Anna'));
+  g.rename(['Tu', 'Avversario']); assert.equal(JSON.stringify(g.toJSON()), same);
+});

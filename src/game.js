@@ -63,6 +63,18 @@ export class Game {
 
   setNote(id, text) { this.nodes[id].note = String(text || ''); }
 
+  // other names for the players (a shared game: “Tu” is the author, for who watches). The moves are played again, so that
+  // the log says the new names; moves, notes and lines do not change.
+  rename(names) {
+    this.setup = { ...this.setup, names };
+    this.cache = new Map([[0, newState(this.setup)]]);
+    const kids = new Map(); for (const n of this.nodes) if (n.parent != null) kids.set(n.parent, [...(kids.get(n.parent) || []), n]);
+    for (const todo = [0]; todo.length;) {
+      const id = todo.pop();
+      for (const n of kids.get(id) || []) { const r = apply(this.cache.get(id), n.action, this.db); this.cache.set(n.id, r.state); n.log = r.log; todo.push(n.id); }
+    }
+  }
+
   toJSON() { return { v: 1, setup: this.setup, nodes: this.nodes, cursor: this.cursor }; }
   static fromJSON(db, json) { const g = new Game(db, json.setup, json); g.dropped = g.repair(); return g; }
 
