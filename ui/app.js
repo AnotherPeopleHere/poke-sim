@@ -538,7 +538,7 @@ function mid(s) {
   if (s.attacked && s.again) return `<div class="mid"><b>Turno ${s.turn} · primo attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">Festival Lead: tocca il Pokémon attivo per attaccare di nuovo, oppure “Fine turno”</span></div>`;
   if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
-  return `<div class="mid"><b>Turno ${s.turn} · tocca a ${isYou(nameOf(s.current)) ? 'te' : esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+  return `<div class="mid"><b>Turno ${s.turn} · ${isYou(nameOf(s.current)) ? '<span style="white-space:nowrap">tocca a te</span>' : 'tocca a ' + esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
 // the Stadium as the background of the board: only its artwork (the top part of the card, without name and text), scaled
 // so that it covers the whole board and centred on the picture
@@ -653,7 +653,7 @@ function render() {
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(winText(s.players[s.winner].name))}</b> · ${esc(overWhy(s))}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
+    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me-t)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp)' : 'var(--me-t)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp)' : 'var(--me-t)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}" data-k="h${iid}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
@@ -758,7 +758,7 @@ function slotSheet(ref) {
       }
       const ko = O.active && base && damageAgainst(s, db, slot, O.active, base).dmg >= hpOf(s, db, O.active) - O.active.damage;
       return `${from && n === t.attacks.length ? '<div class="lab">Attacchi della panchina (Memory Helix)</div>' : ''}<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"${from ? ` data-from="${from}"` : ''}><span class="cost">${attackCost(s, db, slot, a).map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${src ? ` <small style="display:inline">di ${esc(src)}</small>` : ''}${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
-    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: tienili premuti per attaccare comunque (per un effetto).</p>' : '');
+    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: toccali per attaccare comunque (per un effetto).</p>' : '');
   }
   const acts = offers();
   if (mineTurn) {
@@ -897,7 +897,7 @@ function moveLog(n) {
 function logLines(log) {
   const html = log.map(l => esc(say(l))).join('<br>'), raw = log[0] || '', p = [0, 1].find(k => new RegExp(`^${nameOf(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(raw));
   if (p == null) return html;
-  const name = esc(nameOf(p)), first = html.startsWith(name) ? name : html.split(' ')[0];
+  const name = esc(nameOf(p)), first = html.startsWith(name) ? name : html.startsWith('Il tuo ') ? 'Il tuo' : html.split(' ')[0];
   return `<span class="${p ? 'op' : 'me'}">${first}</span>${html.slice(first.length)}`;
 }
 function logHtml() {

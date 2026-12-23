@@ -2,17 +2,17 @@
    in Poke Report, or the system), red as the colour of the site, yellow for the main action. Phone first. */
 :root{--bg:#e9ecf2;--panel:#ffffff;--sunk:#f1f3f7;--line:#dfe3ea;--edge:#d3d8e2;--fg:#1b1e28;--muted:#5f6678;
   --accent:#dc2a3a;--link:#dc2a3a;--accent-2:#b51d2c;--accent-soft:#fde4e6;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#c79c00;--yel-fg:#3b2d00;
-  --ok:#1f8054;--bad:#c62d3a;--opp:#d3303f;--me:#2b7fd4;--mat:#dfe4ec;--mat-line:#c3cad6;--scrim:rgba(23,26,36,.45);
+  --ok:#1f8054;--bad:#c62d3a;--opp:#d3303f;--me:#2b7fd4;--me-t:#1d63ac;--mat:#dfe4ec;--mat-line:#c3cad6;--scrim:rgba(23,26,36,.45);
   --display:Outfit,'Trebuchet MS',sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
   --cw:62px;--ch:86px;--aw:96px;--ah:134px;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#12141b;--panel:#1d2029;--sunk:#252935;--line:#2c3140;--edge:#0a0b10;--fg:#eceef4;--muted:#9aa1b5;
-  --accent:#e5394a;--link:#ff6b75;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
-  --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}}
+  --accent:#d83243;--link:#ff6b75;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
+  --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--me-t:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12141b;--panel:#1d2029;--sunk:#252935;--line:#2c3140;--edge:#0a0b10;--fg:#eceef4;--muted:#9aa1b5;
-  --accent:#e5394a;--link:#ff6b75;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
-  --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}
+  --accent:#d83243;--link:#ff6b75;--accent-2:#a91b2a;--accent-soft:#3a1a20;--accent-fg:#ffffff;--yel:#ffcb05;--yel-2:#a98400;--yel-fg:#2b2000;
+  --ok:#4fd197;--bad:#ff6b75;--opp:#e0505e;--me:#4a9df4;--me-t:#4a9df4;--mat:#161921;--mat-line:#2c3140;--scrim:rgba(6,8,12,.66);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 Inter,system-ui,sans-serif;overscroll-behavior:none}
@@ -193,6 +193,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .atk .cost{display:flex;gap:2px;flex:none}
 .atk b{font-size:13.5px}
 .atk .d{margin-left:auto;font:800 15px var(--mono)}
+.atk .calc{display:block}
+.atk .cost .calc{margin:0}
 .atk.off{opacity:.5}
 .atk small{display:block;color:var(--muted);font-size:11px;font-weight:400}
 .ko{font:800 10.5px Inter;background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok);border-radius:99px;padding:2px 7px;flex:none}
@@ -222,7 +224,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .lr.cur{background:var(--accent);color:var(--accent-fg)}
 .lr.cur .t,.lr.cur .note{color:var(--accent-fg)}
 .lr.fut{opacity:.42}
-.lr .me{color:var(--me);font-weight:700}.lr .op{color:var(--opp);font-weight:700}
+.lr .me{color:var(--me-t);font-weight:700}.lr .op{color:var(--opp);font-weight:700}
 .lr.cur .me,.lr.cur .op{color:var(--accent-fg)}
 .lr .note{display:block;margin-top:3px;font-style:italic;color:var(--link)}
 .lr .br{display:inline-block;margin-left:6px;font:700 10px Inter;border:1px solid currentColor;border-radius:99px;padding:0 6px;opacity:.8}
@@ -653,10 +655,10 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 @media (min-width:1000px){ .start .st-h .st-tools{right:22px} }
 /* partite condivise (ui/shared.js): the banner of a game of the group, the comments, the form to share */
 .banner.shared{background:color-mix(in srgb,var(--me) 12%,var(--panel));border-color:var(--me)}
-.banner.shared b{color:var(--me)}
+.banner.shared b{color:var(--me-t)}
 .banner.shared span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lr .cmt{display:block;margin-top:3px;color:var(--fg);font-size:12px}
-.lr .cmt b{color:var(--me)}
+.lr .cmt b{color:var(--me-t)}
 .lr.cur .cmt,.lr.cur .cmt b{color:var(--accent-fg)}
 .cmts{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
 .cm{position:relative;padding:8px 36px 8px 12px;border-radius:12px;background:color-mix(in srgb,var(--me) 10%,var(--panel));border-left:4px solid var(--me)}
