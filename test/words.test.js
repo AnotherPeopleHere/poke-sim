@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { say, pileOf, winText, reasonText } from '../src/words.js';
+import { say, pileOf, winText, reasonText, choiceLine } from '../src/words.js';
 const T = [
   ['Tu mette Budew in panchina', 'Metti Budew in panchina'],
   ['Tu ritira Budew (scarta Basic Darkness Energy): attivo Munkidori', 'Ritiri Budew (scarti Basic Darkness Energy): attivo Munkidori'],
@@ -36,4 +36,14 @@ test('titoli e risultato', () => {
   assert.equal(pileOf('Premi', 'Tu'), 'I tuoi premi'); assert.equal(pileOf('Premi', 'Rosso'), 'Premi di Rosso');
   assert.equal(winText('Tu'), 'Hai vinto'); assert.equal(reasonText('Tu', 'ha preso tutti i premi'), 'hai preso tutti i premi');
   assert.equal(reasonText('Rosso', 'Tu si arrende'), 'Ti arrendi');
+});
+test('le scelte senza testo dicono che cosa è stato scelto', () => {
+  const deck = { kind: 'cards', zone: 'deck', options: ['a', 'b'] }, nm = x => ({ a: 'Budew', b: 'Munkidori' }[x] || x);
+  assert.equal(say(choiceLine('Tu', deck, ['a', 'b'], nm)), 'Scegli: Budew, Munkidori');
+  assert.equal(say(choiceLine('Tu', deck, [], nm)), 'Scegli: nessuna scelta');
+  assert.equal(choiceLine('Rosso', deck, ['a'], nm, true), 'Rosso sceglie 1 carta', 'le carte che il bot prende dal mazzo restano nascoste');
+  assert.equal(choiceLine('Rosso', { ...deck, zone: 'discard' }, ['a'], nm, true), 'Rosso sceglie: Budew');
+  assert.equal(choiceLine('Rosso', { kind: 'spread', options: ['a', 'b'] }, ['a', 'b', 'a'], nm), 'Rosso sceglie: Budew ×2, Munkidori');
+  assert.equal(choiceLine('Rosso', { kind: 'number', options: ['1', '3'] }, ['3'], nm), 'Rosso sceglie: 3');
+  assert.equal(choiceLine('Rosso', { kind: 'option', options: ['si', 'no'], labels: ['Sì, rilancia', 'No'] }, ['si'], nm), 'Rosso sceglie: Sì, rilancia');
 });

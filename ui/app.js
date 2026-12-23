@@ -11,7 +11,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
-import { say, pileOf, winText, reasonText, isYou } from '../src/words.js';
+import { say, pileOf, winText, reasonText, isYou, choiceLine } from '../src/words.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
 import { whoAmI, shareGame, loadShared, deleteShared, commentsOf, addComment, deleteComment } from './shared.js';
 
@@ -888,6 +888,12 @@ function stadiumSheet() {
 
 /* ---------- the log ---------- */
 // the lines of a move: the name of who made it in the colour of that side (or the verb, when it is you: “Metti…”)
+// what a move says in the log. Most choices write nothing by themselves (the effect does, when it is complete): here they say what was chosen
+function moveLog(n) {
+  if (n.log.length || !n.action || n.action.type !== 'choose') return n.log;
+  const s = G.stateAt(n.parent), q = s.pending; if (!q || q.type !== 'choice') return n.log;
+  return [choiceLine(s.players[q.player].name, q, n.action.picks || [], x => q.kind === 'cards' ? C(x).name : q.options.includes(x) && /^[01]:/.test(x) ? top(slotOf(s, x)).name : x, isBot(q.player))];
+}
 function logLines(log) {
   const html = log.map(l => esc(say(l))).join('<br>'), raw = log[0] || '', p = [0, 1].find(k => new RegExp(`^${nameOf(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(raw));
   if (p == null) return html;
@@ -907,7 +913,7 @@ function logHtml() {
     const turn = before.phase === 'play' ? before.turn : 0, who = before.current;
     if (turn !== lastTurn || (turn && who !== lastWho)) { html += `<div class="turn">${turn ? `Turno ${turn} · ${esc(before.players[who].name)}` : 'Preparazione'}</div>`; lastTurn = turn; lastWho = who; }
     const kids = G.children(n.parent).length, fut = line.future.includes(id);
-    const text = logLines(n.log);
+    const text = logLines(moveLog(n));
     html += `<button type="button" class="lr${id === cur ? ' cur' : ''}${fut ? ' fut' : ''}" data-goto="${id}"><span class="t">${k}</span><span>${text}${kids > 1 ? `<span class="br" data-branch="${n.parent}">${kids} linee</span>` : ''}${n.note ? `<span class="note">✎ ${esc(n.note)}</span>` : ''}${R.on ? cmtsOf(id).map(c => `<span class="cmt">💬 <b>${esc(c.who)}</b> ${esc(c.text)}</span>`).join('') : ''}</span></button>`;
   });
   return html + '</div>';
@@ -935,7 +941,7 @@ function logText() {
     if (!k) return;
     const n = G.nodes[id], before = G.stateAt(n.parent), turn = before.phase === 'play' ? `TURNO ${before.turn} · ${before.players[before.current].name.toUpperCase()}` : 'PREPARAZIONE';
     if (turn !== last) { out.push('', turn); last = turn; }
-    n.log.forEach((l, i) => out.push(`${i ? '    ' : String(k).padStart(3) + '. '}${say(l)}`));
+    moveLog(n).forEach((l, i) => out.push(`${i ? '    ' : String(k).padStart(3) + '. '}${say(l)}`));
     if (G.children(n.parent).length > 1) out.push(`     ⑂ da qui è stata provata anche un’altra linea`);
     if (n.note) out.push(`     ✎ NOTA: ${n.note}`);
   });
@@ -967,8 +973,8 @@ function gameReport() {
     if (!cur || cur.key !== key) { cur = { key, turn: before.phase === 'play' ? before.turn : 0, p: before.phase === 'play' ? before.current : null, rows: [] }; turns.push(cur); }
     const ko = n.log.filter(l => / va KO/.test(l));
     ko.forEach(l => { const who = players.findIndex(pl => l.includes(` di ${pl.name} va KO`)); if (who >= 0) players[1 - who].kos++; keys.push({ kind: 'ko', turn: cur.turn, p: who >= 0 ? 1 - who : cur.p, text: say(l) }); });
-    if (n.note) { nNotes++; keys.push({ kind: 'note', turn: cur.turn, p: cur.p, text: n.note, move: say(n.log[0]) }); }
-    cur.rows.push({ k, lines: n.log.map(say), ko: ko.length > 0, prize: n.log.some(l => /prende \d+ prem/.test(l)), note: n.note || '', branch: G.children(n.parent).length > 1 });
+    if (n.note) { nNotes++; keys.push({ kind: 'note', turn: cur.turn, p: cur.p, text: n.note, move: say(moveLog(n)[0]) }); }
+    cur.rows.push({ k, lines: moveLog(n).map(say), ko: ko.length > 0, prize: n.log.some(l => /prende \d+ prem/.test(l)), note: n.note || '', branch: G.children(n.parent).length > 1 });
     if (after.phase === 'play' || after.phase === 'over') { const last = race[race.length - 1], t = after.phase === 'over' ? (last ? last.t : 1) : after.turn;
       const pt = { t, a: 6 - after.players[0].prizes.length, b: 6 - after.players[1].prizes.length };
       if (last && last.t === pt.t) Object.assign(last, pt); else race.push(pt); }
@@ -1072,7 +1078,7 @@ function recordDeckNote(id, text) {
   if (p == null) return;
   if (!meta.gid) meta.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   setDeckNote({ id: `${meta.gid}:${id}`, deck: meta.decks[p] || 'Mazzo', vs: meta.decks[1 - p] || '', who: nameOf(p), bot: meta.bot === p,
-    turn: before.phase === 'play' ? before.turn : 0, move: say(n.log[0]), note: String(text || '').trim(), date: new Date().toISOString().slice(0, 10) });
+    turn: before.phase === 'play' ? before.turn : 0, move: say(moveLog(n)[0]), note: String(text || '').trim(), date: new Date().toISOString().slice(0, 10) });
 }
 const fmtDay = d => { try { return new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
 // the notes of one deck, grouped by the deck it played against (the one of this game first)
@@ -1153,7 +1159,7 @@ function sharedMenu() {
     <p class="calc">“Gioca da qui” copia la partita sul tuo dispositivo, dalla mossa che stai guardando: l’originale del gruppo non cambia.</p>`, 'menu');
 }
 function commentSheet(node) {
-  const n = G.nodes[node], L = cmtsOf(node), first = say(n.log[0]) || (node ? '' : 'Inizio della partita');
+  const n = G.nodes[node], L = cmtsOf(node), first = say(moveLog(n)[0]) || (node ? '' : 'Inizio della partita');
   openSheet(`<div class="sh"><b>Commenti sulla mossa</b><small>${esc(first)}</small></div>
     ${n.note ? `<p class="note shr-note">✎ <b>${esc(R.row.author)}</b> ${esc(n.note)}</p>` : ''}
     <div class="cmts">${L.length ? L.map(c => `<div class="cm"><p><b>${esc(c.who)}</b> ${esc(c.text)}</p><small>${esc(new Date(c.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>${c.mine ? `<button type="button" class="dn-x" data-do="cmtDel" data-id="${esc(c.id)}" data-node="${node}" aria-label="Elimina il commento">✕</button>` : ''}</div>`).join('') : '<p class="calc">Ancora nessun commento su questa mossa.</p>'}</div>

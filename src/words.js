@@ -37,3 +37,15 @@ export const winText = name => name === YOU ? 'Hai vinto' : `${name} vince`;
 // why the game ended, next to who won
 export const reasonText = (winner, why) => winner === YOU ? say(why).replace(/^ha /, 'hai ') : say(why);
 export const isYou = name => name === YOU;
+
+// the log line of a choice, for the moves that write nothing by themselves (“Tu sceglie: Budew ×2, Munkidori”): q is the
+// request, name() turns a pick into words. With hidden, cards from the deck or the hand are only counted: the bot does not show them.
+export function choiceLine(who, q, picks, name, hidden) {
+  const say1 = t => `${who} sceglie${t}`, n = picks.length;
+  if (!n) return say1(': nessuna scelta');
+  if (hidden && q.kind === 'cards' && (q.zone === 'deck' || q.zone === 'hand')) return say1(n === 1 ? ' 1 carta' : ` ${n} carte`);
+  if (q.kind === 'number') return say1(`: ${picks[0]}`);
+  if (q.kind === 'option') return say1(`: ${picks.map(p => (q.labels || [])[q.options.indexOf(p)] || p).map(l => l.split(' — ')[0]).join(', ')}`);
+  const cnt = new Map(); picks.map(name).forEach(x => cnt.set(x, (cnt.get(x) || 0) + 1));
+  return say1(`: ${[...cnt].map(([x, k]) => k > 1 ? `${x} ×${k}` : x).join(', ')}`);
+}
