@@ -749,7 +749,7 @@ function searchChoice(s, db, p, mem, opts) {
 /* ---------- the entry point ---------- */
 // is there something the bot (player p) has to do now?
 // the helpers the archetype plans use (plans/)
-export const H = { retreatCost, oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, attackResult, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n), oppSeen };
+export const H = { retreatCost, oppHas, LOCK_ATK: a => LOCK.test(a.text || ''), top, slotOf, refsOf, inPlayOf, futureForms, spreadOpp, growing, oppSeen, copier, copySource, pivot, mover, isEx, isBasic, GUST, COPY_N, attacksOf, canAttack, benchMax, card, trainerKind, LOCK, bestAttack, attackResult, prized: (s, db, p) => prizedOf(s, db, p),  deckLeft: (s, db, p, n) => deckLeft(s, db, p, n) };
 export function botNeeds(s, p) {
   if (s.phase === 'over' || s.phase === 'new') return false;
   if (s.pending) return (s.pending.type === 'choice' && s.pending.player === p) || (s.pending.type === 'promote' && s.pending.players.includes(p));
