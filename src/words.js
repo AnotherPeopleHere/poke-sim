@@ -25,6 +25,7 @@ export function say(line) {
   t = t.replace(/Tu si arrende/, 'Ti arrendi');
   const m = SUBJECT.exec(t);
   if (m) { const head = t.slice(0, m.index), verb = m[1] + VERBS[m[2]]; t = head + (head ? verb : up(verb)) + second(t.slice(m.index + m[0].length)); }
+  else if (/^Tu: .+ (usa|diventa) /.test(t)) t = 'Il tuo ' + t.slice(4);
   else if (/^Tu: nessun/.test(t)) t = up(second(t.slice(4)));
   else if (/^Tu · moneta/.test(t)) t = second(t);
   else if (/^Tu: (scarta|quale)/.test(t)) t = up(t.slice(4));   // a request to the player: already in the second person

@@ -400,10 +400,10 @@ function checkup(s, db, log) {
       if (o && ownAbility(s, db, o, 'Toxic Subjugation')) more.push([5, 'Toxic Subjugation']);
       if (jungle && !t.types.includes('Darkness')) more.push([2, 'Perilous Jungle']);
       const n = base + more.reduce((k, m) => k + m[0], 0);
-      slot.damage += 10 * n; log.push(`${name} è avvelenato: ${n} segnalini danno${more.length ? ` (${more.map(m => m[1]).join(', ')})` : ''}`); }
+      slot.damage += 10 * n; log.push(`${name} è avvelenato: ${n} ${n === 1 ? 'segnalino' : 'segnalini'} danno${more.length ? ` (${more.map(m => m[1]).join(', ')})` : ''}`); }
     if (c.burned) {
       const mag = abilityCount(s, db, other(p), 'Magma Surge'), n = 2 + 3 * mag;
-      slot.damage += 10 * n; const h = R.coin(s); log.push(`${name} è bruciato: ${n} segnalini danno${mag ? ' (Magma Surge)' : ''} · moneta: ${h ? 'testa, guarisce' : 'croce, resta bruciato'}`); if (h) c.burned = false; }
+      slot.damage += 10 * n; const h = R.coin(s); log.push(`${name} è bruciato: ${n} ${n === 1 ? 'segnalino' : 'segnalini'} danno${mag ? ' (Magma Surge)' : ''} · moneta: ${h ? 'testa, guarisce' : 'croce, resta bruciato'}`); if (h) c.burned = false; }
     if (c.rot === 'asleep') { const h = R.coin(s); log.push(`${name} è addormentato · moneta: ${h ? 'testa, si sveglia' : 'croce, continua a dormire'}`); if (h) c.rot = '';
       else if (slot.damage && ownAbility(s, db, slot, 'Good Sleep')) { slot.damage = 0; log.push(`Good Sleep: ${name} resta addormentato e cura tutti i danni`); } }
     if (c.rot === 'paralyzed' && c.paralyzedOn && s.turn > c.paralyzedOn && p === s.current) { c.rot = ''; c.paralyzedOn = 0; log.push(`${name} non è più paralizzato`); }

@@ -159,7 +159,7 @@ export const ABILITIES = {
       pickNumber('n', (s, db, e, X) => Math.min(3, X.slot(s, e.vars.from[0]).damage / 10), 'Quanti segnalini sposti?'),
       pickSlots('to', { side: 'opp', prompt: 'Su quale Pokémon dell’avversario li metti?' }),
       { do: (s, db, e, X, log) => { const n = +e.vars.n[0], from = X.slot(s, e.vars.from[0]), to = X.slot(s, e.vars.to[0]); from.damage -= n * 10; to.damage += n * 10;
-        log.push(`${n} segnalini danno passano da ${X.top(s, db, from).name} a ${X.top(s, db, to).name}`); } }] },
+        log.push(`${n} ${n === 1 ? 'segnalino danno passa' : 'segnalini danno passano'} da ${X.top(s, db, from).name} a ${X.top(s, db, to).name}`); } }] },
   'Dudunsparce|Run Away Draw': { once: 'self', steps: [{ do: (s, db, e, X, log) => {
     const P = s.players[e.player], k = X.draw(s, e.player, 3); log.push(`${P.name} pesca ${k} carte`);
     if (!k) return;

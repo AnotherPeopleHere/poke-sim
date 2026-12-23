@@ -43,7 +43,7 @@ const reveal = (s, db, X, ids) => ids.map(i => X.nm(s, db, i)).join(', ');
 const toHand = (id, zone) => ({ do: (s, db, e, X, log) => {
   const P = s.players[e.player], ids = e.vars[id] || [];
   ids.forEach(i => { X.take(P[zone], i); P.hand.push(i); });
-  log.push(ids.length ? `${P.name} prende ${reveal(s, db, X, ids)}${zone === 'deck' ? ' dal mazzo' : zone === 'discard' ? ' dagli scarti' : ''} e li mette in mano` : `${P.name} non prende nessuna carta`);
+  log.push(ids.length ? `${P.name} mette in mano ${reveal(s, db, X, ids)}${zone === 'deck' ? ' dal mazzo' : zone === 'discard' ? ' dagli scarti' : ''}` : `${P.name} non prende nessuna carta`);
 } });
 const shuffleDeck = (who = 'self') => ({ do: (s, db, e, X, log) => { const p = who === 'opp' ? 1 - e.player : e.player; X.shuffle(s, s.players[p].deck); log.push(`${s.players[p].name} rimescola il mazzo`); } });
 const discardFromHand = id => ({ do: (s, db, e, X, log) => {
