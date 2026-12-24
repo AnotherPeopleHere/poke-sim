@@ -11,7 +11,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
-import { say, pileOf, winText, reasonText, isYou, choiceLine } from '../src/words.js';
+import { say, one, nCards, pileOf, winText, reasonText, isYou, choiceLine } from '../src/words.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
 import { whoAmI, shareGame, loadShared, deleteShared, commentsOf, addComment, deleteComment } from './shared.js';
 
@@ -525,8 +525,8 @@ function pilesDesk(s, p) {
   const P = s.players[p], layers = Math.min(6, Math.ceil(P.deck.length / 8)), last = P.discard.length ? C(P.discard[P.discard.length - 1]) : null;
   const shadow = Array.from({ length: layers }, (_, i) => `${i + 1}px ${i + 1}px 0 #0a1030`).join(',');
   return `<div class="piles desk">
-    <button type="button" class="pile" data-zone="${p}:deck" aria-label="Mazzo: ${P.deck.length} carte">${P.deck.length ? back(` style="box-shadow:${shadow || 'none'}"`) : '<span class="back gone"></span>'}<em>${P.deck.length}</em><span class="pl">Mazzo</span></button>
-    <button type="button" class="pile" data-zone="${p}:discard" aria-label="Scarti: ${P.discard.length} carte">${last ? img(last, 'face') : '<span class="back gone"></span>'}${P.discard.length ? `<em>${P.discard.length}</em>` : ''}<span class="pl">Scarti</span></button></div>`;
+    <button type="button" class="pile" data-zone="${p}:deck" aria-label="Mazzo: ${nCards(P.deck.length)}">${P.deck.length ? back(` style="box-shadow:${shadow || 'none'}"`) : '<span class="back gone"></span>'}<em>${P.deck.length}</em><span class="pl">Mazzo</span></button>
+    <button type="button" class="pile" data-zone="${p}:discard" aria-label="Scarti: ${nCards(P.discard.length)}">${last ? img(last, 'face') : '<span class="back gone"></span>'}${P.discard.length ? `<em>${P.discard.length}</em>` : ''}<span class="pl">Scarti</span></button></div>`;
 }
 function mid(s) {
   if (s.phase === 'setup') { const sd = meta.setupSide || 0, P = s.players[sd];
@@ -653,11 +653,11 @@ function render() {
   const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" aria-hidden="true"><img class="stadium-art" src="${esc(st.imageBig || st.image)}" alt=""></div>` : '';
   ui.lastStadium = st ? st.id : null;
   $('#app').innerHTML = `<div class="table"><div class="board">${stBg}
-    ${R.on ? sharedBanner() : atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}. Una mossa nuova da qui apre un ramo: la linea di prima resta.</span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
+    ${R.on ? sharedBanner() : atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}.<span class="more"> Una mossa nuova da qui apre un ramo: la linea di prima resta.</span></span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(winText(s.players[s.winner].name))}</b> · ${esc(overWhy(s))}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me-t)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">${esc(nameOf(hp))}</b>`} · ${H.length} carte</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
+    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me-t)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">${esc(nameOf(hp))}</b>`} · ${nCards(H.length)}</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}" data-k="h${iid}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
@@ -791,10 +791,10 @@ function slotSheet(ref) {
 // deck, discard pile, Lost Zone, prizes, hand of the other player
 function zoneSheet(p, zone) {
   const s = S(), P = s.players[p];
-  if (isBot(p) && ['hand', 'deck', 'prizes'].includes(zone)) return toast(`${zone === 'hand' ? `La mano del bot è nascosta (${P.hand.length} carte)` : zone === 'deck' ? `Il mazzo del bot è coperto (${P.deck.length} carte)` : `I premi del bot sono coperti (${P.prizes.length} rimasti)`}`);
+  if (isBot(p) && ['hand', 'deck', 'prizes'].includes(zone)) return toast(`${zone === 'hand' ? `La mano del bot è nascosta (${nCards(P.hand.length)})` : zone === 'deck' ? `Il mazzo del bot è coperto (${nCards(P.deck.length)})` : `I premi del bot sono coperti (${P.prizes.length} rimasti)`}`);
   if (zone === 'hand') { if (p === shownHand(s)) return closeSheet(); return listSheet(p, 'hand', { title: esc(pileOf('Mano', P.name)) }); }
   if (zone === 'deck') {
-    return openSheet(`<div class="sh"><b>${esc(pileOf('Mazzo', P.name))}</b><small>${P.deck.length} carte</small></div>
+    return openSheet(`<div class="sh"><b>${esc(pileOf('Mazzo', P.name))}</b><small>${nCards(P.deck.length)}</small></div>
       <div class="acts">${B('Pesca 1 carta', { type: 'drawCards', player: p, n: 1 }, 'p')}<button type="button" class="btn" data-search="${p}">Cerca nel mazzo</button>
       <button type="button" class="btn" data-top="${p}:1">Guarda la prima</button><button type="button" class="btn" data-top="${p}:3">Guarda le prime 3</button>
       <button type="button" class="btn" data-top="${p}:7">Guarda le prime 7</button>${B('Rimescola', { type: 'shuffle', player: p })}${B('Lancia una moneta', { type: 'coin' }, 'full')}</div>`, 'deck');
@@ -811,7 +811,7 @@ function listSheet(p, zone, opts = {}) {
   const s = S(), P = s.players[p], ids = opts.only || P[zone];
   ui.list = { p, zone, opts };
   const grid = ids.map(iid => `<button type="button" data-pickcard="${iid}" aria-label="${esc(C(iid).name)}">${img(C(iid), '')}</button>`).join('');
-  openSheet(`<div class="sh"><b>${opts.title || esc(pileOf(ZONE_IT[zone], P.name))}</b><small>${ids.length} carte · tocca una carta</small></div>
+  openSheet(`<div class="sh"><b>${opts.title || esc(pileOf(ZONE_IT[zone], P.name))}</b><small>${nCards(ids.length)} · tocca una carta</small></div>
     ${ids.length ? `<div class="grid">${grid}</div>` : '<p class="calc">Nessuna carta.</p>'}
     ${zone === 'deck' ? `<div class="row">${B('Rimescola e chiudi', { type: 'shuffle', player: p }, 'p')}</div>` : '<div class="row"><button type="button" class="btn" data-close="1">Chiudi</button></div>'}`, 'list');
 }
@@ -906,7 +906,7 @@ function logLines(log) {
 }
 function logHtml() {
   const line = G.line(), cur = G.cursor;
-  let html = `<div class="logtop"><div class="sh"><b>Registro</b><small>${line.all.length - 1} mosse · tocca una mossa per tornarci</small></div>
+  let html = `<div class="logtop"><div class="sh"><b>Registro</b><small>${one(line.all.length - 1 + ' mosse')} · tocca una mossa per tornarci</small></div>
     <input class="scrub" type="range" min="0" max="${line.all.length - 1}" value="${line.past.length - 1}" data-scrub="1" aria-label="Scorri la partita">
     <div class="row" style="margin-top:4px"><button type="button" class="btn" data-do="back">◀ Indietro</button><button type="button" class="btn" data-do="fwd">Avanti ▶</button></div>
     <div class="row" style="margin-top:6px">${R.on ? `<button type="button" class="btn" data-do="comment">💬 Commenta${cmtCount(cur) ? ` (${cmtCount(cur)})` : ''}</button>` : '<button type="button" class="btn" data-do="note">✎ Nota su questa mossa</button>'}<button type="button" class="btn" data-do="logExport">⇩ Esporta</button>${line.future.length ? '<button type="button" class="btn p" data-do="toEnd">Vai all’ultima</button>' : ''}</div></div><div class="logl">`;
@@ -939,7 +939,7 @@ function logText() {
   const ini = line.all.map(id => G.stateAt(id)).find(x => x.phase === 'play');
   const out = [`POKE REPORT · SIMULATORE`, `${new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}`, '',
     `${nameOf(0)}: ${meta.decks[0] || ''}`, `${nameOf(1)}: ${meta.decks[1] || ''}`, ini ? say(`Inizia: ${ini.players[ini.first].name}`) : '',
-    end.phase === 'over' ? `Risultato: ${end.winner == null ? 'pareggio' : winText(end.players[end.winner].name)} (${overWhy(end)})` : `Partita in corso: ${line.all.length - 1} mosse`, ''].filter(x => x !== null);
+    end.phase === 'over' ? `Risultato: ${end.winner == null ? 'pareggio' : winText(end.players[end.winner].name)} (${overWhy(end)})` : `Partita in corso: ${one(line.all.length - 1 + ' mosse')}`, ''].filter(x => x !== null);
   let last = '';
   line.all.forEach((id, k) => {
     if (!k) return;
@@ -984,7 +984,7 @@ function gameReport() {
       if (last && last.t === pt.t) Object.assign(last, pt); else race.push(pt); }
   });
   const result = end.phase === 'over' ? (end.winner == null ? { text: 'Pareggio', why: end.reason, p: null } : { text: winText(end.players[end.winner].name), why: overWhy(end), p: end.winner })
-    : { text: 'Partita in corso', why: `${ids.length - 1} mosse finora`, p: null };
+    : { text: 'Partita in corso', why: `${one(ids.length - 1 + ' mosse')} finora`, p: null };
   return { players, result, first: ini ? ini.first : null, turns, keys, race, nNotes, nTurns: end.turn || 0, moves: ids.length - 1 };
 }
 // the race of the prizes as a small chart: prizes taken by each player at the end of every turn
