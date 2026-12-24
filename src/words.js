@@ -11,12 +11,18 @@ const NEXT = new RegExp(`( e (?:li |ne )?|, |: |· |\\()${V}`, 'gu');   // the o
 const up = t => t.charAt(0).toUpperCase() + t.slice(1);
 const second = t => t.replace(NEXT, (_, a, v) => a + VERBS[v]).replace('i suoi Pokémon', 'i tuoi Pokémon');
 
+// the engine writes “pesca 1 carte”: with one, the noun (and its verb) becomes singular
+const ONE = [[/(?<![\d.,])1 (nuov)i premi(?!\p{L})/gu, '1 $1o premio'], [/(?<![\d.,])1 premi(?!\p{L})/gu, '1 premio'], [/(?<![\d.,])1 carte(?!\p{L})/gu, '1 carta'], [/(?<![\d.,])1 mosse(?!\p{L})/gu, '1 mossa'],
+  [/(?<![\d.,])1 Energie(?!\p{L})/gu, '1 Energia'], [/(?<![\d.,])1 segnalini(?!\p{L})/gu, '1 segnalino'], [/^Le altre 1 carta vanno/, 'L’altra carta va'], [/(?<![\d.,])1 Energia tornano/g, '1 Energia torna']];
+export const one = t => ONE.reduce((x, [a, b]) => x.replace(a, b), t);
+export const nCards = n => `${n} ${n === 1 ? 'carta' : 'carte'}`;
+
 export function say(line) {
-  let t = String(line == null ? '' : line);
+  let t = one(String(line == null ? '' : line));
   if (!/(?<![\p{L}])Tu(?![\p{L}])/u.test(t)) return t;
   // whose: “X di Tu” → “il tuo X”
   t = t.replace(/nella panchina di Tu$/, 'nella tua panchina').replace('è il turno di Tu', 'è il tuo turno').replace(/dei Pokémon (\S+) di Tu /, 'dei tuoi Pokémon $1 ')
-    .replace(/^(.+?) di Tu (va KO|non è più)/, 'Il tuo $1 $2').replace(/ su (.+?) di Tu$/, ' sul tuo $1').replace(/ tornano in mano a Tu$/, ' ti tornano in mano')
+    .replace(/^(.+?) di Tu (va KO|non è più)/, 'Il tuo $1 $2').replace(/ su (.+?) di Tu$/, ' sul tuo $1').replace(/ (torna|tornano) in mano a Tu$/, ' ti $1 in mano')
     .replace(/ a Tu$/, ' a te').replace(/· di Tu(?![\p{L}])/u, '· tuo').replace(/ di Tu(?![\p{L}])/u, ' (tuo)');
   // both players in the same sentence
   t = t.replace(/^(Prima )?(Tu e \S+|\S+ e Tu) (deve|non ha) /, (_, b, w, v) => `${b || ''}${w} ${v === 'deve' ? 'dovete' : 'non avete'} `);
