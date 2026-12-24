@@ -552,11 +552,15 @@ function fitStadium() {
 function fit() {
   const t = $('.table'), tb = $('.tb'); if (!t || !tb || innerWidth >= 1100) return;
   t.style.removeProperty('--ch');
-  const sp = $('.spacer'), over = Math.max(0, tb.getBoundingClientRect().bottom - innerHeight) - (sp ? Math.max(0, sp.offsetHeight - 6) : 0), slot = $('.bench .slot');
-  if (!slot || Math.abs(over) < 3) return;
+  const sp = $('.spacer'), big = $('.slot.big'); if (!big) return;
   // too tall: shrink; empty space left: grow (up to a size that still leaves room for the five Benched Pokémon in the width)
   const maxW = (Math.min(innerWidth, 560) - 20 - 4 * 6) / 5 / .716;
-  t.style.setProperty('--ch', Math.max(38, Math.min(slot.offsetHeight - over / 4.8 - 1, maxW, 112)) + 'px');
+  // the size comes from the Active Spot (1.38 times a Benched card): a Bench of 8 has cards of another size; a few steps, because its cards stop shrinking at 40 px
+  for (let i = 0; i < 4; i++) {
+    const over = Math.max(0, tb.getBoundingClientRect().bottom - innerHeight) - (sp ? Math.max(0, sp.offsetHeight - 6) : 0);
+    if (Math.abs(over) < 3) return;
+    t.style.setProperty('--ch', Math.max(38, Math.min(big.offsetHeight / 1.38 - over / 4.8 - 1, maxW, 112)) + 'px');
+  }
 }
 // how much the cards of the hand overlap, so that all of them fit in the width (at least a strip of each stays visible)
 function handOverlap(n) {
