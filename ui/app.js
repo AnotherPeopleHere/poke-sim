@@ -123,7 +123,7 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
   if (R.on) { toast('È una partita condivisa: tocca “Gioca da qui” per provare un’altra mossa', true); return false; }
   if (botTurn()) { toast('Aspetta: sta giocando il bot', true); return false; }
   const r = G.try(a);
-  if (!r.ok) { toast(r.error, true); return false; }
+  if (!r.ok) { toast(r.error, true); const q = S().pending; if (q && !ui.sheet) { if (q.type === 'choice') choiceSheet(); else if (q.type === 'promote') promoteSheet(); } return false; }   // refused because something is still to choose: show it
   save();
   if (!keepSheet) closeSheet();
   if (r.branched) toast('Nuovo ramo: la linea di prima resta nel registro');
@@ -678,7 +678,13 @@ function openSheet(html, name) {
   placeToast();
 }
 // the back button of the Android app asks this first: an open sheet (menu, log, choices…) closes, otherwise the page goes back
-window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { closeSheet(); return true; } return false; };
+window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } return false; };
+// closed by the player (✕, outside tap, Esc, Back). The choice asked by an effect cannot be closed: without it the game would look stuck
+function dismiss() {
+  if (ui.sheet === 'choice') return toast('Prima completa la scelta, oppure tocca “Torna indietro”', true);
+  closeSheet();
+  if (G && !R.on && S().pending && S().pending.type === 'choice') choiceSheet();
+}
 function closeSheet() { ui.sheet = null; placeToast(); const sh = $('#sheet'), bk = $('#sheetBack');
   if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
     closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
@@ -880,7 +886,7 @@ function choiceSheet() {
   const range = q.kind === 'spread' ? `${q.total} ${q.unit ? esc(q.unit) : 'segnalini'}` : q.kind === 'number' ? 'scegli un numero' : q.kind === 'option' ? (q.options[0] === 'si' ? 'sì o no' : 'scegli un attacco') : q.min === q.max ? `scegli ${q.min}` : q.min ? `da ${q.min} a ${q.max}` : `fino a ${q.max}`;
   openSheet(`<div class="ch-h">${img(card, 'ch-card')}<div><small>${esc(card.name)} · ${esc(s.players[q.player].name)}</small><b>${esc(say(q.prompt))}</b><span class="calc">${range}${q.zone === 'deck' ? ' · dal mazzo' : q.zone === 'discard' ? ' · dagli scarti' : ''}</span></div></div>
     ${body}
-    ${q.kind === 'number' || q.kind === 'option' ? '' : `<div class="row"><button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button></div>`}`, 'choice');
+    <div class="row ch-r">${G.line().past.length > 1 ? '<button type="button" class="btn" data-do="back">◀ Torna indietro</button>' : ''}${q.kind === 'number' || q.kind === 'option' ? '' : `<button type="button" class="btn p" data-do="choose" ${ok ? '' : 'disabled'}>${n ? `Conferma (${n})` : q.min ? 'Conferma' : 'Nessuna, continua'}</button>`}</div>`, 'choice');
 }
 function stadiumSheet() {
   const s = S(); if (!s.stadium) return;
@@ -1250,12 +1256,13 @@ function doAction(a) {
 document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('#zoom')) { $('#zoom').hidden = true; return; }
-  if (t.id === 'sheetBack') { if (ui.sheet === 'choice') return; return closeSheet(); }
+  if (t.closest('.sheet.closing')) return;   // more taps while the sheet slides away: the first one counted
+  if (t.id === 'sheetBack') return ui.sheet === 'choice' ? undefined : dismiss();
   const z = t.closest('[data-zoom]'); if (z) return zoom(db.get(z.dataset.zoom));
   const a = t.closest('[data-a]'); if (a) { const br = t.closest('[data-branch]'); if (!br) return doAction(JSON.parse(a.dataset.a)); }
   const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); return afterLog(); }
   const go = t.closest('[data-goto]'); if (go) { G.goto(+go.dataset.goto); save(); return afterLog(); }
-  if (t.closest('[data-close]')) return closeSheet();
+  if (t.closest('[data-close]')) return dismiss();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
   if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; if (allDecks().arch.length) ui.tab = 'arch'; } return renderStart(); }
@@ -1308,7 +1315,7 @@ document.addEventListener('click', e => {
   if (k === 'level') { ui.level = d.dataset.level; try { localStorage.setItem(LEVEL_KEY, ui.level); } catch (_) { } return renderStart(); }
   if (k === 'mode') { ui.mode = d.dataset.mode; try { localStorage.setItem(MODE, ui.mode); } catch (_) { } return renderStart(); }
   if (k === 'end') return act({ type: 'endTurn' });
-  if (k === 'back') { G.back(); if (meta.bot != null) while (G.line().past.length > 1 && botsMove()) G.back(); save(); return afterLog(); }
+  if (k === 'back') { if (ui.sheet === 'choice') closeSheet(); G.back(); if (meta.bot != null) while (G.line().past.length > 1 && botsMove()) G.back(); save(); return afterLog(); }
   if (k === 'fwd') { G.forward(); if (meta.bot != null) while (G.line().future.length && botsMove()) G.forward(); save(); return afterLog(); }
   if (k === 'toEnd') { G.toEnd(); save(); return afterLog(); }
   if (k === 'log') return logSheet();
@@ -1343,7 +1350,7 @@ document.addEventListener('input', e => {
   const ds = e.target.closest('[data-dsearch]'); if (ds) { const q = ds.value.trim().toLowerCase(); document.querySelectorAll('.dtile').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
   const sc = e.target.closest('[data-scrub]'); if (sc) { const line = G.line(); G.goto(line.all[+sc.value]); save(); if (ui.sheet !== 'log') return render(); render(); clearTimeout(sc._t); sc._t = setTimeout(() => { if (ui.sheet === 'log') logSheet(); }, 250); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#zoom').hidden = true; closeSheet(); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const z = $('#zoom'); if (!z.hidden) z.hidden = true; else if (ui.sheet) dismiss(); });
 
 /* ---------- start ---------- */
 (async () => {
