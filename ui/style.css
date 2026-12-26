@@ -186,7 +186,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pvb>b{font:800 17px var(--display);display:block}
 .pvb>small{color:var(--muted);font-size:11.5px;display:block}
 .txt{font-size:12px;color:var(--fg);margin-top:6px;white-space:pre-line}
-.lab{font:700 10.5px Inter;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px}
+.lab{font:700 10.5px Inter;color:color-mix(in srgb,var(--muted) 78%,var(--fg));text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .acts .full{grid-column:1/-1}
 .atk{display:flex;align-items:center;gap:8px;width:100%;padding:10px;border:1px solid var(--line);border-radius:12px;margin-top:6px;background:var(--sunk);text-align:left}
@@ -376,7 +376,7 @@ body{position:relative;isolation:isolate}
 
 /* automatic effects: the tag on a card and the choice panel */
 .autotag{display:inline-block;margin-top:4px;font:700 10.5px Inter;border-radius:99px;padding:2px 8px;background:var(--sunk);color:var(--muted);border:1px solid var(--line)}
-.autotag.on{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.autotag.on{background:color-mix(in srgb,var(--ok) 16%,transparent);color:color-mix(in srgb,var(--ok) 78%,var(--fg));border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .ch-h{display:flex;gap:12px;align-items:center;margin-bottom:12px}
 .ch-h .ch-card{width:52px;border-radius:4px;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.4)}
 .ch-h small{display:block;color:var(--muted);font-size:11.5px}
@@ -396,6 +396,7 @@ body{position:relative;isolation:isolate}
 /* ---------- the Stadium in play: in the middle, and a faint veil of its artwork on the board ---------- */
 .mid{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
 .mid > :last-child:not(.stad-chip){justify-self:end}
+.mid:not(:has(> .stad-chip)){grid-template-columns:auto minmax(0,1fr)}   /* no Stadium: the turn stays on one line */
 .mid.setup{display:flex}
 .stad-chip{display:flex;align-items:center;gap:8px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--sunk));
   border-radius:10px;padding:3px 10px 3px 4px;color:var(--fg);max-width:min(46vw,260px);box-shadow:0 2px 10px rgba(0,0,0,.35)}
@@ -453,7 +454,7 @@ body{position:relative;isolation:isolate}
 .vs-tr{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:0;color:var(--muted);font:600 10.5px Inter}
 .vs-tr img{width:92px;height:92px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
 .vs-slot.me .vs-tr img{transform:scaleX(-1)}
-.vs-tr i{font-style:normal;opacity:.75}
+.vs-tr i{font-style:normal}
 button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover img{transform:scaleX(-1) translateY(-2px)}
 @media (max-width:640px){
   .vs-slot,.vs-slot.opp{display:block}
@@ -471,6 +472,7 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .lvl-row b{display:block;font:800 14px var(--display)}
 .lvl-row small{display:block;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lvl-row span{min-width:0}
+.lvl-row button[aria-pressed="true"] small{color:color-mix(in srgb,var(--muted) 70%,var(--fg))}
 .lvl-row button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 @media (max-width:640px){
   .lvl-row button{flex-direction:column;text-align:center;gap:2px;padding:6px 4px 8px}
