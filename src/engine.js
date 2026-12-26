@@ -502,7 +502,7 @@ H.ready = (s, db, a, log) => {
 };
 
 function mustBeTurn(s, p) { if (s.phase !== 'play') no(s.phase === 'over' ? 'La partita è finita' : 'La partita non è ancora iniziata'); if (p !== s.current) no(`Ora è il turno di ${whoName(s, s.current)}`); }
-function noPending(s) { if (s.pending && s.pending.type === 'choice') no(`Prima completa l’effetto di ${s.effect ? s.effect.name : 'una carta'}: ${s.pending.prompt}`);
+function noPending(s) { if (s.pending && s.pending.type === 'choice') no(`Prima completa l’effetto di ${s.effect ? s.effect.name : 'una carta'}. ${s.pending.prompt}`);
   if (s.pending && s.pending.type === 'promote') no(`Prima ${s.pending.players.map(p => whoName(s, p)).join(' e ')} deve scegliere il nuovo Pokémon attivo`); }
 const mine = (s, a) => { const p = a.player ?? s.current; mustBeTurn(s, p); noPending(s); return p; };
 // main-phase actions: not after the attack (attacking ends the turn, rulebook p. 13)
