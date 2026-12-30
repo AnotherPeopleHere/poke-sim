@@ -759,3 +759,14 @@ body{position:relative;isolation:isolate}
 .dl-b{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));margin-top:14px;padding:10px 0 calc(12px + env(safe-area-inset-bottom));background:var(--panel)} .dl-b .btn{min-height:46px}
 .top-t[hidden]{display:none} .top-t .dgrid{padding-bottom:12px}
 .dtile[aria-busy],.dt-see[aria-busy]{opacity:.5}
+
+/* card, then target: the lifted card, the places where it can go, the bar at the bottom */
+.hand button{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.aiming .can img,.aiming .slot.can img.c{box-shadow:0 2px 6px rgba(0,0,0,.45)!important}
+.aim-d .half.bottom .slot[data-ref]:not(.aim-t){opacity:.5}
+.table .slot.aim-t{outline:3px solid var(--can);outline-offset:2px;border-radius:7px;cursor:pointer;animation:aimP 1.1s ease-in-out infinite}
+.table .slot.aim-t:empty{background:color-mix(in srgb,var(--can) 22%,transparent)}
+@keyframes aimP{50%{outline-color:color-mix(in srgb,var(--can) 45%,transparent);box-shadow:0 0 14px 4px color-mix(in srgb,var(--can) 55%,transparent)}}
+@media (prefers-reduced-motion:reduce){ .table .slot.aim-t{animation:none} }
+.aim-h{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);font-size:13px;line-height:20px;margin:-3px 0}
+.aiming .tb{justify-content:center} .aiming .tb .btn.lg{display:block;max-width:260px} .aiming .tb .btn.p{flex:1.3 1 auto;min-width:0;max-width:320px;overflow:hidden;text-overflow:ellipsis} .aiming .tb .btn.lg{min-width:70px;padding-left:6px;padding-right:6px}

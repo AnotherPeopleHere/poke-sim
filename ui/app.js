@@ -7,6 +7,7 @@ import { parseList, validateDeck, rowsToList } from '../src/deck.js';
 import { Game } from '../src/game.js';
 import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost, benchMax } from '../src/engine.js';
 import { PRESETS } from './presets.js';
+import { aimPlan, retreatPlan } from '../src/aim.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
@@ -646,7 +647,7 @@ function pilesDesk(s, p) {
 function mid(s) {
   if (s.phase === 'setup') { const sd = meta.setupSide || 0, P = s.players[sd];
     const extra = Math.max(0, s.players[1 - sd].mulligans - P.mulligans) - P.drawnExtra;
-    return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd || meta.bot != null ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base: va come attivo'}</span></div>
+    return `<div class="mid setup"><div><b>Preparazione · ${esc(nameOf(sd))}</b><span class="muted" style="font-size:11.5px;display:block">${P.active ? `panchina se vuoi, poi “${sd || meta.bot != null ? 'Pronti' : 'Fatto'}” in basso ↘` : 'tocca un Pokémon Base, poi il posto attivo'}</span></div>
       <div class="chk">${extra > 0 ? `<button type="button" class="btn small p" data-a='${esc(JSON.stringify({ type: 'mulliganDraw', player: sd, n: extra }))}'>+${extra} ${extra === 1 ? 'carta' : 'carte'} (mulligan avv.)</button>` : ''}
       <button type="button" class="btn small" data-do="whoFirst">${esc(say(`Inizia: ${s.players[s.first].name}`))}</button></div></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">${esc(overWhy(s))}</span></div>`;
@@ -784,6 +785,7 @@ function render() {
   fit(); fitStadium(); placeToast();
   if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
   if (meta.bot != null) scheduleBot();
+  if (aimOn()) aimShow(); else ui.aim = null;
   lightTable();
   if (s.phase === 'over' && atEnd) overSoon();
   const lp = $('.logpanel');
@@ -797,7 +799,7 @@ function openSheet(html, name) {
   placeToast();
 }
 // the back button of the Android app asks this first: an open sheet (menu, log, choices…) closes, otherwise the page goes back
-window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } if (replaying()) { replayEnd(); return true; } return false; };
+window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } if (aimOn()) { aimEnd(); return true; } if (replaying()) { replayEnd(); return true; } return false; };
 // closed by the player (✕, outside tap, Esc, Back). The choice asked by an effect cannot be closed: without it the game would look stuck
 function dismiss() {
   if (ui.sheet === 'choice') return toast('Prima completa la scelta, oppure tocca “Torna indietro”', true);
@@ -807,7 +809,7 @@ function dismiss() {
 function closeSheet() { ui.sheet = null; ui.more = null; placeToast(); const sh = $('#sheet'), bk = $('#sheetBack');
   if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
     closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
-  else { sh.hidden = true; bk.hidden = true; } document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }
+  else { sh.hidden = true; bk.hidden = true; } document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); if (aimOn()) aimShow(); }
 const autoTag = c => isTrainer(c) && ['Item', 'Supporter'].includes(trainerKind(c)) ? (AUTOMATIC.has(c.name) ? '<span class="autotag on">effetto automatico</span>' : '<span class="autotag">effetto da fare a mano</span>') : '';
 const pv = (c, sub, text) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small>${autoTag(c)}<div class="txt">${esc(text ?? cardText(c))}</div></div></div>`;
 // would the engine accept this action now? null = yes, otherwise the reason (in Italian)
@@ -883,7 +885,7 @@ const LIT = { g: null, at: -1, on: null, end: false, job: 0 };
 const anyMove = fill => { const no = new Set(); let ok = false; fill({ add(label, a) { if (ok) return; const k = JSON.stringify(a); if (no.has(k)) return; if (why(a)) no.add(k); else ok = true; } }); return ok; };
 function lightTable() {
   const s = S(), p = shownHand(s), job = ++LIT.job;
-  if (LIT.g === G && LIT.at === G.cursor) return lightShow();
+  if (LIT.g === G && LIT.at === G.cursor && LIT.p === p) return lightShow();
   if (R.on || s.pending || botTurn() || !(s.phase === 'setup' || s.phase === 'play' && s.current === p)) return;
   if (LIT.g === G && LIT.turn === s.turn && s.phase === 'play') lightShow();   // the lights of a moment ago, until the new ones are ready: no flicker
   const g = G, at = G.cursor, P = s.players[p], on = new Set(), same = new Map(), todo = []; let left = false;
@@ -902,7 +904,7 @@ function lightTable() {
     if (job !== LIT.job || G !== g || G.cursor !== at) return;
     for (const t0 = performance.now(); todo.length && performance.now() - t0 < 12;) todo.shift()();
     if (todo.length) return setTimeout(step, 0);
-    Object.assign(LIT, { g, at, on, turn: s.turn, end: s.phase === 'play' && !left }); lightShow();
+    Object.assign(LIT, { g, at, p, on, turn: s.turn, end: s.phase === 'play' && !left }); lightShow();
   };
   setTimeout(step, 30);
 }
@@ -910,6 +912,65 @@ function lightShow() {
   document.querySelectorAll('.table [data-k]').forEach(x => x.classList.toggle('can', LIT.on.has(x.dataset.k)));
   const e = $('.tb [data-do=end]'); if (e) e.classList.toggle('calm', !LIT.end);
 }
+
+/* card, then target: a tap on a card of the hand lifts it and lights up where it can go; the second tap plays it. The bar at
+   the bottom becomes “Annulla · Leggi · Gioca” (Gioca only for what has no target). A long press, or “Leggi”, opens the card.
+   The same for who comes in when the Active Pokémon retreats. It lasts until the position changes */
+const aimOn = () => !!ui.aim && !!G && ui.aim.g === G && ui.aim.at === G.cursor && !R.on && !replaying();
+function aimCard(p, iid) {
+  const s = S(), c = C(iid), moves = [];
+  aimEnd();
+  if (!R.on) handMoves(s, p, iid, { add(label, action) { if (!why(action)) moves.push({ label, action }); } });
+  if (!moves.length) { const b = $(`.hand [data-card="${iid}"]`); if (b) b.classList.add('sel'); return handSheet(p, iid); }   // nothing to do with it now: its text, and why
+  const plan = aimPlan(moves, !!s.players[p].active);
+  if (trainerKind(c) === 'Pokémon Tool') plan.hint = 'tocca a chi assegnarlo';
+  ui.aim = { g: G, at: G.cursor, p, iid, plan, name: c.name }; aimShow();
+}
+function aimRetreat(ref) {
+  const s = S(), slot = slotOf(s, ref), p = +ref[0]; closeSheet(); if (!slot) return;
+  const need = retreatCost(s, db, slot), pay = slot.energy.slice(0, need);
+  aimEnd(); ui.aim = { g: G, at: G.cursor, p, iid: null, name: 'Chi entra?', plan: { ...retreatPlan(p, s.players[p].bench.map((_, i) => ({ type: 'retreat', bench: i, energies: pay })).filter(a => !why(a))), hint: need ? `scarti ${need} ${need === 1 ? 'Energia' : 'Energie'}` : 'ritirata gratis' } };
+  aimShow();
+}
+function aimShow() {
+  const { plan, iid, name } = ui.aim, tb = $('.tb'), lab = $('.handlab'), T = $('.table'); if (!T) return;
+  T.classList.add('aiming'); T.classList.toggle('aim-d', !!(plan.bench || plan.spot || Object.keys(plan.slots).length));
+  T.querySelectorAll('.half.bottom .slot').forEach(x => x.classList.toggle('aim-t', x.dataset.ref ? !!plan.slots[x.dataset.ref] : x.closest('.bench') ? !!plan.bench : !!plan.spot));
+  T.querySelectorAll('.hand [data-card]').forEach(x => x.classList.toggle('sel', x.dataset.card === iid));
+  if (ui.aim.tb === tb) return;   // the bar is already there
+  ui.aim.tb = tb; ui.aim.old = [[...tb.childNodes], [...lab.childNodes]];
+  const free = [...plan.free.map(m => ({ label: m.label === 'Gioca lo Stadio' ? 'Gioca' : m.label, action: m.action })), ...(plan.free.length ? [] : plan.spot ? [{ label: 'Attivo', action: plan.spot }] : plan.bench ? [{ label: 'In panchina', action: plan.bench }] : [])];
+  tb.innerHTML = `<button type="button" class="btn lg" data-do="aimOff">Annulla</button>${iid ? '<button type="button" class="btn lg" data-do="aimRead">Leggi</button>' : ''}${free.map(m => B(m.label, m.action, 'p')).join('')}`;
+  lab.innerHTML = `<span class="aim-h" role="status"><b>${esc(name)}</b> · ${esc(plan.hint)}</span>`;
+}
+function aimEnd() {
+  const a = ui.aim; ui.aim = null; if (!a) return;
+  const T = $('.table'); if (!T) return;
+  T.classList.remove('aiming', 'aim-d'); T.querySelectorAll('.aim-t').forEach(x => x.classList.remove('aim-t')); T.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel'));
+  if (a.tb && a.tb.isConnected) { a.tb.replaceChildren(...a.old[0]); $('.handlab').replaceChildren(...a.old[1]); if (LIT.g === G && LIT.at === G.cursor) lightShow(); }
+}
+// the tap on the table while a card is lifted: true if it was for it
+function aimTap(t) {
+  if (!aimOn() || !t.closest('.table')) return false;
+  const { plan, iid } = ui.aim, x = t.closest('.aim-t');
+  if (x) {
+    const L = x.dataset.ref ? plan.slots[x.dataset.ref] : [{ action: plan.bench && x.closest('.bench') ? plan.bench : plan.spot }];
+    if (L.length === 1) { aimEnd(); doAction(L[0].action); return true; }
+    openSheet(`<div class="sh"><b>Quale mossa?</b></div><div class="acts">${L.map(m => B(m.label, m.action, 'p full')).join('')}</div>`, 'aim'); return true;
+  }
+  const c = t.closest('.hand [data-card]'); if (c && c.dataset.card === iid) { aimEnd(); return true; }   // the same card again: put it back
+  if (!t.closest('button,.tb,.handlab,.logpanel')) { aimEnd(); return true; }                            // the empty table
+  return false;   // another card, a Pokémon to look at, a pile: as always
+}
+// long press (or the right button of the mouse) on a card of the hand: read it
+const press = { t: 0, fired: false, x: 0, y: 0 };
+const cardOf = e => e.target.closest && e.target.closest('.hand [data-card]');
+function pressRead(c) { clearTimeout(press.t); if (replaying() || !c.isConnected || ui.sheet) return; press.fired = true; if (!aimOn() || ui.aim.iid !== c.dataset.card) aimEnd(); c.classList.add('sel'); handSheet(+c.dataset.owner, c.dataset.card); }
+document.addEventListener('pointerdown', e => { clearTimeout(press.t); press.fired = false; const c = cardOf(e); if (!c || e.button) return; press.x = e.clientX; press.y = e.clientY; press.t = setTimeout(() => pressRead(c), 450); }, true);
+document.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) clearTimeout(press.t); }, { capture: true, passive: true });
+['pointerup', 'pointercancel'].forEach(k => document.addEventListener(k, () => clearTimeout(press.t), true));
+document.addEventListener('contextmenu', e => { const c = cardOf(e); if (!c) return; e.preventDefault(); if (!press.fired) pressRead(c); });
+document.addEventListener('click', e => { if (!press.fired) return; press.fired = false; e.stopPropagation(); e.preventDefault(); }, true);   // the finger that lifts after a long press is not a tap
 
 // a card in the hand: what you can do with it now
 function handSheet(p, iid) {
@@ -939,15 +1000,6 @@ const moreBox = (key, title, what, html, open) => `<details class="more" data-mo
 document.addEventListener('toggle', e => { const d = e.target; if (!d.dataset || !d.dataset.more || !ui.sheet) return; ui.more = { ...ui.more, [d.dataset.more]: d.open }; }, true);
 // something to do by hand now: an attack that waits for its effects, a card without an automatic effect played this turn, or an Ability done by hand
 const handDue = t => { const s = S(); if (s.phase !== 'play') return false; return !!s.attacked || (ui.handAt && ui.handAt.g === G && ui.handAt.turn === s.turn) || t.abilities.some(a => !ABILITIES[`${t.name}|${a.name}`]); };
-// who comes in when the Active Pokémon retreats
-function retreatSheet(ref) {
-  const s = S(), slot = slotOf(s, ref), p = +ref[0]; if (!slot) return closeSheet();
-  const need = retreatCost(s, db, slot), pay = slot.energy.slice(0, need);
-  openSheet(`<div class="sh"><b>Chi entra al posto di ${esc(top(slot).name)}?</b><small>${need ? `scarti ${need} ${need === 1 ? 'Energia' : 'Energie'}` : 'ritirata gratis'}</small></div>
-    <div class="list">${s.players[p].bench.map((b, i) => { const a = { type: 'retreat', bench: i, energies: pay }; return why(a) ? '' : `<button type="button" class="li pick" data-a='${esc(JSON.stringify(a))}'>${img(top(b), '')}<span class="n"><b>${esc(top(b).name)}</b><small>panchina ${i + 1} · ${Math.max(0, hpOf(s, db, b) - b.damage)} PS${b.energy.length ? ` · ${b.energy.length === 1 ? '1 Energia' : b.energy.length + ' Energie'}` : ''}</small></span></button>`; }).join('')}</div>
-    <div class="row"><button type="button" class="btn" data-slot-back="${ref}">Indietro</button></div>`, 'retreat');
-}
-
 // a Pokémon in play
 function slotSheet(ref) {
   const s = S(), [p0, zone] = ref.split(':'), p = +p0, slot = slotOf(s, ref); if (!slot) return closeSheet();
@@ -1477,8 +1529,7 @@ document.addEventListener('click', e => {
   const a = t.closest('[data-a]'); if (a) { const br = t.closest('[data-branch]'); if (!br) return doAction(JSON.parse(a.dataset.a)); }
   const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); return afterLog(); }
   const go = t.closest('[data-goto]'); if (go) { G.goto(+go.dataset.goto); save(); return afterLog(); }
-  const rt = t.closest('[data-retreat]'); if (rt) return retreatSheet(rt.dataset.retreat);
-  const sb = t.closest('[data-slot-back]'); if (sb) return slotSheet(sb.dataset.slotBack);
+  const rt = t.closest('[data-retreat]'); if (rt) return aimRetreat(rt.dataset.retreat);
   if (t.closest('[data-close]')) return dismiss();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
@@ -1506,8 +1557,9 @@ document.addEventListener('click', e => {
     if (atk.text && !afx) toast(`Effetto di ${atk.name} (da fare a mano): ${atk.text}`);
     return;
   }
+  if (aimTap(t)) return;
   const ref = t.closest('[data-ref]'); if (ref) return slotSheet(ref.dataset.ref);
-  const card = t.closest('.hand [data-card]'); if (card) { card.classList.add('sel'); return handSheet(+card.dataset.owner, card.dataset.card); }
+  const card = t.closest('.hand [data-card]'); if (card) return aimCard(+card.dataset.owner, card.dataset.card);
   const zn = t.closest('[data-zone]'); if (zn) { const [p, zone] = zn.dataset.zone.split(':'); return zoneSheet(+p, zone); }
   if (t.closest('[data-stadium]')) return stadiumSheet();
   const se = t.closest('[data-search]'); if (se) return listSheet(+se.dataset.search, 'deck', { title: 'Cerca nel mazzo' });
@@ -1535,6 +1587,8 @@ document.addEventListener('click', e => {
   if (k === 'readyBot') { if (!S().players[1 - meta.bot].active) return toast('Prima scegli il tuo Pokémon attivo', true);
     if (!atEnd()) G.toEnd();
     const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
+  if (k === 'aimOff') return aimEnd();
+  if (k === 'aimRead') return handSheet(ui.aim.p, ui.aim.iid);
   if (k === 'replay') { ui.replay = { g: G, r: ui.recap, i: 0 }; return replayGo(0); }
   if (k === 'recapOff') { ui.recapOff = { g: G, at: G.cursor }; return d.closest('.recap').remove(); }
   if (k === 'replayNext') return replayGo(ui.replay.i + 1);
@@ -1589,7 +1643,7 @@ document.addEventListener('input', e => {
 // which tournaments are open, to find them again after looking at a list (while you search they all open by themselves)
 document.addEventListener('toggle', e => { const x = e.target; if (!x.classList || !x.classList.contains('top-t') || !x.isConnected) return; const q = document.querySelector('#sheet .dsearch');
   if (!q || !q.value.trim()) ui.topOpen[x.open ? 'add' : 'delete'](x.dataset.tour); }, true);
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const z = $('#zoom'); if (!z.hidden) z.hidden = true; else if (ui.sheet) dismiss(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const z = $('#zoom'); if (!z.hidden) z.hidden = true; else if (ui.sheet) dismiss(); else if (aimOn()) aimEnd(); });
 
 /* ---------- start ---------- */
 (async () => {
