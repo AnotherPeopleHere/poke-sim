@@ -770,3 +770,12 @@ body{position:relative;isolation:isolate}
 @media (prefers-reduced-motion:reduce){ .table .slot.aim-t{animation:none} }
 .aim-h{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);font-size:13px;line-height:20px;margin:-3px 0}
 .aiming .tb{justify-content:center} .aiming .tb .btn.lg{display:block;max-width:260px} .aiming .tb .btn.p{flex:1.3 1 auto;min-width:0;max-width:320px;overflow:hidden;text-overflow:ellipsis} .aiming .tb .btn.lg{min-width:70px;padding-left:6px;padding-right:6px}
+
+/* narrow phones: the names of the players and of the decks are never under the counters */
+.who > div:last-child{min-width:0}
+@media (max-width:400px){
+  .bar{gap:6px;padding-left:8px;padding-right:8px} .who{--av:38px;gap:6px}
+  .st{gap:3px} .st button{min-width:34px;padding:2px 4px}
+  .prz{display:grid;grid-template-columns:repeat(3,8px);gap:3px;padding:4px 0} .prz i{width:8px;height:11px}
+  .turnmark{padding:0;width:8px;height:8px;font-size:0;display:inline-block;vertical-align:2px}
+}
