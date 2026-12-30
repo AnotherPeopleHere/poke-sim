@@ -1,7 +1,7 @@
 // “card, then target”: where each move of a card is tapped
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimPlan, retreatPlan } from '../src/aim.js';
+import { aimPlan, retreatPlan, pickPlan, pickMove } from '../src/aim.js';
 const m = action => ({ label: 'x', action });
 
 test('Energia, evoluzioni e Oggetti Pokémon: un bersaglio per ogni Pokémon', () => {
@@ -24,4 +24,20 @@ test('Strumenti, Aiuto e Stadi non hanno un bersaglio', () => {
 });
 test('ritirata: un bersaglio per ogni Pokémon che può entrare', () => {
   assert.deepEqual(Object.keys(retreatPlan(1, [{ type: 'retreat', bench: 0 }, { type: 'retreat', bench: 2 }]).slots), ['1:bench:0', '1:bench:2']);
+});
+test('un effetto chiede un Pokémon: si tocca sul tavolo, il resto resta in un foglio', () => {
+  const boss = { type: 'choice', kind: 'slots', player: 0, options: ['1:bench:0', '1:bench:2'], min: 1, max: 1 }, n = () => 3;
+  const k = pickPlan(boss, n);
+  assert.deepEqual([k.refs, k.one], [['1:bench:0', '1:bench:2'], true]);
+  assert.deepEqual(pickMove(k, ['1:bench:2']), { type: 'choose', picks: ['1:bench:2'] });
+  assert.equal(pickPlan({ ...boss, max: 2 }, n).one, false); assert.equal(pickPlan({ ...boss, min: 0 }, n).one, false);
+  assert.equal(pickPlan(boss, n, p => p !== 0), null);   // the bot chooses by itself
+  for (const q of [null, { ...boss, options: [] }, { ...boss, kind: 'cards' }, { ...boss, kind: 'spread' }]) assert.equal(pickPlan(q, n), null);
+});
+test('dopo un KO: il nuovo attivo si tocca in panchina, uno alla volta se sono due', () => {
+  const q = { type: 'promote', players: [0, 1] }, n = p => p ? 1 : 2;
+  assert.deepEqual(pickPlan(q, n).refs, ['0:bench:0', '0:bench:1']);
+  const k = pickPlan(q, n, p => p === 1); assert.deepEqual([k.player, k.refs], [1, ['1:bench:0']]);
+  assert.deepEqual(pickMove(k, ['1:bench:0']), { type: 'promote', player: 1, bench: 0 });
+  assert.equal(pickPlan({ type: 'promote', players: [1] }, n, p => p === 0), null);
 });

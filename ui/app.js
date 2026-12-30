@@ -7,7 +7,7 @@ import { parseList, validateDeck, rowsToList } from '../src/deck.js';
 import { Game } from '../src/game.js';
 import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost, benchMax } from '../src/engine.js';
 import { PRESETS } from './presets.js';
-import { aimPlan, retreatPlan } from '../src/aim.js';
+import { aimPlan, retreatPlan, pickPlan, pickMove } from '../src/aim.js';
 import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
@@ -117,7 +117,7 @@ function toast(msg, err) {
 // screen, a sheet open, computer) it stays where the stylesheet puts it
 function placeToast() {
   const t = $('#toast'), bar = $('.half.bottom .bar'); if (t.hidden) return;
-  t.style.top = bar && !ui.sheet && innerWidth < 1100 ? Math.round(bar.getBoundingClientRect().bottom + 6) + 'px' : '';
+  t.style.top = bar && !ui.sheet && !$('.picking') && innerWidth < 1100 ? Math.round(bar.getBoundingClientRect().bottom + 6) + 'px' : '';
 }
 function save() { if (R.on) return; try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJSON(), meta, over: S().phase === 'over' })); } catch (e) { } }
 
@@ -127,6 +127,7 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
   if (botTurn()) { toast('Aspetta: sta giocando il bot', true); return false; }
   const r = G.try(a);
   if (!r.ok) { toast(r.error, true); const q = S().pending; if (q && !ui.sheet) { if (q.type === 'choice') choiceSheet(); else if (q.type === 'promote') promoteSheet(); } return false; }   // refused because something is still to choose: show it
+  ui.picks = ui.pickList = null;   // back to this choice later: nothing chosen yet
   save();
   if (!keepSheet) closeSheet();
   if (r.branched) toast('Nuovo ramo: la linea di prima resta nel registro');
@@ -652,7 +653,7 @@ function mid(s) {
       <button type="button" class="btn small" data-do="whoFirst">${esc(say(`Inizia: ${s.players[s.first].name}`))}</button></div></div>`; }
   if (s.phase === 'over') return `<div class="mid"><b>Partita finita</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">${esc(overWhy(s))}</span></div>`;
   if (s.attacked && s.again) return `<div class="mid"><b>Turno ${s.turn} · primo attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">Festival Lead: tocca il Pokémon attivo per attaccare di nuovo, oppure “Fine turno”</span></div>`;
-  if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
+  if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}${s.pending ? '' : `<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span>`}</div>`;
   const P = s.players[s.current], u = P.used;
   return `<div class="mid"><b>T<span class="t-long">urno </span>${s.turn} · ${isYou(nameOf(s.current)) ? '<span style="white-space:nowrap">tocca a te</span>' : 'tocca a ' + esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
@@ -786,6 +787,7 @@ function render() {
   if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
   if (meta.bot != null) scheduleBot();
   if (aimOn()) aimShow(); else ui.aim = null;
+  pickShow();
   lightTable();
   if (s.phase === 'over' && atEnd) overSoon();
   const lp = $('.logpanel');
@@ -799,10 +801,11 @@ function openSheet(html, name) {
   placeToast();
 }
 // the back button of the Android app asks this first: an open sheet (menu, log, choices…) closes, otherwise the page goes back
-window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } if (aimOn()) { aimEnd(); return true; } if (replaying()) { replayEnd(); return true; } return false; };
+window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } if (aimOn()) { aimEnd(); return true; } if (pickNow()) { toast('Prima scegli il Pokémon, oppure tocca “Indietro”', true); return true; } if (replaying()) { replayEnd(); return true; } return false; };
 // closed by the player (✕, outside tap, Esc, Back). The choice asked by an effect cannot be closed: without it the game would look stuck
 function dismiss() {
-  if (ui.sheet === 'choice') return toast('Prima completa la scelta, oppure tocca “Torna indietro”', true);
+  if (pickNow()) ui.pickList = null;   // from the list back to the table
+  else if (ui.sheet === 'choice') return toast('Prima completa la scelta, oppure tocca “Torna indietro”', true);
   closeSheet();
   if (G && !R.on && S().pending && S().pending.type === 'choice') choiceSheet();
 }
@@ -962,6 +965,28 @@ function aimTap(t) {
   if (!t.closest('button,.tb,.handlab,.logpanel')) { aimEnd(); return true; }                            // the empty table
   return false;   // another card, a Pokémon to look at, a pile: as always
 }
+/* a Pokémon asked by an effect, or the new Active Pokémon: tap it on the table. It is there as long as the game waits for the
+   answer (render draws it), and cannot be put down: “◀ Indietro” takes back the move. “Elenco” opens the list, with the HP */
+const pickNow = () => !G || R.on || replaying() || S().phase !== 'play' ? null : pickPlan(S().pending, p => S().players[p].bench.length, p => !isBot(p));
+const wantList = () => !!ui.pickList && ui.pickList.g === G && ui.pickList.at === G.cursor;
+function pickShow() {
+  const T = $('.table'), k = pickNow(); if (!T || !k) return;
+  freshPicks();
+  const s = S(), q = s.pending, n = ui.picks.size, who = nameOf(k.player), card = k.kind === 'choose' ? C(q.card) : null, ask = card ? say(q.prompt) : 'Scegli il nuovo Pokémon attivo';
+  T.classList.add('aiming', 'picking');
+  T.querySelectorAll('.slot[data-ref]').forEach(x => { const on = k.refs.includes(x.dataset.ref), sel = ui.picks.has(x.dataset.ref); x.classList.toggle('aim-t', on); x.classList.toggle('aim-s', sel); if (on && !k.one) x.setAttribute('aria-pressed', sel); });
+  $('.tb').innerHTML = `${G.line().past.length > 1 ? '<button type="button" class="btn lg" data-do="back">◀ Indietro</button>' : ''}<button type="button" class="btn lg" data-do="pickList">Elenco</button>${k.one ? '' : `<button type="button" class="btn p" data-do="choose" ${n >= k.min && n <= k.max ? '' : 'disabled'}>${n ? `Conferma (${n})` : k.min ? 'Conferma' : 'Nessuno'}</button>`}`;
+  let h = $('.pick-h'); if (!h) { h = document.createElement('div'); h.className = 'pick-h'; h.setAttribute('role', 'status'); $('.handwrap').append(h); }
+  h.innerHTML = `${card ? img(card, '') : ''}<div>${card || !isYou(who) ? `<small>${[card && esc(card.name), !isYou(who) && esc(who)].filter(Boolean).join(' · ')}</small>` : ''}<b>${esc(ask)}</b></div>${k.one ? '' : `<em>${n}/${k.max}</em>`}`;
+  placeToast();   // not over what is asked
+}
+// the tap on one of them
+function pickTap(t) {
+  const x = t.closest('.picking .aim-t'), k = x && pickNow(); if (!k) return false;
+  const r = x.dataset.ref; if (k.one) { doAction(pickMove(k, [r])); return true; }
+  if (ui.picks.has(r)) ui.picks.delete(r); else { if (k.max === 1) ui.picks.clear(); if (ui.picks.size < k.max) ui.picks.add(r); else toast(`Ne puoi scegliere ${k.max}: tocca uno di quelli scelti per cambiarlo`, true); }
+  pickShow(); return true;
+}
 // long press (or the right button of the mouse) on a card of the hand: read it
 const press = { t: 0, fired: false, x: 0, y: 0 };
 const cardOf = e => e.target.closest && e.target.closest('.hand [data-card]');
@@ -1107,6 +1132,7 @@ function firstSheet() {
 }
 function promoteSheet() {
   const s = S(); if (!s.pending || s.pending.players.every(isBot)) return;
+  if (!wantList()) return pickShow();
   const html = s.pending.players.filter(p => !isBot(p)).map(p => `<div class="sh"><b>${isYou(s.players[p].name) ? 'Scegli' : `${esc(s.players[p].name)}: scegli`} il nuovo Pokémon attivo</b></div><div class="list">${s.players[p].bench.map((b, i) =>
     `<div class="li">${img(top(b), '')}<div class="n"><b>${esc(top(b).name)}</b><small>${Math.max(0, hpOf(s, db, b) - b.damage)} PS rimasti</small></div><div class="bs">${B('Promuovi', { type: 'promote', player: p, bench: i }, 'p small')}</div></div>`).join('')}</div>`).join('');
   openSheet(html, 'promote');
@@ -1123,9 +1149,11 @@ function attachedGroups(s, q) {
       <span class="att-w${r.includes('active') ? ' act' : ''}">${r.includes('active') ? 'Attivo' : 'Panchina ' + (+r.split(':')[2] + 1)}</span></div>
       <div class="grid">${list.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)} su ${esc(t.name)} (${where(r)})">${img(C(i), '')}</button>`).join('')}</div></div>`; }).join('')}</div>`;
 }
+function freshPicks() { if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; } }
 function choiceSheet() {
   const s = S(), q = s.pending; if (!q || q.type !== 'choice' || isBot(q.player)) return;
-  if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; }
+  freshPicks();
+  if (pickNow() && !wantList()) return pickShow();
   if (q.kind === 'spread' && !Array.isArray(ui.spread)) ui.spread = [];
   const card = C(q.card), n = q.kind === 'spread' ? ui.spread.length : ui.picks.size, ok = q.kind === 'spread' ? n === q.total : n >= q.min && n <= q.max;
   const cnt = r => (ui.spread || []).filter(x => x === r).length;
@@ -1524,7 +1552,7 @@ document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('#zoom')) { $('#zoom').hidden = true; return; }
   if (t.closest('.sheet.closing')) return;   // more taps while the sheet slides away: the first one counted
-  if (t.id === 'sheetBack') return ui.sheet === 'choice' ? undefined : dismiss();
+  if (t.id === 'sheetBack') return ui.sheet === 'choice' && !pickNow() ? undefined : dismiss();
   const z = t.closest('[data-zoom]'); if (z) return zoom(db.get(z.dataset.zoom));
   const a = t.closest('[data-a]'); if (a) { const br = t.closest('[data-branch]'); if (!br) return doAction(JSON.parse(a.dataset.a)); }
   const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); return afterLog(); }
@@ -1557,7 +1585,7 @@ document.addEventListener('click', e => {
     if (atk.text && !afx) toast(`Effetto di ${atk.name} (da fare a mano): ${atk.text}`);
     return;
   }
-  if (aimTap(t)) return;
+  if (pickTap(t) || aimTap(t)) return;
   const ref = t.closest('[data-ref]'); if (ref) return slotSheet(ref.dataset.ref);
   const card = t.closest('.hand [data-card]'); if (card) return aimCard(+card.dataset.owner, card.dataset.card);
   const zn = t.closest('[data-zone]'); if (zn) { const [p, zone] = zn.dataset.zone.split(':'); return zoneSheet(+p, zone); }
@@ -1588,6 +1616,7 @@ document.addEventListener('click', e => {
     if (!atEnd()) G.toEnd();
     const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
   if (k === 'aimOff') return aimEnd();
+  if (k === 'pickList') { ui.pickList = { g: G, at: G.cursor }; return S().pending.type === 'promote' ? promoteSheet() : choiceSheet(); }
   if (k === 'aimRead') return handSheet(ui.aim.p, ui.aim.iid);
   if (k === 'replay') { ui.replay = { g: G, r: ui.recap, i: 0 }; return replayGo(0); }
   if (k === 'recapOff') { ui.recapOff = { g: G, at: G.cursor }; return d.closest('.recap').remove(); }

@@ -22,3 +22,14 @@ export function aimPlan(moves, hasActive = true) {
 }
 // the same for the retreat: who can come in from the Bench
 export const retreatPlan = (p, options) => ({ slots: Object.fromEntries(options.map(a => [`${p}:bench:${a.bench}`, [{ label: 'Entra', action: a }]])), bench: null, spot: null, free: [], hint: '' });
+// what the game is waiting for, when the answer is one or more Pokémon in play: an effect (“Boss's Orders”) or the new Active
+// Pokémon after a Knock Out. refs: the Pokémon to tap; one: the first tap is the answer, otherwise tap them and confirm.
+// null for everything else (cards, numbers, counters to share out…), which stays in a sheet. mine(p): this player answers here
+export function pickPlan(q, benchOf, mine = () => true) {
+  if (!q) return null;
+  if (q.type === 'promote') { const p = q.players.find(mine); return p == null ? null : { kind: 'promote', player: p, refs: Array.from({ length: benchOf(p) }, (_, i) => `${p}:bench:${i}`), min: 1, max: 1, one: true }; }
+  if (q.type !== 'choice' || q.kind !== 'slots' || !q.options.length || !mine(q.player)) return null;
+  return { kind: 'choose', player: q.player, refs: q.options, min: q.min, max: q.max, one: q.min === 1 && q.max === 1 };
+}
+// the move for the Pokémon chosen
+export const pickMove = (plan, picks) => plan.kind === 'promote' ? { type: 'promote', player: plan.player, bench: +picks[0].split(':')[2] } : { type: 'choose', picks: [...picks] };
