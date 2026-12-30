@@ -11,6 +11,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
+import { turnRecap } from '../src/recap.js';
 import { say, one, nCards, pileOf, winText, reasonText, isYou, choiceLine } from '../src/words.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
 import { whoAmI, shareGame, loadShared, deleteShared, commentsOf, addComment, deleteComment } from './shared.js';
@@ -691,7 +692,9 @@ function render() {
   const before = snapshot();
   const s = S(), hp = shownHand(s), H = s.players[hp].hand, line = G.line(), atEnd = !line.future.length;
   const idx = line.past.length - 1, total = line.all.length - 1;
-  const main = R.on ? `<button type="button" class="btn p" data-do="playHere">Gioca da qui</button>`
+  const rep = replaying(), last = rep && ui.replay.i === ui.replay.r.ids.length - 1, recap = recapHtml();
+  if (recap) { clearTimeout(toast.t); $('#toast').hidden = true; }   // it already says it
+  const main = rep ? `<button type="button" class="btn p" data-do="replayNext">${last ? 'Tocca a me' : 'Avanti ▶'}</button>` : R.on ? `<button type="button" class="btn p" data-do="playHere">Gioca da qui</button>`
     : meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
     : botTurn() ? `<button type="button" class="btn p botbusy" disabled><span class="dots"><i></i><i></i><i></i></span> Gioca il bot</button>`
     : s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
@@ -705,15 +708,15 @@ function render() {
   const st = s.stadium ? C(s.stadium.card) : null, stBg = st ? `<div class="stadium-bg${ui.lastStadium !== st.id ? ' new' : ''}" aria-hidden="true"><img class="stadium-art" src="${esc(st.imageBig || st.image)}" alt=""></div>` : '';
   ui.lastStadium = st ? st.id : null;
   $('#app').innerHTML = `<div class="table"><div class="board">${stBg}
-    ${R.on ? sharedBanner() : atEnd ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}.<span class="more"> Una mossa nuova da qui apre un ramo: la linea di prima resta.</span></span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
+    ${R.on ? sharedBanner() : atEnd || rep ? '' : `<div class="banner"><span>Stai rivedendo la mossa <b>${idx}</b> di ${total}.<span class="more"> Una mossa nuova da qui apre un ramo: la linea di prima resta.</span></span><button type="button" class="btn small" data-do="toEnd">Torna all’ultima</button></div>`}
     ${s.phase === 'over' ? `<div class="over">${s.winner == null ? `<b>Pareggio</b> · ${esc(s.reason)}` : `<b>${esc(winText(s.players[s.winner].name))}</b> · ${esc(overWhy(s))}`}</div>` : ''}
     <div class="field-all${turned ? ' turned' : ''}">${half(1 - hp, true)}${mid(s)}${half(hp, false)}</div>
     <div class="spacer"></div>
-    <div class="handwrap"><div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me-t)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">${esc(nameOf(hp))}</b>`} · ${nCards(H.length)}</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
+    <div class="handwrap">${recap}<div class="handlab"><span>${meta.bot != null ? '<b style="color:var(--me-t)">La tua mano</b>' : isYou(nameOf(hp)) ? `<b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">La tua mano</b>` : `Mano di <b style="color:${hp ? 'var(--opp-t)' : 'var(--me-t)'}">${esc(nameOf(hp))}</b>`} · ${nCards(H.length)}</span>${s.phase === 'setup' && (meta.setupSide || 0) === 1 ? `<button type="button" class="linkbtn" data-do="setupBack">◀ torna alla preparazione di ${esc(nameOf(0))}</button>` : ''}</div>
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}" data-k="h${iid}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
-    <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
+    <div class="tb"><button type="button" class="btn" data-do="${rep ? 'replayPrev' : 'back'}" aria-label="Mossa precedente" ${(rep ? ui.replay.i > 0 : line.past.length > 1) ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
-      ${atEnd ? '' : '<button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva">▶</button>'}
+      ${atEnd || rep ? '' : '<button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva">▶</button>'}
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
   fit(); fitStadium(); placeToast();
@@ -732,7 +735,7 @@ function openSheet(html, name) {
   placeToast();
 }
 // the back button of the Android app asks this first: an open sheet (menu, log, choices…) closes, otherwise the page goes back
-window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } return false; };
+window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } if (replaying()) { replayEnd(); return true; } return false; };
 // closed by the player (✕, outside tap, Esc, Back). The choice asked by an effect cannot be closed: without it the game would look stuck
 function dismiss() {
   if (ui.sheet === 'choice') return toast('Prima completa la scelta, oppure tocca “Torna indietro”', true);
@@ -782,6 +785,34 @@ function handMoves(s, p, iid, out) {
     }
   }
 }
+/* the turn of the bot in short, when yours begins: above your hand until the first touch anywhere. “Rivedi” goes through
+   that turn one move at a time (ui.replay), then comes back here */
+const replaying = () => !!ui.replay && ui.replay.g === G;
+function recapHtml() {
+  if (replaying()) {
+    const { r, i } = ui.replay, n = G.nodes[r.ids[i]];
+    return `<div class="recap"><div class="rc-h"><b>Mossa ${i + 1} di ${r.ids.length}</b><button type="button" class="btn small" data-do="replayEnd">Chiudi</button></div><p>${logLines(moveLog(n)) || 'Sceglie'}</p></div>`;
+  }
+  if (R.on || meta.bot == null || !atEnd() || S().pending || (ui.recapOff && ui.recapOff.g === G && ui.recapOff.at === G.cursor)) return '';
+  const r = turnRecap(G, 1 - meta.bot, iid => C(iid).name); if (!r) return '';
+  ui.recap = r;
+  const and = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1], prize = n => `${n} ${n === 1 ? 'premio' : 'premi'}`;
+  const head = r.attacks.map(a => `<b>${esc(a.by)}</b> usa ${esc(a.name)}${a.dmg ? `: ${a.dmg} danni a ${esc(a.to)}` : ''}${a.ko ? `, <b class="rc-ko">KO</b> e prende ${prize(a.prizes)}` : ''}`);
+  const more = [...r.other.map(o => `${o.dmg} danni a ${esc(o.name)}`), ...r.kos.map(k => `<b class="rc-ko">KO</b> ${k.mine ? 'il tuo' : 'il suo'} ${esc(k.name)}: ${k.mine ? 'prende' : 'prendi'} ${prize(k.prizes)}`)];
+  const field = [r.bench.length ? `in panchina ${esc(and(r.bench))}` : '', r.evolve.length ? `evolve in ${esc(and(r.evolve))}` : '', r.energy.length ? `Energia a ${esc(and(r.energy))}` : ''].filter(Boolean).join(' · ');
+  const cards = r.cards.length > 5 ? [...r.cards.slice(0, 4), `altre ${r.cards.length - 4}`] : r.cards;
+  const rest = [cards.length ? `gioca ${esc(and(cards))}` : '', field].filter(Boolean).join(' · ');
+  return `<div class="recap" role="status"><div class="rc-h"><b>Turno di ${esc(r.name)}</b><button type="button" class="btn small" data-do="replay">Rivedi</button><button type="button" class="btn small rc-x" data-do="recapOff" aria-label="Chiudi il riassunto">✕</button></div>
+    <p>${head.length ? head.join('<br>') : 'Non attacca'}${more.length ? `<br>${more.join(' · ')}` : ''}</p>${r.notes.map(l => `<p class="rc-n">${esc(say(l))}</p>`).join('')}
+    ${rest ? `<p>${rest.charAt(0).toUpperCase() + rest.slice(1)}</p>` : ''}</div>`;
+}
+// the first touch outside closes it (and does what it would do anyway)
+document.addEventListener('click', e => { const x = document.querySelector('.recap'); if (!x || !G) return;
+  if (replaying()) { if (e.target.closest('.table') && !e.target.closest('.recap,.tb,.logpanel')) { e.stopPropagation(); e.preventDefault(); } return; }   // only looking: nothing on the table can be played
+  if (!e.target.closest('.recap')) { ui.recapOff = { g: G, at: G.cursor }; x.remove(); } }, true);
+function replayGo(i) { const { r } = ui.replay; if (i >= r.ids.length) return replayEnd(); ui.replay.i = Math.max(0, i); G.goto(r.ids[ui.replay.i]); render(); }
+function replayEnd() { const { r } = ui.replay; ui.replay = null; G.goto(r.end); render(); }
+
 /* what can be played now: a green light on the cards of the hand and on the Pokémon with an attack or an Ability ready,
    and “Fine turno” in yellow only when nothing is left to do (not advice: only “no other moves”). It tries the moves
    with the engine after the table has been drawn, a little at a time, and remembers the result of the position */
@@ -1437,6 +1468,12 @@ document.addEventListener('click', e => {
   if (k === 'readyBot') { if (!S().players[1 - meta.bot].active) return toast('Prima scegli il tuo Pokémon attivo', true);
     if (!atEnd()) G.toEnd();
     const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
+  if (k === 'replay') { ui.replay = { g: G, r: ui.recap, i: 0 }; return replayGo(0); }
+  if (k === 'recapOff') { ui.recapOff = { g: G, at: G.cursor }; return d.closest('.recap').remove(); }
+  if (k === 'replayNext') return replayGo(ui.replay.i + 1);
+  if (k === 'replayPrev') return replayGo(ui.replay.i - 1);
+  if (k === 'replayEnd') return replayEnd();
+  if (replaying()) replayEnd();   // the log, the menu…: back to now first
   if (k === 'surprise') return surprise();
   if (k === 'over') return overSheet();
   if (k === 'rematch') return rematch();
