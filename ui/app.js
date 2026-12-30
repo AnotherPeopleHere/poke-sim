@@ -513,7 +513,7 @@ function stadiumChip(s) {
   if (!s.stadium) return '';
   const c = C(s.stadium.card);
   const can = STADIUM_USES[c.name] && s.phase === 'play' && !s.pending && !why({ type: 'useStadium' });   // it can be used now: say so on the chip
-  return `<button type="button" class="stad-chip${can ? ' can' : ''}" data-stadium="1" title="${esc(c.name)} · ${isYou(s.players[s.stadium.owner].name) ? 'tuo' : 'di ' + esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>${can ? 'Stadio · tocca per usarlo' : 'Stadio'}</small><b>${esc(c.name)}</b></span></button>`;
+  return `<button type="button" class="stad-chip${can ? ' can' : ''}" data-stadium="1" title="${esc(c.name)} · ${isYou(s.players[s.stadium.owner].name) ? 'tuo' : 'di ' + esc(s.players[s.stadium.owner].name)}"><span class="stad-img">${img(c, '')}</span><span class="stad-n"><small>${can ? '<span class="t-long">Stadio · tocca per usarlo</span><span class="t-short">Usalo</span>' : 'Stadio'}</small><b>${esc(c.name)}</b></span></button>`;
 }
 // computer: the prizes as face-down cards on the left, deck and discard pile on the right
 const back = (extra = '') => `<span class="back"${extra}><i></i></span>`;
@@ -538,7 +538,7 @@ function mid(s) {
   if (s.attacked && s.again) return `<div class="mid"><b>Turno ${s.turn} · primo attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">Festival Lead: tocca il Pokémon attivo per attaccare di nuovo, oppure “Fine turno”</span></div>`;
   if (s.attacked) return `<div class="mid"><b>Turno ${s.turn} · attacco fatto</b>${stadiumChip(s)}<span class="muted" style="font-size:11.5px">fai gli effetti dell’attacco (danni, segnalini, carte), poi “Fine turno”</span></div>`;
   const P = s.players[s.current], u = P.used;
-  return `<div class="mid"><b>Turno ${s.turn} · ${isYou(nameOf(s.current)) ? '<span style="white-space:nowrap">tocca a te</span>' : 'tocca a ' + esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
+  return `<div class="mid"><b>T<span class="t-long">urno </span>${s.turn} · ${isYou(nameOf(s.current)) ? '<span style="white-space:nowrap">tocca a te</span>' : 'tocca a ' + esc(nameOf(s.current))}</b>${stadiumChip(s)}<div class="chk"><span class="${u.energy ? 'ok' : ''}">Energia${u.energy ? ' ✓' : ''}</span><span class="${u.supporter ? 'ok' : ''}">Aiuto${u.supporter ? ' ✓' : ''}</span><span class="${u.retreat ? 'ok' : ''}">Ritirata${u.retreat ? ' ✓' : ''}</span></div></div>`;
 }
 // the Stadium as the background of the board: only its artwork (the top part of the card, without name and text), scaled
 // so that it covers the whole board and centred on the picture
@@ -876,7 +876,7 @@ function choiceSheet() {
        <p class="calc">${n} di ${q.total} ${q.unit ? esc(q.unit) + ' assegnate' : 'segnalini messi'}</p>`
     : q.kind === 'slots'
     ? `<div class="list">${q.options.map(r => { const sl = slotOf(s, r), t = top(sl);
-        return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length} Energie` : ''}</small></span></button>`; }).join('')}</div>`
+        return `<button type="button" class="li pick" data-pk="${r}" aria-pressed="${ui.picks.has(r)}">${img(t, '')}<span class="n"><b>${esc(t.name)}</b><small>${where(r)} · ${Math.max(0, hpOf(s, db, sl) - sl.damage)} PS${sl.energy.length ? ` · ${sl.energy.length === 1 ? '1 Energia' : sl.energy.length + ' Energie'}` : ''}</small></span></button>`; }).join('')}</div>`
     : q.options.length && q.zone === 'attached' ? attachedGroups(s, q)
     : q.options.length && q.shown ? `<p class="calc">${q.zone === 'hand' ? 'La mano dell’avversario' : 'Le carte guardate'} (${q.shown.length}): tocca quelle che puoi scegliere</p><div class="grid">${q.shown.map(i => q.options.includes(i)
         ? `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)}">${img(C(i), '')}</button>`
