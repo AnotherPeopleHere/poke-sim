@@ -379,7 +379,7 @@ function renderStart() {
     return `<div class="dk ${p ? 'opp' : 'me'}"><span class="dk-lab">${p ? (bot ? `Contro ${esc(levelOf(ui.level)[3])}, il bot` : 'Il mazzo avversario · Rosso') : bot ? 'Il tuo mazzo' : 'Il tuo mazzo · Blu'}</span>
       <button type="button" class="dk-row" data-side="${p}"><span class="dk-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) : ''}</span>
       <span class="dk-n"><b>${esc(d ? d.name : 'Scegli un mazzo')}</b>${prob ? `<small class="bad">${esc(prob)}</small>` : `<small>${esc(d ? d.kind === 'pr' ? 'da Poke Report' : d.sub : '')}</small>`}</span><span class="dk-chg">Cambia</span></button>
-      ${n ? `<button type="button" class="vs-notes" data-do="deckNotes" data-deck="${esc(d.name)}">✎ ${n} ${n === 1 ? 'nota' : 'note'}</button>` : ''}</div>`;
+      <span class="dk-x">${d && d.cards.length ? `<button type="button" class="dk-see" data-seeside="${p}">${CARDS_IC}Vedi la lista</button>` : ''}${n ? `<button type="button" class="vs-notes" data-do="deckNotes" data-deck="${esc(d.name)}">✎ ${n} ${n === 1 ? 'nota' : 'note'}</button>` : ''}</span></div>`;
   };
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
@@ -390,12 +390,37 @@ function renderStart() {
     <button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Gioca</button>
     <div class="st-alt"><button type="button" class="btn" data-do="surprise">Mazzo a sorpresa</button><button type="button" class="btn" data-do="mode" data-mode="${bot ? 'two' : 'bot'}">${bot ? 'Gioco entrambi i lati' : 'Gioco contro il bot'}</button></div></div>`;
 }
+/* the list of a deck as pictures: how many of each card, in the order of a printed list. From the list of the decks it goes
+   back to where you were (same tab, same search, same point) */
+const CARDS_IC = '<svg class="ic-cards" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="11" height="14" rx="2"/><path d="M8.5 6V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/></svg>';
+const KIND_ORDER = ['Supporter', 'Item', 'Pokémon Tool', 'Stadium'];
+function deckView(d, side, use) {
+  const sh = $('#sheet'), q = sh.querySelector('.dsearch'), back = ui.sheet === 'decks' ? { top: sh.scrollTop, q: q ? q.value : '' } : null;
+  const n = new Map(); d.cards.forEach(id => n.set(id, (n.get(id) || 0) + 1));
+  const L = [...n].map(([id, k]) => [db.get(id), k]).filter(([c]) => c);
+  const kind = c => { const i = KIND_ORDER.indexOf(trainerKind(c)); return i < 0 ? 9 : i; };
+  const parts = [['Pokémon', L.filter(([c]) => isPokemon(c))], ['Allenatori', L.filter(([c]) => isTrainer(c)).sort((a, b) => kind(a[0]) - kind(b[0]))], ['Energie', L.filter(([c]) => isEnergy(c))]].filter(([, x]) => x.length);
+  const prob = problemsOf(d);
+  ui.view = { side, use, back };
+  openSheet(`<div class="sh"><b>${esc(d.name)}</b><small>${esc(d.kind === 'pr' ? 'da Poke Report' : d.sub || '')}</small></div>
+    ${d.from ? `<p class="calc" style="margin:-2px 0 0">${esc(d.from.charAt(0).toUpperCase() + d.from.slice(1))}</p>` : ''}${prob ? `<p class="calc why">${esc(prob)}</p>` : ''}
+    <p class="dl-k">${parts.map(([l, x]) => `<b>${x.reduce((a, [, k]) => a + k, 0)}</b> ${l}`).join(' · ')}</p>
+    <div class="dl">${parts.flatMap(([, x]) => x).map(([c, k]) => `<button type="button" data-zoom="${esc(c.id)}" aria-label="${k} ${esc(c.name)}">${c.image ? img(c, '') : `<span class="dl-n">${esc(c.name)}</span>`}<em>${k}</em></button>`).join('')}</div>
+    <div class="row dl-b">${back ? '<button type="button" class="btn" data-do="viewBack">Indietro</button>' : ''}${use && !prob ? `<button type="button" class="btn p" data-do="viewUse">${side ? 'Gioca contro questo' : 'Usa questo mazzo'}</button>` : ''}${!back ? '<button type="button" class="btn" data-close="1">Chiudi</button>' : ''}</div>`, 'decklist');
+  sh.scrollTop = 0;
+}
+function viewBack() {
+  const { side, back } = ui.view; deckSheet(side); const q = document.querySelector('#sheet .dsearch');
+  if (q && back.q) { q.value = back.q; q.dispatchEvent(new Event('input', { bubbles: true })); }
+  $('#sheet').scrollTop = back.top;
+}
+
 // the list of the decks, for one side
 function deckSheet(p) {
   const A = allDecks(), side = ui.side = p;
-  const tile = (d, attrs) => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && (d.kind === 'paste' ? ui.paste[side] === d.text : ui.pick[side].id === d.id);
-    return `<button type="button" class="dtile" ${attrs || `data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}"`} data-q="${esc(d.name.toLowerCase())}" aria-pressed="${!!on}">
-      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b>${side === 1 && ui.mode === 'bot' ? planTag(d) : ''}<small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
+  const tile = (d, attrs, see = `data-see="${d.kind}" data-id="${esc(d.id)}"`) => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && (d.kind === 'paste' ? ui.paste[side] === d.text : ui.pick[side].id === d.id);
+    return `<div class="dt-w"><button type="button" class="dtile" ${attrs || `data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}"`} data-q="${esc(d.name.toLowerCase())}" aria-pressed="${!!on}">
+      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b>${side === 1 && ui.mode === 'bot' ? planTag(d) : ''}<small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button><button type="button" class="dt-see" ${see} aria-label="Vedi la lista di ${esc(d.name)}" title="Vedi la lista">${CARDS_IC}</button></div>`; };
   const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
   if (!tabs.some(([k]) => k === ui.tab)) ui.tab = tabs[0][0];
   const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
@@ -407,7 +432,7 @@ function deckSheet(p) {
        ${ui.tab === 'arch' ? '<p class="calc" style="margin:-2px 0 10px">Per ogni archetipo, la lista vera più vicina a quella media dei tornei online (aggiornata ogni giorno).</p>' : ''}
        <div class="dgrid">${listOf.map(d => tile(d)).join('')}</div>`;
   openSheet(`<div class="sh"><b>${side ? 'Il mazzo avversario' : 'Il tuo mazzo'}</b></div>
-    ${rec.length ? `<div class="lab">Usati di recente</div><div class="dgrid">${rec.map(([d, i, x]) => tile({ ...d, text: x.text }, `data-recent="${i}"`)).join('')}</div><div class="lab">Tutti i mazzi</div>` : ''}
+    ${rec.length ? `<div class="lab">Usati di recente</div><div class="dgrid">${rec.map(([d, i, x]) => tile({ ...d, text: x.text }, `data-recent="${i}"`, `data-seerecent="${i}"`)).join('')}</div><div class="lab">Tutti i mazzi</div>` : ''}
     <div class="pk-h"><div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div><div class="pk-l">${list}</div>`, 'decks');
   if (ui.fade) { ui.fade = false; window.fadeIn && window.fadeIn(document.querySelector('#sheet .pk-l')); }
 }
@@ -1421,6 +1446,9 @@ document.addEventListener('click', e => {
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
   if (pk) { ui.pick[+pk.dataset.pick] = { kind: pk.dataset.kind, id: pk.dataset.id }; keepDecks(); closeSheet(); return renderStart(); }
+  const ss = t.closest('[data-seeside]'); if (ss) return deckView(pickedDeck(+ss.dataset.seeside), +ss.dataset.seeside);
+  const sr = t.closest('[data-seerecent]'); if (sr) { const x = kept.recent[+sr.dataset.seerecent]; return deckView(recentDeck(x), ui.side, () => useDeck(ui.side, x)); }
+  const sv = t.closest('[data-see]'); if (sv) { const A = allDecks(), x = { kind: sv.dataset.see, id: sv.dataset.id }; return deckView([...A.mine, ...A.arch, ...A.pre].find(d => d.kind === x.kind && d.id === x.id), ui.side, () => { ui.pick[ui.side] = x; }); }
   const rc = t.closest('[data-recent]'); if (rc) { useDeck(ui.side, kept.recent[+rc.dataset.recent]); keepDecks(); closeSheet(); return renderStart(); }
   const sd = t.closest('[data-side]'); if (sd) { const p = +sd.dataset.side, A = allDecks(); ui.tab = p && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return deckSheet(p); }
   const trp = t.closest('[data-trainer]'); if (trp) return trainerSheet(+trp.dataset.trainer);
@@ -1474,6 +1502,8 @@ document.addEventListener('click', e => {
   if (k === 'replayPrev') return replayGo(ui.replay.i - 1);
   if (k === 'replayEnd') return replayEnd();
   if (replaying()) replayEnd();   // the log, the menu…: back to now first
+  if (k === 'viewBack') return viewBack();
+  if (k === 'viewUse') { ui.view.use(); keepDecks(); closeSheet(); return renderStart(); }
   if (k === 'surprise') return surprise();
   if (k === 'over') return overSheet();
   if (k === 'rematch') return rematch();
