@@ -445,7 +445,7 @@ function guideSteps() {
     ['.dk.me', 'Il tuo mazzo', 'Ritrovi l’ultimo che hai usato. Toccalo per cambiarlo: i mazzi giocati di recente, i tuoi di Poke Report, gli archetipi del meta, le liste famose oppure una lista incollata da Pokémon TCG Live.'],
     ['.dk.opp', bot ? 'Il mazzo del bot' : 'Il mazzo avversario', bot ? 'Il mazzo contro cui giochi. Il bot conosce il tuo archetipo, come nel giorno 2 di un torneo, ma non vede la tua mano.' : 'Toccalo per scegliere il mazzo contro cui giocare.'],
     ['.lvl', 'La difficoltà del bot', 'Base gioca semplice, Intermedio pensa a volte qualche mossa in più, Avanzato valuta ogni mossa prima di farla. Gli allenatori cambiano con la regione che scegli nel profilo di Poke Report.'],
-    ['.start .go', 'Gioca', 'Parte la partita, con lancio della moneta e mano iniziale. Servono due mazzi da 60 carte.'],
+    ['.start .go', 'Gioca', 'Parte la partita, con lancio della moneta e mano iniziale. In partita il bordo verde indica ciò che puoi usare adesso, e “Fine turno” diventa giallo quando non hai altre mosse.'],
     ['[data-do=surprise]', 'Mazzo a sorpresa', 'Sceglie un avversario dal meta: i mazzi più giocati escono più spesso. Toccalo di nuovo per cambiarlo.'],
     ['.st-alt [data-do=mode]', bot ? 'Gioco entrambi i lati' : 'Gioco contro il bot', bot ? 'Muovi tu tutti e due i mazzi, per provare sequenze e combo.' : 'L’altro mazzo gioca da solo, senza vedere la tua mano.'],
     ['.resume', 'Riprendi', 'La partita lasciata a metà resta salvata sul telefono: riprendila da dove eri rimasto.'],
@@ -695,7 +695,7 @@ function render() {
     : meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
     : botTurn() ? `<button type="button" class="btn p botbusy" disabled><span class="dots"><i></i><i></i><i></i></span> Gioca il bot</button>`
     : s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
-    : s.phase === 'over' ? `<button type="button" class="btn p" data-do="over">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
+    : s.phase === 'over' ? `<button type="button" class="btn p" data-do="over">Nuova partita</button>` : `<button type="button" class="btn p calm" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
     ? `<section class="half top" data-p="${p}">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p)}</div>${pilesDesk(s, p)}</div></section>`
@@ -713,12 +713,13 @@ function render() {
       <div class="hand" style="--ov:${handOverlap(H.length)}px">${H.length ? H.map(iid => `<button type="button" data-card="${iid}" data-owner="${hp}" data-k="h${iid}">${img(C(iid), '')}</button>`).join('') : '<span class="empty">Nessuna carta in mano</span>'}</div></div>
     <div class="tb"><button type="button" class="btn" data-do="back" aria-label="Mossa precedente" ${line.past.length > 1 ? '' : 'disabled'}>◀</button>
       <button type="button" class="btn lg mob" data-do="log">Registro <em>${total}</em></button><span class="lg desk"></span>
-      <button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva" ${atEnd ? 'disabled' : ''}>▶</button>
+      ${atEnd ? '' : '<button type="button" class="btn" data-do="fwd" aria-label="Mossa successiva">▶</button>'}
       <button type="button" class="btn" data-do="menu" aria-label="Altro">⋯</button>${main}</div></div>
     <aside class="logpanel">${logHtml()}</aside></div>`;
   fit(); fitStadium(); placeToast();
   if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
   if (meta.bot != null) scheduleBot();
+  lightTable();
   if (s.phase === 'over' && atEnd) overSoon();
   const lp = $('.logpanel');
   if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
@@ -754,9 +755,9 @@ function offers() {
 }
 const B = (label, action, cls = '') => `<button type="button" class="btn ${cls}" data-a='${esc(JSON.stringify(action))}'>${label}</button>`;
 
-// a card in the hand: what you can do with it now
-function handSheet(p, iid) {
-  const s = S(), c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p, out = offers();
+// everything a card in the hand could do now, as add(label, action, class): used by its sheet and by the light on the cards
+function handMoves(s, p, iid, out) {
+  const c = C(iid), P = s.players[p], mineTurn = s.phase === 'play' && s.current === p;
   const own = refsOf(s, p);
   if (s.phase === 'setup' && isBasic(c)) {
     if (!P.active) out.add('Pokémon attivo', { type: 'setActive', player: p, card: iid }, 'p full');
@@ -780,6 +781,47 @@ function handSheet(p, iid) {
       else if (c.name !== 'Rare Candy') out.add(k === 'Stadium' ? 'Gioca lo Stadio' : 'Gioca', { type: 'playTrainer', card: iid }, 'p full');
     }
   }
+}
+/* what can be played now: a green light on the cards of the hand and on the Pokémon with an attack or an Ability ready,
+   and “Fine turno” in yellow only when nothing is left to do (not advice: only “no other moves”). It tries the moves
+   with the engine after the table has been drawn, a little at a time, and remembers the result of the position */
+const LIT = { g: null, at: -1, on: null, end: false, job: 0 };
+// true as soon as one of the moves is allowed
+const anyMove = fill => { const no = new Set(); let ok = false; fill({ add(label, a) { if (ok) return; const k = JSON.stringify(a); if (no.has(k)) return; if (why(a)) no.add(k); else ok = true; } }); return ok; };
+function lightTable() {
+  const s = S(), p = shownHand(s), job = ++LIT.job;
+  if (LIT.g === G && LIT.at === G.cursor) return lightShow();
+  if (R.on || s.pending || botTurn() || !(s.phase === 'setup' || s.phase === 'play' && s.current === p)) return;
+  if (LIT.g === G && LIT.turn === s.turn && s.phase === 'play') lightShow();   // the lights of a moment ago, until the new ones are ready: no flicker
+  const g = G, at = G.cursor, P = s.players[p], on = new Set(), same = new Map(), todo = []; let left = false;
+  P.hand.forEach(iid => todo.push(() => { const k = C(iid).id; if (!same.has(k)) same.set(k, anyMove(o => handMoves(s, p, iid, o))); if (same.get(k)) { on.add('h' + iid); left = true; } }));
+  if (s.phase === 'play') {
+    refsOf(s, p).forEach(ref => todo.push(() => {
+      const sl = slotOf(s, ref), c = top(sl), abs = c.abilities.map(a => [a, ABILITIES[`${c.name}|${a.name}`]]).filter(([, f]) => !(f || {}).passive), use = a => !why({ type: 'ability', target: ref, name: a.name });
+      if (abs.some(([a, f]) => f && use(a))) on.add('s' + sl.cards[0]); else if (abs.some(([a, f]) => !f && use(a))) left = true;   // done by hand: no light, but it may be a move
+      if (ref.endsWith(':active') && attacksOf(s, db, sl).some(a => canAttack(s, db, sl, a) && !why({ type: 'attack', name: a.name, ...(/[+×x]/.test(a.damage) ? { damage: 0 } : {}) }))) on.add('s' + sl.cards[0]);
+      if (on.has('s' + sl.cards[0])) left = true;
+    }));
+    todo.push(() => { if (!left && P.active) { const n = retreatCost(s, db, P.active); left = P.bench.some((_, i) => !why({ type: 'retreat', bench: i, energies: P.active.energy.slice(0, n) })); } });
+    todo.push(() => { if (!left && s.stadium) left = !why({ type: 'useStadium' }); });
+  }
+  const step = () => {
+    if (job !== LIT.job || G !== g || G.cursor !== at) return;
+    for (const t0 = performance.now(); todo.length && performance.now() - t0 < 12;) todo.shift()();
+    if (todo.length) return setTimeout(step, 0);
+    Object.assign(LIT, { g, at, on, turn: s.turn, end: s.phase === 'play' && !left }); lightShow();
+  };
+  setTimeout(step, 30);
+}
+function lightShow() {
+  document.querySelectorAll('.table [data-k]').forEach(x => x.classList.toggle('can', LIT.on.has(x.dataset.k)));
+  const e = $('.tb [data-do=end]'); if (e) e.classList.toggle('calm', !LIT.end);
+}
+
+// a card in the hand: what you can do with it now
+function handSheet(p, iid) {
+  const s = S(), c = C(iid), mineTurn = s.phase === 'play' && s.current === p, out = offers();
+  handMoves(s, p, iid, out);
   const mv = [B('Scarta', { type: 'move', player: p, card: iid, from: 'hand', to: 'discard' }), B('In fondo al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deckBottom' }),
     B('In cima al mazzo', { type: 'move', player: p, card: iid, from: 'hand', to: 'deck' })];
   if (isBasic(c) && s.phase === 'play' && !mineTurn) mv.unshift(B('In panchina (effetto)', { type: 'toBench', player: p, card: iid, from: 'hand' }));

@@ -726,3 +726,11 @@ body{position:relative;isolation:isolate}
 .ov{text-align:center;padding:8px 2px 2px} .ov h2{margin:0;font:800 30px/1.1 var(--display)} .ov p{margin:6px 0 0;font-size:13.5px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))}
 .ov-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 10px} .ov-k div{background:var(--sunk);border-radius:12px;padding:10px 4px;font-size:12px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))}
 .ov-k b{display:block;font:800 20px var(--display);color:var(--fg)} .ov .acts{margin-top:18px} .ov .btn{min-height:48px}
+
+/* what can be played now (lightTable in app.js), and “Fine turno”: white while there is something to do, yellow when there is not */
+.hand button img,.table .slot img.c{transition:box-shadow .25s}
+.hand button.can img{box-shadow:0 0 0 3px var(--can),0 0 13px 3px color-mix(in srgb,var(--can) 60%,transparent)}
+.table .slot.can img.c{box-shadow:0 0 0 2px var(--can),0 0 9px 2px color-mix(in srgb,var(--can) 50%,transparent)}
+:root{--can:#22a35c}
+.tb .btn.p{transition:background-color .25s,border-color .25s,transform .08s,box-shadow .08s}
+.tb .btn.p.calm{background:#fff;border-color:#fff;color:#1b1e28;box-shadow:0 2px 0 var(--accent-2)}
