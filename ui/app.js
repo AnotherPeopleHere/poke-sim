@@ -117,7 +117,7 @@ function placeToast() {
   const t = $('#toast'), bar = $('.half.bottom .bar'); if (t.hidden) return;
   t.style.top = bar && !ui.sheet && innerWidth < 1100 ? Math.round(bar.getBoundingClientRect().bottom + 6) + 'px' : '';
 }
-function save() { if (R.on) return; try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJSON(), meta })); } catch (e) { } }
+function save() { if (R.on) return; try { localStorage.setItem(SAVE, JSON.stringify({ game: G.toJSON(), meta, over: S().phase === 'over' })); } catch (e) { } }
 
 /* every action goes through here */
 function act(a, { keepSheet = false, quiet = false } = {}) {
@@ -240,8 +240,7 @@ function fromReport(A) {
     return false;
   };
   side(h.me, 0);
-  if (!side(h.opp, 1)) { ui.side = 1; ui.tab = A.arch.length ? 'arch' : 'preset'; ui.touched1 = true; }
-  else ui.touched1 = true;
+  side(h.opp, 1);   // without an opponent: the one of last time, to change with a tap
   G = null;   // a new game: the start screen with the two decks ready
 }
 /* deck sprites: the same pixel sprites as Poke Report (same site), chosen by the user there or taken from the deck */
@@ -325,6 +324,37 @@ function pickedDeck(p) {
   if (x.kind === 'paste') { const r = parseList(ui.paste[p], db); return { kind: 'paste', id: 'paste', name: 'Lista incollata', sub: 'incollata da te', ...r }; }
   const A = allDecks(); return [...A.mine, ...A.arch, ...A.pre].find(d => d.kind === x.kind && d.id === x.id) || null;
 }
+/* the last two decks, and the ones played lately: the start screen opens with them. Kept on this device */
+const DECKS_KEY = 'pokesim.decks';
+let kept = { pick: [], recent: [] };
+try { const k = JSON.parse(localStorage.getItem(DECKS_KEY) || 'null'); if (k && Array.isArray(k.pick) && Array.isArray(k.recent)) kept = k; } catch (e) { }
+const packDeck = p => { const x = ui.pick[p], d = pickedDeck(p); if (!d) return null;
+  return { kind: x.kind, id: x.id, name: d.name, ...(x.kind === 'paste' ? { text: ui.paste[p] } : x.kind === 'given' ? { cards: d.cards, sub: d.sub } : {}) }; };
+// puts a remembered deck on a side; false if it does not exist any more (deleted, or out of the meta)
+function useDeck(p, x) {
+  if (!x) return false;
+  if (x.kind === 'paste') { ui.paste[p] = x.text || ''; ui.pick[p] = { kind: 'paste', id: 'paste' }; }
+  else if (x.kind === 'given') { ui.given = ui.given || []; ui.given[p] = { kind: 'given', id: 'given' + p, name: x.name, sub: x.sub || '', cards: x.cards || [], unknown: [] }; ui.pick[p] = { kind: 'given', id: 'given' + p }; }
+  else ui.pick[p] = { kind: x.kind, id: x.id };
+  const d = pickedDeck(p); return !!(d && d.cards.length);
+}
+const deckKey = x => x.kind === 'paste' ? 'paste:' + x.text : x.kind === 'given' ? 'given:' + x.name + (x.cards || []).join() : x.kind + ':' + x.id;
+function keepDecks(played) {
+  const now = [0, 1].map(packDeck); kept.pick = now;
+  if (played) { const seen = new Set(); kept.recent = [...now, ...kept.recent].filter(x => x && !seen.has(deckKey(x)) && seen.add(deckKey(x))).slice(0, 6); }
+  try { localStorage.setItem(DECKS_KEY, JSON.stringify(kept)); } catch (e) { }
+}
+const recentDeck = x => x.kind === 'paste' ? { ...parseList(x.text || '', db), kind: 'paste', name: x.name, sub: 'incollata da te' } : x.kind === 'given' ? { ...x, unknown: [] }
+  : (A => [...A.mine, ...A.arch, ...A.pre].find(d => d.kind === x.kind && d.id === x.id))(allDecks());
+// an opponent from the meta, by chance: the more a deck is played, the more often it comes out
+function surprise() {
+  const now = ui.pick[1], L = allDecks().arch.filter(d => d.cards.length === 60 && !(now && now.kind === 'arch' && now.id === d.id));
+  if (!L.length) return toast('I mazzi del meta non sono raggiungibili adesso', true);
+  const share = new Map(ARCH.map(a => [a.id, a.share || 0])), tot = L.reduce((n, d) => n + share.get(d.id), 0);
+  let x = Math.random() * tot; const d = L.find(d => (x -= share.get(d.id)) < 0) || L[L.length - 1];
+  ui.pick[1] = { kind: 'arch', id: d.id }; keepDecks(); renderStart();
+}
+
 const problemsOf = d => !d ? 'Scegli un mazzo' : [d.cards.length !== 60 ? `${d.cards.length} carte invece di 60` : '', ...(d.cards.length === 60 ? validateDeck(d.cards, db) : []),
   d.unknown && d.unknown.length ? `${d.unknown.length} carte non riconosciute` : ''].filter(Boolean).join(' · ');
 
@@ -342,41 +372,43 @@ const themeSeg = cls => { const now = themeGet(); return `<span class="seg theme
   `<button type="button" data-do="theme" data-theme="${k}" aria-pressed="${now === k}" title="Tema: ${l}" aria-label="Tema ${l}">${ic}<span>${l}</span></button>`).join('')}</span>`; };
 function renderStart() {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
-  const A = allDecks(), side = ui.side || 0;
-  if (!ui.tab) ui.tab = A.mine.length ? 'pr' : 'preset';
-  const card = p => {
-    const d = pickedDeck(p), prob = problemsOf(d);
-    const tr = trainerOf(p), fixed = p === 1 && ui.mode === 'bot';
-    const trb = fixed ? `<span class="vs-tr" title="${esc(levelOf(ui.level)[3])}"><img src="${trUrl(tr)}" alt=""></span>`
-      : `<button type="button" class="vs-tr" data-trainer="${p}" title="Allenatore: ${esc(trName(tr))} (tocca per cambiarlo)" aria-label="Allenatore: ${esc(trName(tr))}, cambia"><img src="${trUrl(tr)}" alt=""><i>cambia</i></button>`;
-    return `<div class="vs-slot ${p ? 'opp' : 'me'}">${trb}<button type="button" class="vs-card ${p ? 'opp' : 'me'}" data-side="${p}" aria-pressed="${side === p}">
-      <span class="vs-who">${p ? (ui.mode === 'bot' ? `${esc(levelOf(ui.level)[3])} · il bot` : 'Rosso · avversario') : ui.mode === 'bot' ? 'Il tuo mazzo' : 'Blu · il tuo mazzo'}</span>
-      <span class="vs-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) || '<span class="vs-none">?</span>' : '<span class="vs-none">?</span>'}</span>
-      <b>${esc(d ? d.name : 'Scegli un mazzo')}</b><small>${esc(d ? (d.kind === 'arch' ? `lista tipica · ${d.sub}` : d.sub) : '')}</small>${d && d.from ? `<small class="vs-from">${esc(d.from)}</small>` : ''}
-      ${p === 1 && ui.mode === 'bot' ? planTag(d) : ''}${prob && d ? `<span class="vs-warn">${esc(prob)}</span>` : ''}<span class="vs-chg">${side === p ? 'Stai scegliendo questo' : 'Cambia'}</span></button>${d && countOf(d.name) ? `<button type="button" class="vs-notes" data-do="deckNotes" data-deck="${esc(d.name)}">✎ ${countOf(d.name)} ${countOf(d.name) === 1 ? 'nota' : 'note'}</button>` : ''}</div>`;
+  const bot = ui.mode === 'bot';
+  const row = p => {
+    const d = pickedDeck(p), prob = d && problemsOf(d), n = d ? countOf(d.name) : 0;
+    return `<div class="dk ${p ? 'opp' : 'me'}"><span class="dk-lab">${p ? (bot ? `Contro ${esc(levelOf(ui.level)[3])}, il bot` : 'Il mazzo avversario · Rosso') : bot ? 'Il tuo mazzo' : 'Il tuo mazzo · Blu'}</span>
+      <button type="button" class="dk-row" data-side="${p}"><span class="dk-spr">${d && d.cards.length ? aniHtml(deckSprites(d.cards, d.deckId, d.icons)) : ''}</span>
+      <span class="dk-n"><b>${esc(d ? d.name : 'Scegli un mazzo')}</b>${prob ? `<small class="bad">${esc(prob)}</small>` : `<small>${esc(d ? d.kind === 'pr' ? 'da Poke Report' : d.sub : '')}</small>`}</span><span class="dk-chg">Cambia</span></button>
+      ${n ? `<button type="button" class="vs-notes" data-do="deckNotes" data-deck="${esc(d.name)}">✎ ${n} ${n === 1 ? 'nota' : 'note'}</button>` : ''}</div>`;
   };
-  const tile = d => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && ui.pick[side].id === d.id;
-    return `<button type="button" class="dtile" data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-q="${esc(d.name.toLowerCase())}" aria-pressed="${on}">
-      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b>${side === 1 && ui.mode === 'bot' ? planTag(d) : ''}<small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
-  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
-  const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
-  const list = ui.tab === 'paste'
-    ? `<textarea data-paste="${side}" placeholder="Incolla la lista nel formato di Pokémon TCG Live:&#10;Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[side])}</textarea>
-       <div class="row"><button type="button" class="btn p" data-usepaste="${side}">Usa questa lista</button></div>`
-    : `${listOf.length > 6 ? `<input class="dsearch" type="search" placeholder="${ui.tab === 'arch' ? 'Cerca un archetipo…' : 'Cerca un mazzo…'}" data-dsearch="1" autocomplete="off">` : ''}
-       ${ui.tab === 'arch' ? '<p class="calc" style="margin:-2px 0 10px">Per ogni archetipo, la lista vera più vicina a quella media dei tornei online (aggiornata ogni giorno).</p>' : ''}
-       <div class="dgrid">${listOf.map(tile).join('')}</div>`;
   const ok = [0, 1].every(p => { const d = pickedDeck(p); return d && d.cards.length === 60; });
   $('#app').innerHTML = `<div class="start">
-    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools"><button type="button" class="st-help st-set" data-do="settings" title="Impostazioni" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/></svg></button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1><p class="sub">${ui.mode === 'bot' ? 'Gioca contro il bot: muove da solo l’altro mazzo, senza vedere la tua mano. Puoi sempre tornare indietro e riprovare.' : 'Gioca entrambi i lati di un matchup: prova sequenze e combo, torna indietro quando vuoi e riprova un’altra linea.'}</p></div>
-      ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ Riprendi la partita</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
-    ${ui.mode === 'bot' ? `<div class="lvl" role="group" aria-label="Difficoltà del bot"><span class="lvl-h">Difficoltà del bot <small>· ${esc(REGION_IT[region()])} (la regione si cambia nel profilo di Poke Report) · conosce il tuo archetipo, come nel giorno 2 di un torneo</small></span><div class="lvl-row">${LEVELS.map(([k, l, tr, n]) =>
-      `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}"><img src="${trUrl(tr)}" alt=""><span><b>${l}</b><small>${n}</small></span></button>`).join('')}</div></div>` : ''}
-    <div class="vs-row">${card(0)}<div class="vs-mid"><div class="seg mode" role="group" aria-label="Chi gioca l’avversario">${[['two', 'Gioco entrambi i lati'], ['bot', 'Contro il bot']].map(([k, l]) => `<button type="button" data-do="mode" data-mode="${k}" aria-pressed="${ui.mode === k}">${l}</button>`).join('')}</div><span class="vs-vs">VS</span><button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Inizia la partita</button></div>${card(1)}</div>
-    <section class="picker"><div class="pk-h"><b>Scegli ${side ? 'il mazzo avversario' : 'il tuo mazzo'}</b>
-      <div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div>
-      ${list}</section></div>`;
-  if (ui.fade) { ui.fade = false; window.fadeIn && window.fadeIn(document.querySelector('.picker .dgrid, .picker textarea')); }
+    <header class="st-h"><div><span class="st-top"><a class="back-pr" href="../poke-report/">← Poke Report</a><span class="st-tools"><button type="button" class="st-help st-set" data-do="settings" title="Impostazioni" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/></svg></button><button type="button" class="st-help${guideSeen() ? '' : ' new'}" data-do="guide" title="Guida a questa schermata" aria-label="Guida a questa schermata">?</button></span></span><h1>Simulatore</h1></div>
+      ${saved && saved.game ? `<button type="button" class="btn resume" data-do="resume"><b>↺ ${saved.over ? 'Rivedi l’ultima partita' : 'Riprendi la partita'}</b><small>${esc((saved.meta.decks || []).join(' vs '))}</small></button>` : ''}</header>
+    <div class="dks">${row(0)}${row(1)}</div>
+    ${bot ? `<div class="seg lvl" role="group" aria-label="Difficoltà del bot">${LEVELS.map(([k, l]) => `<button type="button" data-do="level" data-level="${k}" aria-pressed="${ui.level === k}">${l}</button>`).join('')}</div>` : ''}
+    <button type="button" class="btn p go" data-do="new" ${ok ? '' : 'disabled'}>Gioca</button>
+    <div class="st-alt"><button type="button" class="btn" data-do="surprise">Mazzo a sorpresa</button><button type="button" class="btn" data-do="mode" data-mode="${bot ? 'two' : 'bot'}">${bot ? 'Gioco entrambi i lati' : 'Gioco contro il bot'}</button></div></div>`;
+}
+// the list of the decks, for one side
+function deckSheet(p) {
+  const A = allDecks(), side = ui.side = p;
+  const tile = (d, attrs) => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && (d.kind === 'paste' ? ui.paste[side] === d.text : ui.pick[side].id === d.id);
+    return `<button type="button" class="dtile" ${attrs || `data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}"`} data-q="${esc(d.name.toLowerCase())}" aria-pressed="${!!on}">
+      <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b>${side === 1 && ui.mode === 'bot' ? planTag(d) : ''}<small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button>`; };
+  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
+  if (!tabs.some(([k]) => k === ui.tab)) ui.tab = tabs[0][0];
+  const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
+  const rec = kept.recent.map((x, i) => [recentDeck(x), i, x]).filter(([d]) => d && d.cards.length === 60).slice(0, 4);
+  const list = ui.tab === 'paste'
+    ? `<textarea data-paste="${side}" aria-label="Lista del mazzo" placeholder="Incolla la lista nel formato di Pokémon TCG Live:&#10;Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[side])}</textarea>
+       <div class="row"><button type="button" class="btn p" data-usepaste="${side}">Usa questa lista</button></div>`
+    : `${listOf.length > 6 ? `<input class="dsearch" type="search" placeholder="${ui.tab === 'arch' ? 'Cerca un archetipo…' : 'Cerca un mazzo…'}" aria-label="Cerca un mazzo" data-dsearch="1" autocomplete="off">` : ''}
+       ${ui.tab === 'arch' ? '<p class="calc" style="margin:-2px 0 10px">Per ogni archetipo, la lista vera più vicina a quella media dei tornei online (aggiornata ogni giorno).</p>' : ''}
+       <div class="dgrid">${listOf.map(d => tile(d)).join('')}</div>`;
+  openSheet(`<div class="sh"><b>${side ? 'Il mazzo avversario' : 'Il tuo mazzo'}</b></div>
+    ${rec.length ? `<div class="lab">Usati di recente</div><div class="dgrid">${rec.map(([d, i, x]) => tile({ ...d, text: x.text }, `data-recent="${i}"`)).join('')}</div><div class="lab">Tutti i mazzi</div>` : ''}
+    <div class="pk-h"><div class="seg">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div></div><div class="pk-l">${list}</div>`, 'decks');
+  if (ui.fade) { ui.fade = false; window.fadeIn && window.fadeIn(document.querySelector('#sheet .pk-l')); }
 }
 // the saved game. A game saved with an older version of the simulator is opened as far as its moves still follow the
 // rules of now (the moves after are left out, with a message); one that cannot be opened at all is dropped, with a message
@@ -410,16 +442,14 @@ const guideSeen = () => { try { return !!localStorage.getItem(GUIDE_KEY); } catc
 function guideSteps() {
   const bot = ui.mode === 'bot';
   return [
-    ['.seg.mode', 'Chi gioca l’avversario', 'Con “Gioco entrambi i lati” muovi tu tutti e due i mazzi, per provare sequenze e combo. Con “Contro il bot” l’altro mazzo gioca da solo, senza vedere la tua mano.'],
+    ['.dk.me', 'Il tuo mazzo', 'Ritrovi l’ultimo che hai usato. Toccalo per cambiarlo: i mazzi giocati di recente, i tuoi di Poke Report, gli archetipi del meta, le liste famose oppure una lista incollata da Pokémon TCG Live.'],
+    ['.dk.opp', bot ? 'Il mazzo del bot' : 'Il mazzo avversario', bot ? 'Il mazzo contro cui giochi. Il bot conosce il tuo archetipo, come nel giorno 2 di un torneo, ma non vede la tua mano.' : 'Toccalo per scegliere il mazzo contro cui giocare.'],
     ['.lvl', 'La difficoltà del bot', 'Base gioca semplice, Intermedio pensa a volte qualche mossa in più, Avanzato valuta ogni mossa prima di farla. Gli allenatori cambiano con la regione che scegli nel profilo di Poke Report.'],
-    ['.vs-slot.me .vs-tr', 'Il tuo allenatore', 'Toccalo per sceglierne un altro: compare qui e accanto al tuo nome durante la partita.'],
-    ['.vs-card.me', 'Il tuo mazzo', 'Tocca il riquadro per sceglierlo nell’elenco qui sotto.'],
-    ['.vs-card.opp', bot ? 'Il mazzo del bot' : 'Il mazzo avversario', 'Tocca il riquadro e scegli il mazzo contro cui giocare: il riquadro che stai scegliendo è evidenziato in giallo.'],
-    ['.picker .pk-h .seg', 'Da dove prendi il mazzo', 'I tuoi mazzi di Poke Report, la lista tipica di ogni archetipo del meta, le liste famose dei tornei oppure una lista incollata da Pokémon TCG Live.'],
-    ['.picker .dgrid', 'Scegli', 'Tocca un mazzo per metterlo nel riquadro evidenziato. Con la ricerca lo trovi per nome.'],
-    ['.start .go', 'Inizia', 'Quando i due mazzi sono pronti (60 carte, legali) parte la partita, con lancio della moneta e mano iniziale.'],
+    ['.start .go', 'Gioca', 'Parte la partita, con lancio della moneta e mano iniziale. Servono due mazzi da 60 carte.'],
+    ['[data-do=surprise]', 'Mazzo a sorpresa', 'Sceglie un avversario dal meta: i mazzi più giocati escono più spesso. Toccalo di nuovo per cambiarlo.'],
+    ['.st-alt [data-do=mode]', bot ? 'Gioco entrambi i lati' : 'Gioco contro il bot', bot ? 'Muovi tu tutti e due i mazzi, per provare sequenze e combo.' : 'L’altro mazzo gioca da solo, senza vedere la tua mano.'],
     ['.resume', 'Riprendi', 'La partita lasciata a metà resta salvata sul telefono: riprendila da dove eri rimasto.'],
-    ['.st-set', 'Impostazioni', 'Il tema (chiaro, scuro o quello del telefono, lo stesso di Poke Report) e “Segnala un problema”: insieme al messaggio arriva la partita intera, così possiamo rigiocarla mossa per mossa.'],
+    ['.st-set', 'Impostazioni', 'Il tuo allenatore, il tema (chiaro, scuro o quello del telefono, lo stesso di Poke Report) e “Segnala un problema”: insieme al messaggio arriva la partita intera, così possiamo rigiocarla mossa per mossa.'],
   ].filter(([sel]) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
 }
 let gd = null;
@@ -467,11 +497,17 @@ function trainerSheet(p) {
 }
 function newGame() {
   const d = [0, 1].map(pickedDeck);
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
   const vsBot = ui.mode === 'bot';
   const lv = levelOf(ui.level);
-  meta = { decks: d.map(x => x.name), setupSide: 0, trainers: [ui.trainers[0], vsBot ? lv[2] : ui.trainers[1]], ...(vsBot ? { bot: 1, level: lv[0] } : {}) };
-  G = new Game(db, { decks: d.map(x => x.cards), names: vsBot ? ['Tu', lv[3]] : NAMES, seed });
+  keepDecks(true);
+  startGame(d.map(x => x.cards), vsBot ? ['Tu', lv[3]] : NAMES, { decks: d.map(x => x.name), setupSide: 0, trainers: [ui.trainers[0], vsBot ? lv[2] : ui.trainers[1]], ...(vsBot ? { bot: 1, level: lv[0] } : {}) });
+}
+// “Rivincita”: the same two lists, names and level of the game on the table (also one opened from a file)
+const rematch = () => startGame(G.setup.decks, G.setup.names, { decks: meta.decks, setupSide: 0, trainers: meta.trainers, ...(meta.bot != null ? { bot: meta.bot, level: meta.level } : {}) });
+function startGame(decks, names, m) {
+  const vsBot = m.bot != null;
+  meta = m;
+  G = new Game(db, { decks, names, seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1 });
   botMem = {}; botJob++; botFor = null; clearTimeout(botTimer);
   act({ type: 'start' }, { quiet: true });
   if (vsBot && S().coinWinner === meta.bot) {   // the bot won the coin flip: it chooses (to go second, to attack first)
@@ -481,6 +517,21 @@ function newGame() {
   const L = G.nodes[G.cursor].log, mull = L.filter(l => /mulligan/.test(l)).length;
   if (mull) toast(`${mull} mulligan: le mani mostrate sono nel registro`);
   firstSheet();
+}
+
+/* ---------- the end of the game ---------- */
+function overSheet() {
+  const s = S(), all = G.line().all, me = meta.bot != null ? 1 - meta.bot : 0, got = p => 6 - s.players[p].prizes.length;
+  openSheet(`<div class="ov"><h2>${s.winner == null ? 'Pareggio' : esc(winText(s.players[s.winner].name))}</h2><p>${esc(s.winner == null ? say(s.reason) : overWhy(s))}</p>
+    <div class="ov-k"><div><b>${got(me)} a ${got(1 - me)}</b>premi presi</div><div><b>${s.turn}</b>${s.turn === 1 ? 'turno' : 'turni'}</div><div><b>${all.length - 1}</b>mosse</div></div>
+    <p>${esc(meta.decks[me])} contro ${esc(meta.decks[1 - me])}${meta.level ? ` · ${esc(levelOf(meta.level)[1])}` : ''}</p>
+    <div class="acts"><button type="button" class="btn full p" data-do="rematch">Rivincita</button><button type="button" class="btn full" data-do="review">Rivedi la partita</button><button type="button" class="btn full" data-do="restart">Cambia mazzi</button></div></div>`, 'over');
+}
+// it opens by itself once, a moment after the last move has been seen on the table
+function overSoon() {
+  const g = G, at = G.cursor; if (R.on || (overSoon.g === g && overSoon.at === at)) return;
+  overSoon.g = g; overSoon.at = at;
+  setTimeout(() => { if (G === g && G.cursor === at && !ui.sheet) overSheet(); }, 1200);
 }
 
 /* ---------- the table ---------- */
@@ -644,7 +695,7 @@ function render() {
     : meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
     : botTurn() ? `<button type="button" class="btn p botbusy" disabled><span class="dots"><i></i><i></i><i></i></span> Gioca il bot</button>`
     : s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
-    : s.phase === 'over' ? `<button type="button" class="btn p" data-do="restart">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
+    : s.phase === 'over' ? `<button type="button" class="btn p" data-do="over">Nuova partita</button>` : `<button type="button" class="btn p" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
     ? `<section class="half top" data-p="${p}">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p)}</div>${pilesDesk(s, p)}</div></section>`
@@ -668,6 +719,7 @@ function render() {
   fit(); fitStadium(); placeToast();
   if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
   if (meta.bot != null) scheduleBot();
+  if (s.phase === 'over' && atEnd) overSoon();
   const lp = $('.logpanel');
   if (lp && getComputedStyle(lp).display !== 'none') { lp.scrollTop = keepScroll; const c = lp.querySelector('.lr.cur'); if (c) { const r = c.getBoundingClientRect(), R = lp.getBoundingClientRect(); if (r.top < R.top + 140 || r.bottom > R.bottom) c.scrollIntoView({ block: 'center' }); } }
 }
@@ -1134,8 +1186,9 @@ function deckNotesSheet(name, keepOpen) {
 // the settings of the simulator (the gear at the top of the start screen, as the profile of Poke Report): the theme, a problem to
 // report, and where the notes of the decks are kept
 function settingsSheet() {
-  openSheet(`<div class="sh"><b>Impostazioni</b><small>valgono anche per Poke Report: stesso sito, stesse scelte</small></div>
-    <div class="acts"><div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div>
+  openSheet(`<div class="sh"><b>Impostazioni</b><small>il tema vale anche per Poke Report</small></div>
+    <div class="acts">${(ui.mode === 'bot' ? [0] : [0, 1]).map(p => `<button type="button" class="btn full tr-set" data-trainer="${p}"><img src="${trUrl(ui.trainers[p])}" alt=""><span>${p ? 'Allenatore avversario' : 'Il tuo allenatore'}: ${esc(trName(ui.trainers[p]))}</span></button>`).join('')}
+    <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button></div>
     <p class="calc">${signedIn() ? 'Le note dei mazzi sono salvate nel tuo account di Poke Report: le ritrovi su ogni dispositivo.' : 'Le note dei mazzi sono su questo dispositivo: <a href="../poke-report/" class="lk">accedi a Poke Report</a> per ritrovarle ovunque.'}</p>`, 'settings');
 }
@@ -1294,12 +1347,13 @@ document.addEventListener('click', e => {
   if (t.closest('[data-close]')) return dismiss();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');
-  if (pk) { const p = +pk.dataset.pick; ui.pick[p] = { kind: pk.dataset.kind, id: pk.dataset.id }; if (p === 0 && !ui.touched1) { ui.side = 1; ui.touched1 = true; if (allDecks().arch.length) ui.tab = 'arch'; } return renderStart(); }
-  const sd = t.closest('[data-side]'); if (sd) { ui.side = +sd.dataset.side; if (ui.side === 1) ui.touched1 = true; const A = allDecks(); ui.fade = true; ui.tab = ui.side === 1 && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return renderStart(); }
+  if (pk) { ui.pick[+pk.dataset.pick] = { kind: pk.dataset.kind, id: pk.dataset.id }; keepDecks(); closeSheet(); return renderStart(); }
+  const rc = t.closest('[data-recent]'); if (rc) { useDeck(ui.side, kept.recent[+rc.dataset.recent]); keepDecks(); closeSheet(); return renderStart(); }
+  const sd = t.closest('[data-side]'); if (sd) { const p = +sd.dataset.side, A = allDecks(); ui.tab = p && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return deckSheet(p); }
   const trp = t.closest('[data-trainer]'); if (trp) return trainerSheet(+trp.dataset.trainer);
-  const st = t.closest('[data-settr]'); if (st) { const [p, id] = st.dataset.settr.split(':'); ui.trainers[+p] = id; try { localStorage.setItem(TRAINERS_KEY, JSON.stringify(ui.trainers)); } catch (_) { } closeSheet(); return renderStart(); }
-  const tb = t.closest('[data-tab]'); if (tb) { if (ui.tab !== tb.dataset.tab) ui.fade = true; ui.tab = tb.dataset.tab; return renderStart(); }
-  const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste; ui.pick[p] = { kind: 'paste', id: 'paste' }; const d = pickedDeck(p); if (d.cards.length !== 60) toast(problemsOf(d) || 'Lista non valida', true); return renderStart(); }
+  const st = t.closest('[data-settr]'); if (st) { const [p, id] = st.dataset.settr.split(':'); ui.trainers[+p] = id; try { localStorage.setItem(TRAINERS_KEY, JSON.stringify(ui.trainers)); } catch (_) { } return settingsSheet(); }
+  const tb = t.closest('[data-tab]'); if (tb) { if (ui.tab !== tb.dataset.tab) ui.fade = true; ui.tab = tb.dataset.tab; return deckSheet(ui.side); }
+  const up = t.closest('[data-usepaste]'); if (up) { const p = +up.dataset.usepaste, d = parseList(ui.paste[p], db); if (d.cards.length !== 60) return toast(problemsOf(d) || 'Lista non valida', true); ui.pick[p] = { kind: 'paste', id: 'paste' }; keepDecks(); closeSheet(); return renderStart(); }
   const at = t.closest('[data-atk]');
   if (at) {
     const ref = ui.sheet.slice(5), slot = slotOf(S(), ref), from = at.dataset.from || undefined, srcC = from ? top(slotOf(S(), from)) : top(slot), atk = (from ? srcC.attacks : attacksOf(S(), db, slot))[+at.dataset.atk];
@@ -1341,6 +1395,10 @@ document.addEventListener('click', e => {
   if (k === 'readyBot') { if (!S().players[1 - meta.bot].active) return toast('Prima scegli il tuo Pokémon attivo', true);
     if (!atEnd()) G.toEnd();
     const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
+  if (k === 'surprise') return surprise();
+  if (k === 'over') return overSheet();
+  if (k === 'rematch') return rematch();
+  if (k === 'review') { const first = G.line().all.find(id => G.stateAt(id).phase === 'play'); if (first != null) G.goto(first); save(); closeSheet(); render(); return toast('Vai avanti con ▶, oppure salta a una mossa dal Registro'); }
   if (k === 'level') { ui.level = d.dataset.level; try { localStorage.setItem(LEVEL_KEY, ui.level); } catch (_) { } return renderStart(); }
   if (k === 'mode') { ui.mode = d.dataset.mode; try { localStorage.setItem(MODE, ui.mode); } catch (_) { } return renderStart(); }
   if (k === 'end') return act({ type: 'endTurn' });
@@ -1397,9 +1455,10 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
   const A = allDecks();
   ui.pick = [A.mine.length ? { kind: 'pr', id: A.mine[0].id } : A.arch.length ? { kind: 'arch', id: A.arch[0].id } : { kind: 'preset', id: PRESETS[0].id },
     A.arch.length ? { kind: 'arch', id: (A.arch[1] || A.arch[0]).id } : { kind: 'preset', id: PRESETS[1].id }];
-  ui.tab = A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset';
-  ui.side = 0;
-  try { ui.mode = localStorage.getItem(MODE) === 'bot' ? 'bot' : 'two'; } catch (_) { ui.mode = 'two'; }
+  // the decks of last time, if they still exist
+  for (const p of [0, 1]) { const first = ui.pick[p]; if (!useDeck(p, kept.pick[p])) ui.pick[p] = first; }
+  ui.tab = 'pr'; ui.side = 0;
+  try { ui.mode = localStorage.getItem(MODE) === 'two' ? 'two' : 'bot'; } catch (_) { ui.mode = 'bot'; }
   try { ui.level = levelOf(localStorage.getItem(LEVEL_KEY) || 'intermedio')[0]; } catch (_) { ui.level = 'intermedio'; }
   try { const t = JSON.parse(localStorage.getItem(TRAINERS_KEY) || 'null'); ui.trainers = Array.isArray(t) && t.length === 2 ? t : ['ethan', 'blue']; } catch (_) { ui.trainers = ['ethan', 'blue']; }
   fromReport(A);

@@ -44,28 +44,27 @@ button{font:inherit;color:inherit;cursor:pointer}
   .pk-h .seg:has(> button:nth-of-type(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .pk-h .seg button{padding:8px 6px;white-space:normal;line-height:1.2}
 }
-.vs-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:stretch}
-.vs-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:16px 12px 12px;border-radius:18px;border:1px solid var(--line);
-  background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--side) 22%,var(--panel)),var(--panel) 70%);overflow:hidden;transition:border-color .15s,transform .15s;min-width:0}
-.vs-card.me{--side:var(--me)} .vs-card.opp{--side:var(--opp)}
-.vs-card::before{content:'';position:absolute;left:0;right:0;top:0;height:4px;background:var(--side)}
-.vs-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.vs-card:active{transform:scale(.99)}
-.vs-who{font:700 11px Inter;text-transform:uppercase;letter-spacing:.08em;color:color-mix(in srgb,var(--side) 60%,var(--fg))}
-.vs-spr{height:88px;display:flex;align-items:center;justify-content:center;margin:2px 0}
-.vs-spr .spr{width:84px;height:84px;object-fit:contain;image-rendering:auto;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
-.vs-spr .spr+.spr{margin-left:-14px}
-.vs-card.opp .vs-spr .spr{transform:scaleX(-1)}
-.vs-none{width:64px;height:64px;border-radius:50%;border:2px dashed var(--line);display:grid;place-items:center;color:var(--muted);font:800 22px var(--display)}
-.vs-card b{font:800 18px var(--display);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vs-card small{color:var(--muted);font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vs-warn{color:var(--bad);font-size:11.5px}
-.vs-chg{margin-top:6px;font:600 11.5px Inter;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 10px}
-.vs-card[aria-pressed="true"] .vs-chg{color:var(--accent-fg);background:var(--accent);border-color:var(--accent)}
-.vs-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-width:150px}
-.vs-vs{font:800 34px var(--display);letter-spacing:.04em;background:linear-gradient(180deg,#fff,#9aa0ae);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .start .go{min-height:48px;font-size:15px;padding:0 22px;border-radius:12px;box-shadow:0 6px 24px color-mix(in srgb,var(--accent) 35%,transparent)}
-.picker{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px}
+
 .pk-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .pk-h b{font:800 16px var(--display)}
 .seg{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -86,13 +85,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 @media (max-width:640px){
   .start{padding:16px 12px 30px}
   .start h1{font-size:24px}
-  .vs-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-  .vs-mid{grid-column:1/-1;grid-row:2;flex-direction:row;justify-content:center;min-width:0}
-  .vs-vs{display:none}
-  .vs-row{position:relative}
-  .vs-row::before{content:'VS';position:absolute;left:50%;top:96px;transform:translate(-50%,-50%);z-index:2;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);font:800 14px var(--display);color:var(--fg);box-shadow:0 4px 14px rgba(0,0,0,.5)}
-  .vs-spr{height:64px} .vs-spr .spr{width:60px;height:60px}
-  .vs-card{padding:14px 8px 10px} .vs-card b{font-size:15px}
+
+
+
+
+
+
+
   .start .go{width:100%}
   .dgrid{grid-template-columns:1fr 1fr;max-height:none}
   .dtile{flex-direction:column;text-align:center;gap:4px;padding:8px 6px}
@@ -333,7 +332,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .field-all.turned .half.top{--dy:24px}.field-all.turned .half.bottom{--dy:-24px}
 .logpre{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:44vh;overflow:auto;margin:10px 0 0;color:var(--fg)}
 
-.vs-from{font-size:11px!important;white-space:normal!important;max-width:280px!important;line-height:1.3}
+
 
 /* ---------- motion as in Poke Report ---------- */
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
@@ -354,18 +353,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg-ind{position:absolute;left:0;z-index:2;border-radius:8px;background:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;overflow:hidden;transition:transform .42s cubic-bezier(.65,0,.25,1),width .42s cubic-bezier(.65,0,.25,1),height .42s cubic-bezier(.65,0,.25,1)}
 .seg-lab{position:absolute;left:0;pointer-events:none;transition:transform .42s cubic-bezier(.65,0,.25,1)}
 .sliding > button[aria-pressed="true"]{background:transparent!important;box-shadow:none!important;color:var(--muted)!important}
-.vs-card{transition:border-color .2s,box-shadow .2s,transform .15s}
+
 @media (prefers-reduced-motion:reduce){ .sheet,.sheet.closing,.sheet-back,.zoom,.fade-in{animation:none!important} .seg-ind,.seg-lab{transition:none} .spr.idle{animation:none!important} }
 
 /* ---------- animated sprites of the two decks ---------- */
-.vs-spr{height:104px;align-items:flex-end}
-.vs-spr .spr.ani{width:auto;height:auto;max-width:120px;max-height:100px;object-fit:contain;image-rendering:auto;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
-.vs-spr .spr.ani+.spr.ani{margin-left:-6px}
-.vs-spr .spr.idle{width:84px;height:84px;max-width:none;max-height:none;image-rendering:pixelated;animation:idle 2.4s ease-in-out infinite;animation-delay:var(--d,0s)}
+
+
+
+
 @keyframes idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-.vs-card.opp .vs-spr .spr.idle{animation-name:idleFlip}
+
 @keyframes idleFlip{0%,100%{transform:scaleX(-1) translateY(0)}50%{transform:scaleX(-1) translateY(-4px)}}
-@media (max-width:640px){ .vs-spr{height:80px} .vs-spr .spr.ani{max-width:84px;max-height:76px} .vs-spr .spr.idle{width:60px;height:60px} }
 
 /* ---------- a stylised Poké Ball in the background, very faint ---------- */
 body::before{content:'';position:fixed;z-index:-1;pointer-events:none;width:78vmin;height:78vmin;right:-18vmin;bottom:-20vmin;opacity:.045;
@@ -437,12 +435,8 @@ body{position:relative;isolation:isolate}
 .st-top .st-bug:hover{color:var(--fg)}
 
 /* against the bot */
-.vs-mid .seg.mode{flex-direction:column;width:100%;max-width:190px}
-.vs-mid .seg.mode button{white-space:normal;padding:8px 10px;line-height:1.2}
-@media (max-width:640px){
-  .vs-mid{flex-wrap:wrap;gap:10px}
-  .vs-mid .seg.mode{flex:1 1 100%;max-width:none;display:grid;grid-template-columns:1fr 1fr}
-}
+
+
 .btn.botbusy{opacity:1;cursor:default;display:inline-flex;align-items:center;gap:8px}
 .botbusy .dots{display:inline-flex;gap:3px}
 .botbusy .dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:botdot 1s infinite ease-in-out}
@@ -451,36 +445,24 @@ body{position:relative;isolation:isolate}
 @media (prefers-reduced-motion:reduce){.botbusy .dots i{animation:none;opacity:.7}}
 
 /* trainers: next to the decks, in the bars of the game, and the difficulty of the bot */
-.vs-slot{position:relative;display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:6px;min-width:0}
-.vs-slot.opp{grid-template-columns:minmax(0,1fr) 92px}
-.vs-slot.opp .vs-tr{order:2}
-.vs-tr{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:0;color:var(--muted);font:600 10.5px Inter}
-.vs-tr img{width:92px;height:92px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
-.vs-slot.me .vs-tr img{transform:scaleX(-1)}
-.vs-tr i{font-style:normal}
-button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover img{transform:scaleX(-1) translateY(-2px)}
-@media (max-width:640px){
-  .vs-slot,.vs-slot.opp{display:block}
-  .vs-tr{position:absolute;z-index:2;top:-18px;width:54px}
-  .vs-slot.me .vs-tr{left:-4px} .vs-slot.opp .vs-tr{right:-4px}
-  .vs-tr img{width:54px;height:54px}
-  .vs-tr i{display:none}
-  .vs-card .vs-who{padding:0 28px;font-size:10px}
-}
-.lvl{margin:0 0 14px}
-.lvl-h{display:block;font:700 11px Inter;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 6px}
-.lvl-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.lvl-row button{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 4px;border-radius:14px;border:1px solid var(--line);background:var(--card,var(--sunk));color:inherit;text-align:left;min-width:0}
-.lvl-row img{width:52px;height:52px;object-fit:contain;flex:none}
-.lvl-row b{display:block;font:800 14px var(--display)}
-.lvl-row small{display:block;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lvl-row span{min-width:0}
-.lvl-row button[aria-pressed="true"] small{color:color-mix(in srgb,var(--muted) 70%,var(--fg))}
-.lvl-row button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
-@media (max-width:640px){
-  .lvl-row button{flex-direction:column;text-align:center;gap:2px;padding:6px 4px 8px}
-  .lvl-row img{width:46px;height:46px}
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .trgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;max-height:60vh;overflow:auto;padding:2px}
 .trgrid button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:12px;border:1px solid transparent;background:var(--sunk);color:inherit}
 .trgrid img{width:64px;height:64px;object-fit:contain}
@@ -495,23 +477,22 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 @media (max-width:640px){ .who{--av:48px} }
 .dt-spr .spr.ani{width:auto;height:auto;max-width:40px;max-height:40px;object-fit:contain;image-rendering:auto}
 .dt-spr .spr.ani+.spr.ani{margin-left:-10px}
-.lvl-h small{font-size:11px;text-transform:none;letter-spacing:0;font-weight:500}
+
 /* the trainer sprites are pixel art: sharp when enlarged */
-.vs-tr img,.lvl-row img,.trgrid img,.who .tr img{image-rendering:pixelated}
+.trgrid img,.who .tr img{image-rendering:pixelated}
 
 /* the two decks of the matchup: always the same size, whatever their names */
-.vs-slot{align-items:stretch}
-.vs-slot > .vs-tr{align-self:center}
-.vs-card{height:300px;justify-content:flex-start}
-.vs-card .vs-chg{margin-top:auto}
-.vs-card .vs-from,.vs-card .vs-warn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
-@media (max-width:640px){ .vs-card{height:256px} }
+
+
+
+
+
 
 /* the difficulty of the bot: the yellow border slides from one card to the other (ui/seg.js) */
-.lvl-row{position:relative}
-.lvl-row > button{position:relative;z-index:1}
+
+
 .seg-ind.ring{z-index:2;border-radius:14px;background:color-mix(in srgb,var(--accent) 8%,transparent);box-shadow:0 0 0 1px var(--accent),inset 0 0 0 1px var(--accent)}
-.lvl-row.sliding > button[aria-pressed="true"]{border-color:var(--line)!important;box-shadow:none!important;background:var(--card,var(--sunk))!important;color:inherit!important}
+
 
 /* the guide of the start screen (“?”), as in Poke Report */
 .st-tools{display:inline-flex;align-items:center;gap:12px}
@@ -546,12 +527,12 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .seg{border-width:2px;border-radius:12px;padding:3px}
 .seg button{border-radius:9px}
 .seg button[aria-pressed="true"],.handlab .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);box-shadow:0 2px 0 var(--accent-2)}
-.picker,.vs-card,.lvl,.mid,.dtile,.resume{border-width:2px;box-shadow:0 4px 0 var(--edge)}
-.picker{border-radius:20px;position:relative;padding-top:20px}
-.picker::before{content:'';position:absolute;top:0;left:20px;right:20px;height:6px;border-radius:0 0 6px 6px;background:var(--accent)}
+.mid,.dtile,.resume{border-width:2px;box-shadow:0 4px 0 var(--edge)}
+
+
 .pk-h b{font-weight:900}
-.vs-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 4px 0 var(--edge)}
-.vs-vs{background:linear-gradient(180deg,var(--fg),var(--muted));-webkit-background-clip:text;background-clip:text}
+
+
 .start .go{box-shadow:0 4px 0 var(--yel-2),0 8px 24px color-mix(in srgb,var(--yel) 30%,transparent)}
 
 /* the theme: three choices with an icon (the names on the computer and in the menu) */
@@ -693,7 +674,7 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
    the small buttons keep their look and get a larger invisible touch area (::before: ::after is the dot of the new guide) */
 @media (max-width:640px){
   .start .st-h{margin-left:-12px;margin-right:-12px}
-  .vs-card{max-width:100%}
+
 }
 @media (max-width:999px){
   .start .seg > button{min-height:40px}
@@ -719,3 +700,29 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
 .more>summary small{display:block;font-size:12px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))}
 .more>.lab:first-of-type{margin-top:4px}
 @media (prefers-reduced-motion:reduce){ .more>summary::after{transition:none} }
+
+/* the start: your deck, the opponent, the level, “Gioca”. The list of the decks is a sheet */
+.start{max-width:760px}
+.dks{display:grid;gap:14px}
+.dk{min-width:0}
+.dk-lab{display:block;font:700 13px Inter;color:color-mix(in srgb,var(--muted) 78%,var(--fg));margin:0 2px 7px}
+.dk-row{display:flex;align-items:center;gap:12px;width:100%;min-height:92px;padding:10px 14px;text-align:left;color:var(--fg);background:var(--panel);border:2px solid var(--line);border-radius:18px;box-shadow:0 4px 0 var(--edge)}
+.dk-row:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))} .dk-row:active{transform:translateY(2px);box-shadow:0 2px 0 var(--edge)}
+.dk-spr{width:88px;height:66px;display:flex;align-items:center;justify-content:center;flex:none}
+.dk-spr .spr{width:auto;height:auto;max-width:62px;max-height:62px;object-fit:contain} .dk-spr .spr:not(:only-child){max-width:48px;max-height:54px} .dk-spr .spr+.spr{margin-left:-8px}
+.start .st-h{flex-wrap:wrap} .start .st-h > div,.start .st-h > .resume{flex:1 0 100%;width:100%}
+.dk-n{flex:1;min-width:0} .dk-n b{display:block;font:800 18px/1.2 var(--display);overflow-wrap:anywhere}
+.dk-n small{display:block;margin-top:2px;font-size:12.5px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))} .dk-n small.bad{color:var(--bad)}
+.dk-chg{flex:none;font:700 13px Inter;color:var(--link,var(--accent))}
+.dk .vs-notes{margin:8px 0 0}
+.seg.lvl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px} .seg.lvl button{min-height:44px;font-size:14px}
+.start .go{display:flex;width:100%;min-height:58px;margin-top:18px;font-size:18px}
+.st-alt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px} .st-alt .btn{min-height:46px;white-space:normal;line-height:1.2}
+.sheet .dgrid{max-height:none;overflow:visible} .sheet .dtile[hidden]{display:none}
+.sheet textarea[data-paste]{width:100%;min-height:200px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:10px;font:16px var(--mono)}
+.tr-set img{width:34px;height:34px;object-fit:contain;image-rendering:pixelated}
+@media (min-width:700px){ .dks{grid-template-columns:1fr 1fr} }
+/* the end of the game */
+.ov{text-align:center;padding:8px 2px 2px} .ov h2{margin:0;font:800 30px/1.1 var(--display)} .ov p{margin:6px 0 0;font-size:13.5px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))}
+.ov-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 10px} .ov-k div{background:var(--sunk);border-radius:12px;padding:10px 4px;font-size:12px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))}
+.ov-k b{display:block;font:800 20px var(--display);color:var(--fg)} .ov .acts{margin-top:18px} .ov .btn{min-height:48px}
