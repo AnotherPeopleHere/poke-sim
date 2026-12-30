@@ -92,11 +92,12 @@ const refName = (s, ref) => `${top(slotOf(s, ref)).name} (${where(ref)})`;
 const kindOf = c => isPokemon(c) ? ['Pokémon', ...c.subtypes.filter(x => SUB_IT[x]).map(x => SUB_IT[x]), c.types.map(t => TYPE_IT[t] || t).join('/')].filter(Boolean).join(' · ')
   : isTrainer(c) ? [SUB_IT[trainerKind(c)] || 'Allenatore', c.subtypes.includes('ACE SPEC') ? 'ACE SPEC' : ''].filter(Boolean).join(' · ') : `Energia ${isBasicEnergy(c) ? 'base' : 'speciale'}`;
 const REMINDER = /^(You may play (any number|only 1)|You may attach any number|ACE SPEC:|Pokémon ex rule|Mega Evolution ex rule|You can play only one Supporter|Tera:)/i;
-function cardText(c) {
+// skipAttacks: in the sheet that lists the attacks as buttons, not twice
+function cardText(c, skipAttacks) {
   if (isPokemon(c)) {
     const L = [];
     c.abilities.forEach(a => L.push(`Abilità · ${a.name}: ${a.text}`));
-    c.attacks.forEach(a => L.push(`${a.name}${a.damage ? ' · ' + a.damage : ''}${a.text ? ': ' + a.text : ''}`));
+    if (!skipAttacks) c.attacks.forEach(a => L.push(`${a.name}${a.damage ? ' · ' + a.damage : ''}${a.text ? ': ' + a.text : ''}`));
     const wr = [c.weakness.length ? 'Debolezza ' + c.weakness.map(w => `${TYPE_IT[w.type] || w.type} ${w.mult ? '×' + w.mult : '+' + w.add}`).join(', ') : '',
       c.resistance.length ? 'Resistenza ' + c.resistance.map(r => `${TYPE_IT[r.type] || r.type} ${r.add}`).join(', ') : '', `Ritirata ${c.retreat}`].filter(Boolean).join(' · ');
     return [...L, wr].join('\n');
@@ -685,12 +686,12 @@ function dismiss() {
   closeSheet();
   if (G && !R.on && S().pending && S().pending.type === 'choice') choiceSheet();
 }
-function closeSheet() { ui.sheet = null; placeToast(); const sh = $('#sheet'), bk = $('#sheetBack');
+function closeSheet() { ui.sheet = null; ui.more = null; placeToast(); const sh = $('#sheet'), bk = $('#sheetBack');
   if (!sh.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.classList.add('closing'); bk.classList.add('closing'); clearTimeout(closeSheet.t);
     closeSheet.t = setTimeout(() => { if (ui.sheet) return; sh.hidden = true; bk.hidden = true; sh.classList.remove('closing'); bk.classList.remove('closing'); }, 230); }
   else { sh.hidden = true; bk.hidden = true; } document.querySelectorAll('.hand .sel').forEach(x => x.classList.remove('sel')); }
 const autoTag = c => isTrainer(c) && ['Item', 'Supporter'].includes(trainerKind(c)) ? (AUTOMATIC.has(c.name) ? '<span class="autotag on">effetto automatico</span>' : '<span class="autotag">effetto da fare a mano</span>') : '';
-const pv = (c, sub) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small>${autoTag(c)}<div class="txt">${esc(cardText(c))}</div></div></div>`;
+const pv = (c, sub, text) => `<div class="pv"><button type="button" data-zoom="${esc(c.id)}" aria-label="Ingrandisci">${img(c, '')}</button><div class="pvb"><b>${esc(c.name)}</b><small>${esc(sub || kindOf(c))}</small>${autoTag(c)}<div class="txt">${esc(text ?? cardText(c))}</div></div></div>`;
 // would the engine accept this action now? null = yes, otherwise the reason (in Italian)
 function why(a) { try { apply(S(), a, db); return null; } catch (e) { if (e instanceof RuleError) return e.message; throw e; } }
 // a set of offered actions: only the allowed ones become buttons, the reasons of the others are shown once
@@ -746,16 +747,31 @@ function effectSheet(p, c) {
     <div class="row"><button type="button" class="btn p" data-close="1">Fatto</button></div>`, 'effect');
 }
 
+// a closed part of a sheet with what is needed rarely. It stays as the player leaves it until the sheet is closed
+const moreBox = (key, title, what, html, open) => `<details class="more" data-more="${key}"${(ui.more && ui.more[key]) ?? open ? ' open' : ''}><summary><span><b>${title}</b><small>${what}</small></span></summary>${html}</details>`;
+document.addEventListener('toggle', e => { const d = e.target; if (!d.dataset || !d.dataset.more || !ui.sheet) return; ui.more = { ...ui.more, [d.dataset.more]: d.open }; }, true);
+// something to do by hand now: an attack that waits for its effects, a card without an automatic effect played this turn, or an Ability done by hand
+const handDue = t => { const s = S(); if (s.phase !== 'play') return false; return !!s.attacked || (ui.handAt && ui.handAt.g === G && ui.handAt.turn === s.turn) || t.abilities.some(a => !ABILITIES[`${t.name}|${a.name}`]); };
+// who comes in when the Active Pokémon retreats
+function retreatSheet(ref) {
+  const s = S(), slot = slotOf(s, ref), p = +ref[0]; if (!slot) return closeSheet();
+  const need = retreatCost(s, db, slot), pay = slot.energy.slice(0, need);
+  openSheet(`<div class="sh"><b>Chi entra al posto di ${esc(top(slot).name)}?</b><small>${need ? `scarti ${need} ${need === 1 ? 'Energia' : 'Energie'}` : 'ritirata gratis'}</small></div>
+    <div class="list">${s.players[p].bench.map((b, i) => { const a = { type: 'retreat', bench: i, energies: pay }; return why(a) ? '' : `<button type="button" class="li pick" data-a='${esc(JSON.stringify(a))}'>${img(top(b), '')}<span class="n"><b>${esc(top(b).name)}</b><small>panchina ${i + 1} · ${Math.max(0, hpOf(s, db, b) - b.damage)} PS${b.energy.length ? ` · ${b.energy.length === 1 ? '1 Energia' : b.energy.length + ' Energie'}` : ''}</small></span></button>`; }).join('')}</div>
+    <div class="row"><button type="button" class="btn" data-slot-back="${ref}">Indietro</button></div>`, 'retreat');
+}
+
 // a Pokémon in play
 function slotSheet(ref) {
   const s = S(), [p0, zone] = ref.split(':'), p = +p0, slot = slotOf(s, ref); if (!slot) return closeSheet();
   const t = top(slot), hp = hpOf(s, db, slot), O = s.players[1 - p], mineTurn = s.phase === 'play' && s.current === p, P = s.players[p];
-  let html = pv(t, `${zone === 'active' ? 'Attivo' : where(ref)} · ${Math.max(0, hp - slot.damage)}/${hp} PS${slot.cards.length > 1 ? ` · evoluto da ${slot.cards.slice(0, -1).map(i => C(i).name).join(' → ')}` : ''}`);
+  const atkNo = zone === 'active' && mineTurn && t.attacks.length ? why({ type: 'attack', name: t.attacks[0].name, force: true }) : null;
+  const listed = zone === 'active' && mineTurn && t.attacks.length && !atkNo;
+  let html = pv(t, `${zone === 'active' ? 'Attivo' : where(ref)} · ${Math.max(0, hp - slot.damage)}/${hp} PS${slot.cards.length > 1 ? ` · evoluto da ${slot.cards.slice(0, -1).map(i => C(i).name).join(' → ')}` : ''}`, cardText(t, listed));
   const passives = t.abilities.filter(a => (ABILITIES[`${t.name}|${a.name}`] || {}).passive);
   if (passives.length) html += `<p class="calc">${passives.map(a => `<b>${esc(a.name)}</b> è sempre attiva`).join(' · ')}</p>`;
-  const atkNo = zone === 'active' && mineTurn && t.attacks.length ? why({ type: 'attack', name: t.attacks[0].name, force: true }) : null;
   if (zone === 'active' && mineTurn && t.attacks.length && atkNo) html += `<div class="lab">Attacchi</div><p class="calc why">${esc(atkNo)}</p>`;
-  if (zone === 'active' && mineTurn && t.attacks.length && !atkNo) {
+  if (listed) {
     // Mew ex, Memory Helix: the attacks of the Benched Pokémon too (the Energy is paid by Mew ex)
     const helix = t.abilities.some(x => x.name === 'Memory Helix') && P.bench.length && top(P.bench[0]).attacks.length && !why({ type: 'attack', name: top(P.bench[0]).attacks[0].name, force: true, from: `${p}:bench:0` });
     const list = [...attacksOf(s, db, slot).map((a, i) => ({ a, i, from: '' })), ...(helix ? P.bench.flatMap((b, k) => top(b).attacks.map((a, i) => ({ a, i, from: `${p}:bench:${k}`, src: top(b).name }))) : [])];
@@ -768,29 +784,38 @@ function slotSheet(ref) {
       }
       const ko = O.active && base && damageAgainst(s, db, slot, O.active, base).dmg >= hpOf(s, db, O.active) - O.active.damage;
       return `${from && n === t.attacks.length ? '<div class="lab">Attacchi della panchina (Memory Helix)</div>' : ''}<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"${from ? ` data-from="${from}"` : ''}><span class="cost">${attackCost(s, db, slot, a).map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${src ? ` <small style="display:inline">di ${esc(src)}</small>` : ''}${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
-    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">Gli attacchi in grigio non hanno abbastanza Energie: toccali per attaccare comunque (per un effetto).</p>' : '');
+    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">In grigio: mancano Energie.</p>' : '');
   }
-  const acts = offers();
+  const acts = offers(); let retreat = '';
   if (mineTurn) {
     t.abilities.filter(a => !(ABILITIES[`${t.name}|${a.name}`] || {}).passive).forEach(a => acts.add(`Usa ${esc(a.name)}${ABILITIES[`${t.name}|${a.name}`] ? '' : ' (a mano)'}`, { type: 'ability', target: ref, name: a.name }, 'full'));
     P.hand.filter(x => isEvolution(C(x)) && C(x).evolvesFrom === t.name).forEach(x => acts.add(`Evolvi in ${esc(C(x).name)}`, { type: 'evolve', card: x, target: ref }, 'p full'));
-    if (zone === 'active') P.bench.forEach((b, i) => { const need = retreatCost(s, db, slot), pay = slot.energy.slice(0, need);
-      acts.add(`Ritirati: entra ${esc(top(b).name)}${need ? ` (scarta ${need})` : ''}`, { type: 'retreat', bench: i, energies: pay }, 'full'); });
+    if (zone === 'active' && P.bench.length) {
+      const need = retreatCost(s, db, slot), acti = i => ({ type: 'retreat', bench: i, energies: slot.energy.slice(0, need) }), ok = P.bench.map((_, i) => i).filter(i => !why(acti(i)));
+      const cost = need ? ` · scarta ${need} ${need === 1 ? 'Energia' : 'Energie'}` : ' · gratis';
+      if (!ok.length) acts.add('', acti(0));   // only for the reason
+      else if (ok.length === 1) retreat = B(`Ritirati: entra ${esc(top(P.bench[ok[0]]).name)}${cost}`, acti(ok[0]), 'full');
+      else retreat = `<button type="button" class="btn full" data-retreat="${ref}">Ritirati${cost}</button>`;
+    }
   }
-  if (s.phase === 'play' && zone === 'bench') acts.add('Diventa il Pokémon attivo (effetto)', { type: 'switch', player: p, bench: +ref.split(':')[2] }, 'full');
   const actNo = acts.reasons.filter(r => r !== atkNo);
-  if (acts.size || actNo.length) html += `<div class="lab">Azioni</div>${acts.size ? `<div class="acts">${acts.html}</div>` : ''}${actNo.length ? `<p class="calc why">${esc(actNo.map(say).join(' · '))}</p>` : ''}`;
+  if (acts.size || retreat || actNo.length) html += `<div class="lab">Azioni</div>${acts.size || retreat ? `<div class="acts">${acts.html}${retreat}</div>` : ''}${actNo.length ? `<p class="calc why">${esc(actNo.map(say).join(' · '))}</p>` : ''}`;
+  const att = [...slot.energy, ...slot.tools];
+  if (slot.tools.length) html += `<p class="calc">Oggetto assegnato: ${slot.tools.map(e => `<b>${esc(C(e).name)}</b>`).join(', ')}</p>`;
+  // the tools for what the simulator does not do by itself: closed, unless something has to be done by hand now
+  let hand = '';
   if (s.phase === 'play') {
-    html += `<div class="lab">Danni · ${slot.damage}</div><div class="dmgctl">${[-50, -10].map(v => B(String(v), { type: 'damage', target: ref, amount: v }, 'small')).join('')}<b>${slot.damage}</b>${[10, 30, 50, 100].map(v => B('+' + v, { type: 'damage', target: ref, amount: v }, 'small')).join('')}</div>`;
+    if (zone === 'bench') hand += `<div class="acts">${B('Diventa il Pokémon attivo', { type: 'switch', player: p, bench: +ref.split(':')[2] }, 'full')}</div>`;
+    hand += `<div class="lab">Danni · ${slot.damage}</div><div class="dmgctl">${[-50, -10].map(v => B(String(v), { type: 'damage', target: ref, amount: v }, 'small')).join('')}<b>${slot.damage}</b>${[10, 30, 50, 100].map(v => B('+' + v, { type: 'damage', target: ref, amount: v }, 'small')).join('')}</div>`;
     if (zone === 'active') {
       const c = slot.cond, on = k => k === 'poisoned' || k === 'burned' ? c[k] : c.rot === k;
-      html += `<div class="lab">Condizioni speciali</div><div class="cond">${[['asleep', 'Addormentato'], ['confused', 'Confuso'], ['paralyzed', 'Paralizzato'], ['poisoned', 'Avvelenato'], ['burned', 'Bruciato']].map(([k, l]) =>
+      hand += `<div class="lab">Condizioni speciali</div><div class="cond">${[['asleep', 'Addormentato'], ['confused', 'Confuso'], ['paralyzed', 'Paralizzato'], ['poisoned', 'Avvelenato'], ['burned', 'Bruciato']].map(([k, l]) =>
         `<button type="button" class="btn small" aria-pressed="${on(k)}" data-a='${esc(JSON.stringify({ type: 'condition', target: ref, cond: k, on: !on(k) }))}'>${l}</button>`).join('')}</div>`;
     }
   }
-  const att = [...slot.energy, ...slot.tools];
-  if (att.length) html += `<div class="lab">Carte assegnate</div><div class="list">${att.map(e => `<div class="li">${img(C(e), '')}<div class="n"><b>${esc(C(e).name)}</b></div><div class="bs">
+  if (att.length) hand += `<div class="lab">Carte assegnate</div><div class="list">${att.map(e => `<div class="li">${img(C(e), '')}<div class="n"><b>${esc(C(e).name)}</b></div><div class="bs">
     ${B('Scarta', { type: 'move', player: p, card: e, from: 'attached', target: ref, to: 'discard' }, 'small')}${B('In mano', { type: 'move', player: p, card: e, from: 'attached', target: ref, to: 'hand' }, 'small')}</div></div>`).join('')}</div>`;
+  if (hand) html += moreBox('hand', 'Correggi a mano', ['danni', zone === 'active' ? 'condizioni' : '', att.length ? 'carte assegnate' : ''].filter(Boolean).join(', '), hand, handDue(t));
   openSheet(html, 'slot:' + ref);
 }
 
@@ -1116,17 +1141,19 @@ function settingsSheet() {
 }
 function menuSheet() {
   if (R.on) return sharedMenu();
+  const s = S(), playing = s.phase === 'play';
   openSheet(`<div class="sh"><b>Partita</b></div><div class="acts">
-    ${B('Lancia una moneta', { type: 'coin' })}
-    ${S().phase === 'play' ? B(isYou(S().players[S().current].name) ? 'Arrenditi' : `Si arrende: ${esc(S().players[S().current].name)}`, { type: 'concede', player: S().current }, 'bad') : ''}
-    <button type="button" class="btn full p" data-do="shareSheet">Condividi con il gruppo</button>
-    <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
-    <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
-    <button type="button" class="btn full" data-do="restart">Nuova partita</button>
     <button type="button" class="btn full" data-do="deckNotes" data-deck="${esc(meta.decks[meta.bot === 0 ? 1 : 0] || '')}">✎ Note dei mazzi</button>
+    <button type="button" class="btn full" data-do="shareSheet">Condividi con il gruppo</button>
+    <button type="button" class="btn${playing ? '' : ' full'}" data-do="restart">Nuova partita</button>
+    ${playing ? B(isYou(s.players[s.current].name) ? 'Arrenditi' : `Si arrende: ${esc(s.players[s.current].name)}`, { type: 'concede', player: s.current }, 'bad') : ''}</div>
+    ${moreBox('menu', 'Altro', 'moneta, salva, esporta, tema, segnala', `<div class="acts">
+    ${B('Lancia una moneta', { type: 'coin' }, 'full')}
+    <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
+    <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button>
     <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div></div>
-    <p class="calc">La partita si salva da sola su questo dispositivo, registro e note compresi. “Salva la partita” crea un file da riaprire qui (anche su un altro dispositivo); “Esporta il registro” crea un testo da leggere o mandare.</p>`, 'menu');
+    <p class="calc">La partita si salva da sola su questo dispositivo, registro e note compresi. “Salva la partita” crea un file da riaprire qui (anche su un altro dispositivo); “Esporta il registro” crea un testo da leggere o mandare.</p>`, false)}`, 'menu');
 }
 
 /* ---------- partite condivise (ui/shared.js) ---------- */
@@ -1245,7 +1272,7 @@ function doAction(a) {
   if (!ok) return;
   if (keep) refreshSheet();
   if (isList && a.type !== 'shuffle') listSheet(ui.list.p, ui.list.zone, ui.list.opts);
-  if (played && ['Item', 'Supporter'].includes(trainerKind(played)) && !AUTOMATIC.has(played.name)) effectSheet(pl, played);
+  if (played && ['Item', 'Supporter'].includes(trainerKind(played)) && !AUTOMATIC.has(played.name)) { ui.handAt = { g: G, turn: S().turn }; effectSheet(pl, played); }
   // “when you play this Pokémon from your hand onto your Bench / to evolve”: open it, with the Ability ready
   const ref = a.type === 'bench' && S().phase === 'play' ? `${pl}:bench:${S().players[pl].bench.length - 1}` : ['evolve', 'rareCandy'].includes(a.type) ? a.target : null;
   if (ref && !S().pending && slotOf(S(), ref)) { const t = top(slotOf(S(), ref));
@@ -1262,6 +1289,8 @@ document.addEventListener('click', e => {
   const a = t.closest('[data-a]'); if (a) { const br = t.closest('[data-branch]'); if (!br) return doAction(JSON.parse(a.dataset.a)); }
   const br = t.closest('[data-branch]'); if (br) { e.stopPropagation(); nextBranch(+br.dataset.branch); return afterLog(); }
   const go = t.closest('[data-goto]'); if (go) { G.goto(+go.dataset.goto); save(); return afterLog(); }
+  const rt = t.closest('[data-retreat]'); if (rt) return retreatSheet(rt.dataset.retreat);
+  const sb = t.closest('[data-slot-back]'); if (sb) return slotSheet(sb.dataset.slotBack);
   if (t.closest('[data-close]')) return dismiss();
   if (t.closest('[data-back-list]') && ui.list) return listSheet(ui.list.p, ui.list.zone, ui.list.opts);
   const pk = t.closest('[data-pick]');

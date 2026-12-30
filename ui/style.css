@@ -708,3 +708,14 @@ button.vs-tr:hover img{transform:translateY(-2px)}.vs-slot.me button.vs-tr:hover
   .mid .chk .btn,.stad-chip{position:relative}
   .mid .chk .btn::before,.stad-chip::before{content:'';position:absolute;inset:-8px 0}
 }
+
+/* a closed part of a sheet: the tools needed rarely (“Correggi a mano”, “Altro” in the menu) */
+.more{margin-top:14px;border-top:1px solid var(--line)}
+.more>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:8px 2px;cursor:pointer;list-style:none}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary::after{content:'';width:9px;height:9px;flex:none;margin-right:6px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.more[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.more>summary b{display:block;font:700 13.5px Inter}
+.more>summary small{display:block;font-size:12px;color:color-mix(in srgb,var(--muted) 78%,var(--fg))}
+.more>.lab:first-of-type{margin-top:4px}
+@media (prefers-reduced-motion:reduce){ .more>summary::after{transition:none} }
