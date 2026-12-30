@@ -3,7 +3,7 @@
 // or the other side is played by the bot (src/bot.js): its hand and deck stay hidden, its moves appear one at a time.
 // Every action goes through Game.try(): if it breaks a rule nothing changes and the reason is shown.
 import { createDb, isPokemon, isBasic, isEvolution, isStage2, isEnergy, isBasicEnergy, isTrainer, trainerKind } from '../src/cards.js';
-import { parseList, validateDeck } from '../src/deck.js';
+import { parseList, validateDeck, rowsToList } from '../src/deck.js';
 import { Game } from '../src/game.js';
 import { attacksOf, canAttack, attackCost, damageAgainst, hpOf, apply, RuleError, retreatCost, benchMax } from '../src/engine.js';
 import { PRESETS } from './presets.js';
@@ -265,6 +265,12 @@ function iconSprites(icons, ids) {
     return mons.filter(c => { const w = words(c.name); return w.includes(base) && mega === w.includes('mega'); })
       .sort((a, b) => (b.subtypes.includes('ex') - a.subtypes.includes('ex')) || (isStage2(b) - isStage2(a)))[0]; }).filter(Boolean).slice(0, 2);
 }
+// the same without the list (a deck of a tournament whose cards are not here yet): among every Pokémon there is
+let everyMon = null; const iconMemo = new Map();
+function iconsAlone(icons) {
+  const k = (icons || []).join(); if (!iconMemo.has(k)) { everyMon = everyMon || db.names().filter(isPokemon).map(c => c.id); iconMemo.set(k, iconSprites(icons, everyMon)); }
+  return iconMemo.get(k);
+}
 // the archetype of a list: the one of the meta whose icons all match its Pokémon (the most specific, then the most played)
 function archOfIds(ids) {
   const names = new Set(ids.map(id => db.get(id)).filter(c => c && isPokemon(c)).map(c => words(c.name).join(' ')));
@@ -305,6 +311,30 @@ const sprHtml = cards => cards.map(c => { const u = spriteUrl(c); if (!u) return
 
 // the typical list of every archetype of the meta, made every day by Poke Report from the online tournaments (same site)
 let ARCH = [];
+/* the first 8 of the last big tournaments (Poke Report keeps them up to date): names and places at once, the lists of a
+   tournament only when one of its decks is opened */
+let TOPS = [];
+const topLists = new Map();
+async function loadTops() {
+  try { const r = await fetch('../poke-report/data/tourneys.json', { cache: 'no-cache' }); if (r.ok) TOPS = (await r.json()).filter(t => /\/(\d+)\/?$/.test(t.url || '') && (t.top || []).length); } catch (e) { TOPS = []; }
+}
+const topId = (t, x) => `${t.url.match(/(\d+)\/?$/)[1]}:${x.rank}`;
+async function topDeck(id) {
+  const [tid, rank] = id.split(':'), t = TOPS.find(t => topId(t, { rank }) === id), x = t && t.top.find(x => x.rank === +rank); if (!x) return null;
+  if (!topLists.has(tid)) { const r = await fetch(`../poke-report/data/tours/reg-${tid}.json`, { cache: 'no-cache' }); if (!r.ok) return null; topLists.set(tid, (await r.json()).rows || []); }
+  const row = topLists.get(tid).find(y => y[0] === x.rank && y[1] === x.player); if (!row || !row[5]) return null;
+  return { kind: 'given', id, top: id, name: x.deck, icons: x.icons, sub: `${x.rank}° · ${t.name}`, from: `lista di ${x.player}, ${x.rank}° a ${t.name} (${dayIt(t.date)})`, ...parseList(rowsToList(row[5]), db) };
+}
+// one deck of a tournament: `then` gets it when its list is here (nothing, if you have left the list of the decks meanwhile)
+async function withTop(btn, then) {
+  if (btn.getAttribute('aria-busy')) return;
+  const id = btn.dataset.famous || btn.dataset.seefamous; btn.setAttribute('aria-busy', 'true');
+  let d = null; try { d = await topDeck(id); } catch (e) { }
+  btn.removeAttribute('aria-busy'); if (!btn.isConnected || ui.sheet !== 'decks') return;
+  if (!d) return toast('Questa lista non è raggiungibile adesso: riprova tra poco', true);
+  then(d);
+}
+const dayIt = d => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
 async function loadArch() {
   try { const r = await fetch('../poke-report/data/arch_lists.json', { cache: 'no-cache' }); if (r.ok) ARCH = (await r.json()).decks || []; } catch (e) { ARCH = []; }
 }
@@ -330,12 +360,12 @@ const DECKS_KEY = 'pokesim.decks';
 let kept = { pick: [], recent: [] };
 try { const k = JSON.parse(localStorage.getItem(DECKS_KEY) || 'null'); if (k && Array.isArray(k.pick) && Array.isArray(k.recent)) kept = k; } catch (e) { }
 const packDeck = p => { const x = ui.pick[p], d = pickedDeck(p); if (!d) return null;
-  return { kind: x.kind, id: x.id, name: d.name, ...(x.kind === 'paste' ? { text: ui.paste[p] } : x.kind === 'given' ? { cards: d.cards, sub: d.sub } : {}) }; };
+  return { kind: x.kind, id: x.id, name: d.name, ...(x.kind === 'paste' ? { text: ui.paste[p] } : x.kind === 'given' ? { cards: d.cards, sub: d.sub, ...(d.top ? { top: d.top, icons: d.icons, from: d.from } : {}) } : {}) }; };
 // puts a remembered deck on a side; false if it does not exist any more (deleted, or out of the meta)
 function useDeck(p, x) {
   if (!x) return false;
   if (x.kind === 'paste') { ui.paste[p] = x.text || ''; ui.pick[p] = { kind: 'paste', id: 'paste' }; }
-  else if (x.kind === 'given') { ui.given = ui.given || []; ui.given[p] = { kind: 'given', id: 'given' + p, name: x.name, sub: x.sub || '', cards: x.cards || [], unknown: [] }; ui.pick[p] = { kind: 'given', id: 'given' + p }; }
+  else if (x.kind === 'given') { ui.given = ui.given || []; ui.given[p] = { kind: 'given', id: 'given' + p, name: x.name, sub: x.sub || '', cards: x.cards || [], unknown: x.unknown || [], ...(x.top ? { top: x.top, icons: x.icons, from: x.from } : {}) }; ui.pick[p] = { kind: 'given', id: 'given' + p }; }
   else ui.pick[p] = { kind: x.kind, id: x.id };
   const d = pickedDeck(p); return !!(d && d.cards.length);
 }
@@ -425,7 +455,14 @@ function deckSheet(p) {
   if (!tabs.some(([k]) => k === ui.tab)) ui.tab = tabs[0][0];
   const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
   const rec = kept.recent.map((x, i) => [recentDeck(x), i, x]).filter(([d]) => d && d.cards.length === 60).slice(0, 4);
-  const list = ui.tab === 'paste'
+  // the famous lists: a section for each tournament, the newest open
+  const now = pickedDeck(side), open = ui.topOpen = ui.topOpen || new Set(TOPS.slice(0, 1).map(t => t.url));
+  const topTile = (t, x) => { const id = topId(t, x);
+    return `<div class="dt-w"><button type="button" class="dtile" data-famous="${esc(id)}" data-q="${esc(`${x.deck} ${x.player} ${t.name}`.toLowerCase())}" aria-pressed="${!!(now && now.top === id)}"><span class="dt-spr">${aniHtml(iconsAlone(x.icons), true)}</span><span class="dt-n"><b>${esc(x.deck)}</b><small>${x.rank}° · ${esc(x.player)}</small></span></button><button type="button" class="dt-see" data-seefamous="${esc(id)}" aria-label="Vedi la lista di ${esc(x.deck)}, ${x.rank}° posto" title="Vedi la lista">${CARDS_IC}</button></div>`; };
+  const tops = () => `<input class="dsearch" type="search" placeholder="Mazzo, giocatore o torneo…" aria-label="Cerca nelle liste famose" data-dsearch="1" autocomplete="off">
+    <p class="calc" style="margin:-2px 0 4px">I primi 8 degli ultimi grandi tornei, dal più recente.</p>
+    ${TOPS.map(t => `<details class="more top-t" data-tour="${esc(t.url)}" ${open.has(t.url) ? 'open' : ''}><summary><span><b>${esc(t.name)}</b><small>${dayIt(t.date)} · ${(+t.players || 0).toLocaleString('it-IT', { useGrouping: 'always' })} giocatori</small></span></summary><div class="dgrid">${t.top.map(x => topTile(t, x)).join('')}</div></details>`).join('')}`;
+  const list = ui.tab === 'preset' && TOPS.length ? tops() : ui.tab === 'paste'
     ? `<textarea data-paste="${side}" aria-label="Lista del mazzo" placeholder="Incolla la lista nel formato di Pokémon TCG Live:&#10;Pokémon: 17&#10;4 N's Zorua JTG 97&#10;…">${esc(ui.paste[side])}</textarea>
        <div class="row"><button type="button" class="btn p" data-usepaste="${side}">Usa questa lista</button></div>`
     : `${listOf.length > 6 ? `<input class="dsearch" type="search" placeholder="${ui.tab === 'arch' ? 'Cerca un archetipo…' : 'Cerca un mazzo…'}" aria-label="Cerca un mazzo" data-dsearch="1" autocomplete="off">` : ''}
@@ -1448,6 +1485,8 @@ document.addEventListener('click', e => {
   if (pk) { ui.pick[+pk.dataset.pick] = { kind: pk.dataset.kind, id: pk.dataset.id }; keepDecks(); closeSheet(); return renderStart(); }
   const ss = t.closest('[data-seeside]'); if (ss) return deckView(pickedDeck(+ss.dataset.seeside), +ss.dataset.seeside);
   const sr = t.closest('[data-seerecent]'); if (sr) { const x = kept.recent[+sr.dataset.seerecent]; return deckView(recentDeck(x), ui.side, () => useDeck(ui.side, x)); }
+  const tf = t.closest('[data-famous]'); if (tf) return withTop(tf, d => { useDeck(ui.side, d); keepDecks(); closeSheet(); renderStart(); });
+  const sf = t.closest('[data-seefamous]'); if (sf) return withTop(sf, d => deckView(d, ui.side, () => useDeck(ui.side, d)));
   const sv = t.closest('[data-see]'); if (sv) { const A = allDecks(), x = { kind: sv.dataset.see, id: sv.dataset.id }; return deckView([...A.mine, ...A.arch, ...A.pre].find(d => d.kind === x.kind && d.id === x.id), ui.side, () => { ui.pick[ui.side] = x; }); }
   const rc = t.closest('[data-recent]'); if (rc) { useDeck(ui.side, kept.recent[+rc.dataset.recent]); keepDecks(); closeSheet(); return renderStart(); }
   const sd = t.closest('[data-side]'); if (sd) { const p = +sd.dataset.side, A = allDecks(); ui.tab = p && A.arch.length ? 'arch' : A.mine.length ? 'pr' : A.arch.length ? 'arch' : 'preset'; return deckSheet(p); }
@@ -1543,9 +1582,13 @@ document.addEventListener('click', e => {
 // long press on a grey attack = attack anyway (also handled by the confirm on tap)
 document.addEventListener('input', e => {
   const p = e.target.closest('[data-paste]'); if (p) ui.paste[+p.dataset.paste] = p.value;
-  const ds = e.target.closest('[data-dsearch]'); if (ds) { const q = ds.value.trim().toLowerCase(); document.querySelectorAll('.dtile').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
+  const ds = e.target.closest('[data-dsearch]'); if (ds) { const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = plain(ds.value.trim()); document.querySelectorAll('.dtile').forEach(x => { x.hidden = !!q && !plain(x.dataset.q).includes(q); });
+    document.querySelectorAll('.top-t').forEach(x => { const any = !!x.querySelector('.dtile:not([hidden])'); x.hidden = !any; x.open = q ? any : ui.topOpen.has(x.dataset.tour); }); }
   const sc = e.target.closest('[data-scrub]'); if (sc) { const line = G.line(); G.goto(line.all[+sc.value]); save(); if (ui.sheet !== 'log') return render(); render(); clearTimeout(sc._t); sc._t = setTimeout(() => { if (ui.sheet === 'log') logSheet(); }, 250); }
 });
+// which tournaments are open, to find them again after looking at a list (while you search they all open by themselves)
+document.addEventListener('toggle', e => { const x = e.target; if (!x.classList || !x.classList.contains('top-t') || !x.isConnected) return; const q = document.querySelector('#sheet .dsearch');
+  if (!q || !q.value.trim()) ui.topOpen[x.open ? 'add' : 'delete'](x.dataset.tour); }, true);
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const z = $('#zoom'); if (!z.hidden) z.hidden = true; else if (ui.sheet) dismiss(); });
 
 /* ---------- start ---------- */
@@ -1560,7 +1603,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
   onNotes(() => { if (ui.sheet === 'decknotes' && ui.notesDeck) deckNotesSheet(ui.notesDeck, true); else if (!G) renderStart(); });
   initDeckNotes();
   if (location.hash === '#riprendi') resume(false);
-  await loadArch();
+  await Promise.all([loadArch(), loadTops()]);
   const A = allDecks();
   ui.pick = [A.mine.length ? { kind: 'pr', id: A.mine[0].id } : A.arch.length ? { kind: 'arch', id: A.arch[0].id } : { kind: 'preset', id: PRESETS[0].id },
     A.arch.length ? { kind: 'arch', id: (A.arch[1] || A.arch[0]).id } : { kind: 'preset', id: PRESETS[1].id }];

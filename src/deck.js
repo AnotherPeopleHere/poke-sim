@@ -42,3 +42,6 @@ export function validateDeck(ids, db) {
   if (!cards.some(c => c.supertype === 'Pokemon' && c.subtypes.includes('Basic'))) problems.push('nessun Pokémon Base');
   return problems;
 }
+
+// a list as Poke Report keeps the ones of the tournaments ("4|Dreepy|TWM|128|pokemon"), in the text format above
+export const rowsToList = rows => rows.map(x => { const [n, name, set, num] = x.split('|'); return `${n} ${name}${set ? ` ${set} ${num}` : ''}`; }).join('\n');

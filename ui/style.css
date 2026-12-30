@@ -757,3 +757,5 @@ body{position:relative;isolation:isolate}
 .dl em{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);min-width:24px;padding:2px 6px;border-radius:99px;background:var(--accent);color:var(--accent-fg);border:2px solid #fff;font:800 13px/1.1 var(--display);font-style:normal;text-align:center}
 .dl-n{display:grid;place-items:center;height:100%;padding:4px;border-radius:5px;background:var(--sunk);border:1px solid var(--line);font:600 11px/1.2 Inter;color:var(--fg);text-align:center}
 .dl-b{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));margin-top:14px;padding:10px 0 calc(12px + env(safe-area-inset-bottom));background:var(--panel)} .dl-b .btn{min-height:46px}
+.top-t[hidden]{display:none} .top-t .dgrid{padding-bottom:12px}
+.dtile[aria-busy],.dt-see[aria-busy]{opacity:.5}
