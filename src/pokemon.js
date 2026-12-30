@@ -78,7 +78,7 @@ const heads = (s, X) => { let h = 0; while (X.coin(s)) h++; return h; };
 // attach the cards of e.vars[en] (from a zone) to the player's Pokémon “in any way you like”: one Pokémon per card (spread)
 const attachAnyWay = (en, zone, slotFilter, prompt) => [
   { id: en + 'To', ask: (s, db, e, X) => { const n = (e.vars[en] || []).length, o = X.refs(s, e.player).filter(r => slotFilter(X.top(s, db, X.slot(s, r)), X.slot(s, r), s, e));
-    return n && o.length > 1 ? { kind: 'spread', unit: n === 1 ? 'Energia' : 'Energie', player: e.player, options: o, total: n, min: n, max: n, prompt } : null; } },
+    return n && o.length > 1 ? { kind: 'spread', unit: n === 1 ? 'Energia' : 'Energie', player: e.player, options: o, total: n, min: n, max: n, cards: [...e.vars[en]], prompt } : null; } },
   { do: (s, db, e, X, log) => { const P = s.players[e.player], ids = e.vars[en] || [], o = X.refs(s, e.player).filter(r => slotFilter(X.top(s, db, X.slot(s, r)), X.slot(s, r), s, e));
     const to = e.vars[en + 'To'] || ids.map(() => o[0]);
     ids.forEach((i, k) => { if (!to[k]) return; const sl = X.slot(s, to[k]); X.take(P[zone], i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); }); } }];

@@ -24,11 +24,13 @@ export function aimPlan(moves, hasActive = true) {
 export const retreatPlan = (p, options) => ({ slots: Object.fromEntries(options.map(a => [`${p}:bench:${a.bench}`, [{ label: 'Entra', action: a }]])), bench: null, spot: null, free: [], hint: '' });
 // what the game is waiting for, when the answer is one or more Pokémon in play: an effect (“Boss's Orders”) or the new Active
 // Pokémon after a Knock Out. refs: the Pokémon to tap; one: the first tap is the answer, otherwise tap them and confirm.
-// null for everything else (cards, numbers, counters to share out…), which stays in a sheet. mine(p): this player answers here
+// spread: counters (or Energy) to share out, every tap puts one more on that Pokémon (the same can come up many times).
+// null for everything else (cards, numbers…), which stays in a sheet. mine(p): this player answers here
 export function pickPlan(q, benchOf, mine = () => true) {
   if (!q) return null;
   if (q.type === 'promote') { const p = q.players.find(mine); return p == null ? null : { kind: 'promote', player: p, refs: Array.from({ length: benchOf(p) }, (_, i) => `${p}:bench:${i}`), min: 1, max: 1, one: true }; }
-  if (q.type !== 'choice' || q.kind !== 'slots' || !q.options.length || !mine(q.player)) return null;
+  if (q.type !== 'choice' || !['slots', 'spread'].includes(q.kind) || !q.options.length || !mine(q.player)) return null;
+  if (q.kind === 'spread') return { kind: 'choose', spread: true, player: q.player, refs: q.options, min: q.total, max: q.total, one: q.total === 1 };
   return { kind: 'choose', player: q.player, refs: q.options, min: q.min, max: q.max, one: q.min === 1 && q.max === 1 };
 }
 // the move for the Pokémon chosen

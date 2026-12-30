@@ -775,6 +775,11 @@ body{position:relative;isolation:isolate}
 .picking .slot[data-ref]:not(.aim-t){opacity:.5}
 .table .slot.aim-s{outline-color:var(--accent);animation:none}
 .table .slot.aim-s::after{content:'✓';position:absolute;inset:0;margin:auto;z-index:3;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--accent-fg);border:2px solid #fff;font:800 16px Inter}
+.table .slot.aim-c{outline-color:var(--accent);animation:none}
+.aim-n{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:grid;justify-items:center;padding:3px 8px;border-radius:99px;background:var(--accent);color:var(--accent-fg);border:2px solid #fff;font:800 15px/1.1 var(--mono);white-space:nowrap} .aim-n:has(i){border-radius:10px} .aim-n i{font:800 11px Inter;font-style:normal}
+.picking .tb .btn.lg.ico{flex:0 0 46px;min-width:46px}
+@media (max-width:359px){ .picking .tb{gap:5px;padding-left:8px;padding-right:8px} .picking .tb .btn{font-size:13px;padding-left:6px;padding-right:6px} .picking .tb .btn.lg:not(.ico){min-width:58px} }
+.picking .slot{touch-action:manipulation}
 .pick-h{position:absolute;left:10px;right:10px;top:-4px;z-index:6;max-width:560px;margin:0 auto;display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 12px 6px 8px;background:var(--panel);border:2px solid var(--can);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.28);animation:rcIn .2s}
 .pick-h img{width:30px;height:42px;object-fit:cover;border-radius:3px;flex:none} .pick-h>div{flex:1;min-width:0}
 .pick-h small{display:block;font-size:12px;color:color-mix(in srgb,var(--muted) 72%,var(--fg))} .pick-h b{display:block;font:700 14px/1.25 Inter;overflow-wrap:anywhere} .pick-h em{font:800 15px var(--display);font-style:normal}

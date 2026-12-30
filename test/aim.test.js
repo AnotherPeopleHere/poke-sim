@@ -32,7 +32,7 @@ test('un effetto chiede un Pokémon: si tocca sul tavolo, il resto resta in un f
   assert.deepEqual(pickMove(k, ['1:bench:2']), { type: 'choose', picks: ['1:bench:2'] });
   assert.equal(pickPlan({ ...boss, max: 2 }, n).one, false); assert.equal(pickPlan({ ...boss, min: 0 }, n).one, false);
   assert.equal(pickPlan(boss, n, p => p !== 0), null);   // the bot chooses by itself
-  for (const q of [null, { ...boss, options: [] }, { ...boss, kind: 'cards' }, { ...boss, kind: 'spread' }]) assert.equal(pickPlan(q, n), null);
+  for (const q of [null, { ...boss, options: [] }, { ...boss, kind: 'cards' }, { ...boss, kind: 'number' }]) assert.equal(pickPlan(q, n), null);
 });
 test('dopo un KO: il nuovo attivo si tocca in panchina, uno alla volta se sono due', () => {
   const q = { type: 'promote', players: [0, 1] }, n = p => p ? 1 : 2;
@@ -40,4 +40,10 @@ test('dopo un KO: il nuovo attivo si tocca in panchina, uno alla volta se sono d
   const k = pickPlan(q, n, p => p === 1); assert.deepEqual([k.player, k.refs], [1, ['1:bench:0']]);
   assert.deepEqual(pickMove(k, ['1:bench:0']), { type: 'promote', player: 1, bench: 0 });
   assert.equal(pickPlan({ type: 'promote', players: [1] }, n, p => p === 0), null);
+});
+test('segnalini da distribuire: un tocco ciascuno, anche più volte sullo stesso Pokémon', () => {
+  const q = { type: 'choice', kind: 'spread', player: 0, options: ['1:bench:0', '1:bench:1'], total: 6, min: 6, max: 6 }, k = pickPlan(q, () => 2);
+  assert.deepEqual([k.spread, k.min, k.max, k.one], [true, 6, 6, false]);
+  assert.deepEqual(pickMove(k, ['1:bench:0', '1:bench:0', '1:bench:1']).picks, ['1:bench:0', '1:bench:0', '1:bench:1']);
+  assert.equal(pickPlan({ ...q, total: 1 }, () => 2).one, true);   // a single Energy: the first tap is the answer
 });

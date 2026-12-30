@@ -804,7 +804,7 @@ function openSheet(html, name) {
 window.__prBack = () => { const z = document.getElementById('zoom'); if (z && !z.hidden) { z.hidden = true; return true; } const sh = document.getElementById('sheet'); if (ui.sheet && sh && !sh.hidden) { dismiss(); return true; } if (aimOn()) { aimEnd(); return true; } if (pickNow()) { toast('Prima scegli il Pokémon, oppure tocca “Indietro”', true); return true; } if (replaying()) { replayEnd(); return true; } return false; };
 // closed by the player (✕, outside tap, Esc, Back). The choice asked by an effect cannot be closed: without it the game would look stuck
 function dismiss() {
-  if (pickNow()) ui.pickList = null;   // from the list back to the table
+  if (pickNow()) { ui.pickList = null; pickShow(); }   // from the list back to the table
   else if (ui.sheet === 'choice') return toast('Prima completa la scelta, oppure tocca “Torna indietro”', true);
   closeSheet();
   if (G && !R.on && S().pending && S().pending.type === 'choice') choiceSheet();
@@ -972,18 +972,26 @@ const wantList = () => !!ui.pickList && ui.pickList.g === G && ui.pickList.at ==
 function pickShow() {
   const T = $('.table'), k = pickNow(); if (!T || !k) return;
   freshPicks();
-  const s = S(), q = s.pending, n = ui.picks.size, who = nameOf(k.player), card = k.kind === 'choose' ? C(q.card) : null, ask = card ? say(q.prompt) : 'Scegli il nuovo Pokémon attivo';
+  const s = S(), q = s.pending, n = k.spread ? ui.spread.length : ui.picks.size, who = nameOf(k.player), card = k.kind === 'choose' ? C(q.card) : null, ask = card ? say(q.prompt) : 'Scegli il nuovo Pokémon attivo';
   T.classList.add('aiming', 'picking');
-  T.querySelectorAll('.slot[data-ref]').forEach(x => { const on = k.refs.includes(x.dataset.ref), sel = ui.picks.has(x.dataset.ref); x.classList.toggle('aim-t', on); x.classList.toggle('aim-s', sel); if (on && !k.one) x.setAttribute('aria-pressed', sel); });
-  $('.tb').innerHTML = `${G.line().past.length > 1 ? '<button type="button" class="btn lg" data-do="back">◀ Indietro</button>' : ''}<button type="button" class="btn lg" data-do="pickList">Elenco</button>${k.one ? '' : `<button type="button" class="btn p" data-do="choose" ${n >= k.min && n <= k.max ? '' : 'disabled'}>${n ? `Conferma (${n})` : k.min ? 'Conferma' : 'Nessuno'}</button>`}`;
+  T.querySelectorAll('.slot[data-ref]').forEach(x => { const on = k.refs.includes(x.dataset.ref), sel = ui.picks.has(x.dataset.ref); x.classList.toggle('aim-t', on); x.classList.toggle('aim-s', sel); if (on && !k.one && !k.spread) x.setAttribute('aria-pressed', sel); if (on && k.spread) spreadTag(s, q, x); });
+  $('.tb').innerHTML = `${G.line().past.length > 1 ? `<button type="button" class="btn lg${k.spread && !k.one ? ' ico' : ''}" data-do="back" aria-label="Indietro">◀${k.spread && !k.one ? '' : ' Indietro'}</button>` : ''}<button type="button" class="btn lg" data-do="pickList">Elenco</button>${k.spread && !k.one ? `<button type="button" class="btn lg" data-do="unspread" ${n ? '' : 'disabled'}>Togli</button>` : ''}${k.one ? '' : `<button type="button" class="btn p" data-do="choose" ${n >= k.min && n <= k.max ? '' : 'disabled'}>${n && !k.spread ? `Conferma (${n})` : k.min ? 'Conferma' : 'Nessuno'}</button>`}`;
   let h = $('.pick-h'); if (!h) { h = document.createElement('div'); h.className = 'pick-h'; h.setAttribute('role', 'status'); $('.handwrap').append(h); }
-  h.innerHTML = `${card ? img(card, '') : ''}<div>${card || !isYou(who) ? `<small>${[card && esc(card.name), !isYou(who) && esc(who)].filter(Boolean).join(' · ')}</small>` : ''}<b>${esc(ask)}</b></div>${k.one ? '' : `<em>${n}/${k.max}</em>`}`;
+  h.innerHTML = `${card ? img(card, '') : ''}<div>${card || !isYou(who) ? `<small>${[card && esc(card.name), !isYou(who) && esc(who), k.spread && !k.one && (q.cards ? n < k.max && `ora: ${esc(C(q.cards[n]).name)}` : '1 tocco = 1 segnalino')].filter(Boolean).join(' · ')}</small>` : ''}<b>${esc(ask)}</b></div>${k.one ? '' : `<em>${n}/${k.max}</em>`}`;
   placeToast();   // not over what is asked
+}
+// how many counters go on this Pokémon: the damage they are, and if they Knock it Out
+function spreadTag(s, q, x) {
+  const r = x.dataset.ref, n = ui.spread.filter(y => y === r).length, sl = slotOf(s, r); x.classList.toggle('aim-c', !!n);
+  let b = x.querySelector('.aim-n'); if (!n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'aim-n'; x.append(b); }
+  const ko = !q.unit && sl.damage + 10 * n >= hpOf(s, db, sl); b.innerHTML = `+${q.unit ? n : 10 * n}${ko ? '<i>KO</i>' : ''}`;
 }
 // the tap on one of them
 function pickTap(t) {
   const x = t.closest('.picking .aim-t'), k = x && pickNow(); if (!k) return false;
   const r = x.dataset.ref; if (k.one) { doAction(pickMove(k, [r])); return true; }
+  if (k.spread) { if (ui.spread.length < k.max) ui.spread.push(r); else toast('Li hai messi tutti: “Togli” per cambiare, poi “Conferma”', true); pickShow(); return true; }
   if (ui.picks.has(r)) ui.picks.delete(r); else { if (k.max === 1) ui.picks.clear(); if (ui.picks.size < k.max) ui.picks.add(r); else toast(`Ne puoi scegliere ${k.max}: tocca uno di quelli scelti per cambiarlo`, true); }
   pickShow(); return true;
 }
@@ -1149,7 +1157,7 @@ function attachedGroups(s, q) {
       <span class="att-w${r.includes('active') ? ' act' : ''}">${r.includes('active') ? 'Attivo' : 'Panchina ' + (+r.split(':')[2] + 1)}</span></div>
       <div class="grid">${list.map(i => `<button type="button" data-pk="${i}" aria-pressed="${ui.picks.has(i)}" title="${esc(C(i).name)} su ${esc(t.name)} (${where(r)})">${img(C(i), '')}</button>`).join('')}</div></div>`; }).join('')}</div>`;
 }
-function freshPicks() { if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; } }
+function freshPicks() { if (!ui.picks || ui.picks.key !== `${G.cursor}`) { ui.picks = Object.assign(new Set(), { key: `${G.cursor}` }); ui.spread = []; } if (!Array.isArray(ui.spread)) ui.spread = []; }
 function choiceSheet() {
   const s = S(), q = s.pending; if (!q || q.type !== 'choice' || isBot(q.player)) return;
   freshPicks();
@@ -1616,6 +1624,7 @@ document.addEventListener('click', e => {
     if (!atEnd()) G.toEnd();
     const at = G.cursor; botSetup(); if (!act({ type: 'ready' })) { G.goto(at); save(); render(); } return; }
   if (k === 'aimOff') return aimEnd();
+  if (k === 'unspread') { ui.spread.pop(); return pickShow(); }
   if (k === 'pickList') { ui.pickList = { g: G, at: G.cursor }; return S().pending.type === 'promote' ? promoteSheet() : choiceSheet(); }
   if (k === 'aimRead') return handSheet(ui.aim.p, ui.aim.iid);
   if (k === 'replay') { ui.replay = { g: G, r: ui.recap, i: 0 }; return replayGo(0); }
