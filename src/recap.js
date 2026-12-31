@@ -38,9 +38,11 @@ export function turnRecap(g, me, name) {
       else if (/^Nel prossimo turno /.test(l) || ['scarta', 'rimescola', 'rimette', 'mostra'].some(v => l.startsWith(`${you} ${v} `))) notes.push(l);
     }
   }
+  // what the attack does to a Pokémon that has just been Knocked Out no longer matters (“… non può ritirarsi”)
+  const gone = attacks.filter(h => h.ko && h.by !== h.to).map(h => h.to), said = notes.filter(l => !gone.some(n => [`Nel prossimo turno ${n} `, `Nel prossimo turno gli attacchi di ${n} `].some(x => l.startsWith(x))));
   // damage on the others of your side: the attack on the Bench, the counters moved by an Ability
   const was = new Map(slots(start.players[me]).map(x => [x.cards[0], x.damage])), other = [];
   const shown = new Map(); attacks.forEach(h => { if (h.dmg) shown.set(h.uid, (shown.get(h.uid) || 0) + h.dmg); });
   for (const x of slots(s.players[me])) { const d = x.damage - (was.get(x.cards[0]) || 0) - (shown.get(x.cards[0]) || 0); if (d > 0) other.push({ name: top(x), dmg: d }); }
-  return { ids, end: g.cursor, turn: start.turn, name: s.players[who].name, attacks, cards: count(cards), bench: count(bench), evolve: count(evolve), energy: count(energy), other, kos, notes };
+  return { ids, end: g.cursor, turn: start.turn, name: s.players[who].name, attacks, cards: count(cards), bench: count(bench), evolve: count(evolve), energy: count(energy), other, kos, notes: said };
 }

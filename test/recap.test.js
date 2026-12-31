@@ -63,3 +63,11 @@ test('i KO si leggono anche con un nome di due parole, i tuoi e i suoi', () => {
     assert.deepEqual([r.attacks[0].ko, r.attacks[0].prizes, r.kos], [true, 1, [{ name: "N's Zorua", mine: false, prizes: 2 }]], bot);
   }
 });
+
+test('un effetto su un Pokémon appena andato KO non si dice, gli altri sì', () => {
+  const me = P('Tu', sl('Budew1'), [sl('Zorua2')]), it = P('Blu', sl('Ogerpon3')), item = 'Nel prossimo turno Tu non può giocare carte Strumento dalla mano', stay = 'Nel prossimo turno Budew non può ritirarsi';
+  const run = ko => turnRecap(game([{ s: S(1, 4, me, it) },
+    { a: { type: 'attack', name: 'Sob' }, l: ['20 danni a Budew', stay, item, ...(ko ? ['Budew di Tu va KO: Blu prende 1 premio'] : [])], s: S(1, 4, ko ? P('Tu', null, [sl('Zorua2')]) : me, it) },
+    { a: { type: 'endTurn' }, s: S(0, 5, ko ? P('Tu', sl('Zorua2')) : me, it) }]), 0, name).notes;
+  assert.deepEqual(run(true), [item]); assert.deepEqual(run(false), [stay, item]);
+});
