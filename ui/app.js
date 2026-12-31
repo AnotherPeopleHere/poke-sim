@@ -762,7 +762,7 @@ function render() {
     : meta.bot != null && s.phase === 'setup' ? `<button type="button" class="btn p" data-do="readyBot">Pronti: si gioca</button>`
     : botTurn() ? `<button type="button" class="btn p botbusy" disabled><span class="dots"><i></i><i></i><i></i></span> Gioca il bot</button>`
     : s.phase === 'setup' ? ((meta.setupSide || 0) === 0 ? `<button type="button" class="btn p" data-do="setupNext">Fatto: tocca a ${esc(nameOf(1))}</button>` : `<button type="button" class="btn p" data-do="ready">Pronti: si gioca</button>`)
-    : s.phase === 'over' ? `<button type="button" class="btn p" data-do="over">Nuova partita</button>` : `<button type="button" class="btn p calm" data-do="end">Fine turno</button>`;
+    : s.phase === 'over' ? `<button type="button" class="btn p" data-do="over">Riepilogo</button>` : `<button type="button" class="btn p calm" data-do="end">Fine turno</button>`;
   // the table turns with the turn: the side you are playing now is always at the bottom, next to its hand
   const half = (p, isTop) => isTop
     ? `<section class="half top" data-p="${p}">${bar(s, p)}<div class="field">${prizesDesk(s, p)}<div class="center">${bench(s, p)}${actRow(s, p)}</div>${pilesDesk(s, p)}</div></section>`
