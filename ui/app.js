@@ -869,7 +869,7 @@ function recapHtml() {
   const field = [r.bench.length ? `in panchina ${esc(and(r.bench))}` : '', r.evolve.length ? `evolve in ${esc(and(r.evolve))}` : '', r.energy.length ? `Energia a ${esc(and(r.energy))}` : ''].filter(Boolean).join(' · ');
   const cards = r.cards.length > 5 ? [...r.cards.slice(0, 4), `altre ${r.cards.length - 4}`] : r.cards;
   const rest = [cards.length ? `gioca ${esc(and(cards))}` : '', field].filter(Boolean).join(' · ');
-  return `<div class="recap" role="status"><div class="rc-h"><b>Turno di ${esc(r.name)}</b>${rest ? '<button type="button" class="btn small rc-all" data-do="recapAll" aria-label="Mostra tutto il riassunto">Tutto</button>' : ''}<button type="button" class="btn small" data-do="replay">Rivedi</button><button type="button" class="btn small rc-x" data-do="recapOff" aria-label="Chiudi il riassunto">✕</button></div>
+  return `<div class="recap" role="status"><div class="rc-h"><b><span class="rc-of">Turno di </span>${esc(r.name)}</b>${rest ? '<button type="button" class="btn small rc-all" data-do="recapAll" aria-label="Mostra tutto il riassunto">Tutto</button>' : ''}<button type="button" class="btn small" data-do="replay">Rivedi</button><button type="button" class="btn small rc-x" data-do="recapOff" aria-label="Chiudi il riassunto">✕</button></div>
     <p>${head.length ? head.join('<br>') : 'Non attacca'}${more.length ? `<br>${more.join(' · ')}` : ''}</p>${r.notes.map(l => `<p class="rc-n">${esc(say(l))}</p>`).join('')}
     ${rest ? `<p class="rc-rest">${rest.charAt(0).toUpperCase() + rest.slice(1)}</p>` : ''}</div>`;
 }
