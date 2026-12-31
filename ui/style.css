@@ -740,6 +740,9 @@ body{position:relative;isolation:isolate}
 @keyframes rcIn{from{transform:translateY(10px);opacity:0}}
 .rc-h{display:flex;align-items:center;gap:8px} .rc-h b{flex:1;font:800 14.5px var(--display)} .rc-h .rc-x{width:40px;padding:0} .recap .btn.small{min-height:40px}
 .recap p{margin:2px 0 0;font-size:13px;line-height:1.35;overflow-wrap:anywhere} .recap p b{font-weight:700} .recap .rc-ko{color:var(--bad)} .recap .rc-n{font-weight:600}
+/* short screens: only the attack and what it means for you, so that your side of the table can be seen; “Tutto” opens the rest */
+.rc-all{display:none}
+@media (max-height:700px){ .recap:not(.all) .rc-rest{display:none} .recap:not(.all) .rc-all{display:inline-flex} .rc-h{gap:5px} .rc-h b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .recap .btn.small{padding-left:9px;padding-right:9px} }
 @media (prefers-reduced-motion:reduce){ .recap{animation:none} }
 .tb .btn.p{white-space:nowrap;flex:none} .tb .lg{min-width:0}
 /* the list of a deck as pictures */
