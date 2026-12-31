@@ -346,7 +346,7 @@ let deckCache = null;
 function allDecks() {
   if (deckCache) return deckCache;
   const mine = myDecks().map(d => ({ kind: 'pr', id: d.id, name: d.name || 'Senza nome', sub: 'Poke Report', deckId: d.id, ...fromKeys(d.cards) }));
-  const arch = ARCH.map(d => ({ kind: 'arch', id: d.id, name: d.name, sub: `${pctIt(d.share)} del meta`, icons: d.icons,
+  const arch = ARCH.map(d => ({ kind: 'arch', id: d.id, name: d.name, sub: `${pctIt(d.share)} dei tornei online`, icons: d.icons,
     from: `lista di ${d.from.player}, ${d.from.placing ? d.from.placing + '° · ' : ''}${d.from.record} a ${d.from.tournament}`, ...parseList(d.list, db) }));
   const pre = PRESETS.map(x => ({ kind: 'preset', id: x.id, name: x.name, sub: x.sub, ...parseList(x.text, db) }));
   return (deckCache = { mine, arch, pre });
