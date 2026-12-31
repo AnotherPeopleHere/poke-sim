@@ -1056,7 +1056,7 @@ function slotSheet(ref) {
       }
       const ko = O.active && base && damageAgainst(s, db, slot, O.active, base).dmg >= hpOf(s, db, O.active) - O.active.damage;
       return `${from && n === t.attacks.length ? '<div class="lab">Attacchi della panchina (Memory Helix)</div>' : ''}<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"${from ? ` data-from="${from}"` : ''}><span class="cost">${attackCost(s, db, slot, a).map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${src ? ` <small style="display:inline">di ${esc(src)}</small>` : ''}${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
-    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">In grigio: mancano Energie.</p>' : '');
+    }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">Bordo tratteggiato: mancano Energie.</p>' : '');
   }
   const acts = offers(); let retreat = '';
   if (mineTurn) {
