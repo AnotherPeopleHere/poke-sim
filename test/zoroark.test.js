@@ -296,3 +296,15 @@ test('Budew che può attaccare non si ritira per Meowth ex prima di pescare', ()
     const r = moves.findIndex(m => m.type === 'retreat'), draw = moves.findIndex(m => m.type === 'ability' && m.name === 'Trade');
     assert.ok(r < 0 || r > draw, JSON.stringify(moves.map(m => m.type + ':' + (m.cardName || m.name || '')))); }
 });
+
+// the same log, turn 2: Poké Pad took nothing (with this hand it did so every time)
+test('Poké Pad prende sempre un Pokémon, se nel mazzo ce n’è uno', () => {
+  let seen = 0;
+  for (const rng of [7932, 15851, 23770]) {
+    const s = start([['Dreepy', 4], ['Dunsparce', 4]], { active: ["N's Zorua", 'Dunsparce'], bench: [["N's Zorua", "N's Zekrom", 'Munkidori'], ['Dreepy']] });
+    handOf(s, 0, ['Poké Pad', "N's Zekrom", "N's Zoroark ex", 'Judge']); s.rng = rng;
+    const q = turn(s).moves.filter(m => m.type === 'choose' && /senza Regola/.test(m.prompt)); seen += q.length;
+    assert.ok(q.every(m => m.picks.length === 1), JSON.stringify(q.map(m => m.picksNames)));
+  }
+  assert.ok(seen >= 3, `${seen} ricerche`);
+});

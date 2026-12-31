@@ -748,7 +748,9 @@ function searchChoice(s, db, p, mem, opts) {
   if (!fallback || q.max !== 1 || !['cards', 'slots'].includes(q.kind) || q.options.length < 2 || q.options.length > 12) return fallback;
   if (++mem.searched > (opts.maxSteps || 30)) return fallback;
   const cands = [...new Map(q.options.map(o => [q.kind === 'cards' ? card(s, db, o).name : o, o])).values()].map(o => ({ type: 'choose', picks: [o] }));
-  if (q.min === 0) cands.push({ type: 'choose', picks: [] });
+  // “no card” is not tried when a search of the deck puts the card in the hand: it won only by the luck of the copies (a log of
+  // the group, 31/12: Poké Pad took nothing on turn 2). Onto the Bench it stays a choice: a Pokémon there can be a prize given away
+  if (q.min === 0 && (!fallback.picks.length || q.zone !== 'deck' || /panchina/i.test(q.prompt || ''))) cands.push({ type: 'choose', picks: [] });
   const ok = cands.filter(a => legal(s, db, a)); if (ok.length < 2) return fallback;
   return bestOf(s, db, p, mem, opts, ok, fallback, new Set(q.kind === 'cards' ? q.options : []));
 }
