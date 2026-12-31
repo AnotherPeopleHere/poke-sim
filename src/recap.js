@@ -1,6 +1,10 @@
 // What a player did in the turn that has just ended, in a few words: the attack, the cards played, what entered play and
 // what it did to the other side. It only reads the history of the game (moves, their log, the states), it never changes it.
-const KO = /^(.+) di (\S+) va KO: \S+ prende (\d+)/;
+// “Budew di Tu va KO: Prof. Oak prende 1 premio”: read with the names of the two players, which can have spaces
+const koOf = (line, names) => {
+  for (const p of [0, 1]) { const [card, rest] = line.split(` di ${names[p]} va KO: ${names[1 - p]} prende `); if (rest) return { card, p, prizes: parseInt(rest, 10) }; }
+  return null;
+};
 const count = names => [...names.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map())].map(([n, k]) => k > 1 ? `${k} ${n}` : n);
 const slots = P => [P.active, ...P.bench].filter(Boolean);
 const at = (s, ref) => { const [p, z, i] = String(ref).split(':'); return z === 'active' ? s.players[+p].active : s.players[+p].bench[+i]; };
@@ -12,7 +16,7 @@ export function turnRecap(g, me, name) {
   const ids = [];
   for (let n = g.nodes[g.cursor]; n.parent != null; n = g.nodes[n.parent]) { const b = g.stateAt(n.parent); if (b.phase !== 'play' || b.current !== who) break; ids.unshift(n.id); }
   if (!ids.length) return null;
-  const start = g.stateAt(g.nodes[ids[0]].parent), you = s.players[me].name, top = sl => name(sl.cards[sl.cards.length - 1]);
+  const start = g.stateAt(g.nodes[ids[0]].parent), you = s.players[me].name, names = s.players.map(P => P.name), top = sl => name(sl.cards[sl.cards.length - 1]);
   const attacks = [], cards = [], bench = [], evolve = [], energy = [], kos = [], notes = []; let hit = null;
   for (const id of ids) {
     const n = g.nodes[id], a = n.action, b = g.stateAt(n.parent);
@@ -29,9 +33,9 @@ export function turnRecap(g, me, name) {
       const d = n.log.map(l => /^(\d+) danni a (.+?)(?: \(|$)/.exec(l)).find(m => m && m[2] === hit.to); if (d) hit.dmg = +d[1];
     }
     for (const l of n.log) {
-      const k = KO.exec(l);
-      if (k) { const mine = k[2] === you; if (mine && hit && hit.dmg && !hit.ko && k[1] === hit.to && !slots(g.stateAt(id).players[me]).some(x => x.cards[0] === hit.uid)) { hit.ko = true; hit.prizes = +k[3]; } else kos.push({ name: k[1], mine, prizes: +k[3] }); }
-      else if (/^Nel prossimo turno /.test(l) || new RegExp(`^${you} (scarta|rimescola|rimette|mostra) `).test(l)) notes.push(l);
+      const k = koOf(l, names);
+      if (k) { const mine = k.p === me; if (mine && hit && hit.dmg && !hit.ko && k.card === hit.to && !slots(g.stateAt(id).players[me]).some(x => x.cards[0] === hit.uid)) { hit.ko = true; hit.prizes = k.prizes; } else kos.push({ name: k.card, mine, prizes: k.prizes }); }
+      else if (/^Nel prossimo turno /.test(l) || ['scarta', 'rimescola', 'rimette', 'mostra'].some(v => l.startsWith(`${you} ${v} `))) notes.push(l);
     }
   }
   // damage on the others of your side: the attack on the Bench, the counters moved by an Ability

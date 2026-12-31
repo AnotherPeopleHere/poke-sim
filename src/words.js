@@ -24,8 +24,8 @@ export function say(line) {
   t = t.replace(/nella panchina di Tu$/, 'nella tua panchina').replace('è il turno di Tu', 'è il tuo turno').replace(/dei Pokémon (\S+) di Tu /, 'dei tuoi Pokémon $1 ')
     .replace(/^(.+?) di Tu (va KO|non è più)/, 'Il tuo $1 $2').replace(/ su (.+?) di Tu$/, ' sul tuo $1').replace(/ (torna|tornano) in mano a Tu$/, ' ti $1 in mano')
     .replace(/ a Tu$/, ' a te').replace(/· di Tu(?![\p{L}])/u, '· tuo').replace(/ di Tu(?![\p{L}])/u, ' (tuo)');
-  // both players in the same sentence
-  t = t.replace(/^(Prima )?(Tu e \S+|\S+ e Tu) (deve|non ha) /, (_, b, w, v) => `${b || ''}${w} ${v === 'deve' ? 'dovete' : 'non avete'} `);
+  // both players in the same sentence (a name can have more words: “Prof. Oak”)
+  t = t.replace(/^(Prima )?(Tu e [^\s:]+(?: [^\s:]+){0,2}|[^\s:]+(?: [^\s:]+){0,2} e Tu) (deve|non ha) /, (_, b, w, v) => `${b || ''}${w} ${v === 'deve' ? 'dovete' : 'non avete'} `);
   // the verb before the name
   t = t.replace(/la vince Tu(.*)$/, (_, r) => 'la vinci tu' + second(r)).replace(/([Ii])nizia:? Tu$/, '$1nizi tu');
   t = t.replace(/Tu si arrende/, 'Ti arrendi');

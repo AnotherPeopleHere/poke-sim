@@ -51,3 +51,15 @@ test('un attacco che ne copia un altro fa i danni dopo la scelta', () => {
   const r = turnRecap(g, 0, name);
   assert.deepEqual([r.attacks[0].dmg, r.attacks[0].ko, r.kos], [250, true, []]);
 });
+
+// the trainers of the Base level have two words in the name: “Prof. Oak”, “Prof. Elm”…
+test('i KO si leggono anche con un nome di due parole, i tuoi e i suoi', () => {
+  for (const bot of ['Prof. Oak', 'Blu', 'Lt. Surge (2)']) {
+    const me = P('Tu', sl('Budew1'), [sl('Zorua2')]), it = P(bot, sl('Dreepy3'), [sl('Munkidori4')]);
+    const g = game([{ s: S(1, 4, me, it) },
+      { a: { type: 'attack', name: 'Bite' }, l: [`${bot}: Dreepy usa Bite`, '40 danni a Budew', `Budew di Tu va KO: ${bot} prende 1 premio`, `N's Zorua di ${bot} va KO: Tu prende 2 premi`], s: S(1, 4, P('Tu', null, [sl('Zorua2')]), it) },
+      { a: { type: 'endTurn' }, s: S(0, 5, P('Tu', sl('Zorua2')), it) }]);
+    const r = turnRecap(g, 0, name);
+    assert.deepEqual([r.attacks[0].ko, r.attacks[0].prizes, r.kos], [true, 1, [{ name: "N's Zorua", mine: false, prizes: 2 }]], bot);
+  }
+});

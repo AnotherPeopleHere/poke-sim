@@ -25,6 +25,7 @@ const T = [
   ['Nel prossimo turno Tu non può giocare carte Strumento dalla mano', 'Nel prossimo turno non puoi giocare carte Strumento dalla mano'],
   ['Prima Tu deve scegliere il nuovo Pokémon attivo', 'Prima devi scegliere il nuovo Pokémon attivo'],
   ['Prima Tu e Difficile deve scegliere il nuovo Pokémon attivo', 'Prima Tu e Difficile dovete scegliere il nuovo Pokémon attivo'],
+  ['Prima Tu e Prof. Oak deve scegliere il nuovo Pokémon attivo', 'Prima Tu e Prof. Oak dovete scegliere il nuovo Pokémon attivo'],
   ['Difficile vince: ha preso tutti i premi e Tu non ha più Pokémon in gioco', 'Difficile vince: ha preso tutti i premi e non hai più Pokémon in gioco'],
   ['Tu vince: ha preso tutti i premi', 'Vinci: hai preso tutti i premi'],
   ['Tu si arrende', 'Ti arrendi'],
