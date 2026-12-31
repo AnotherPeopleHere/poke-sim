@@ -284,3 +284,15 @@ test('Zoroark contro Crustle: si scarta solo l’attacco che manda KO, non gli a
   O.active.damage = 230;   // 70 left: now Shred knocks out too
   assert.equal(skip('Shred'), true);
 });
+
+// the log of 31/12 (Dragapult against N's Zoroark, turn 4): Budew retreated for Meowth ex before Last-Ditch Catch and Trade, with
+// no Itchy Pollen; then an Energy went into the retreat of Meowth ex and was missing on turn 10
+test('Budew che può attaccare non si ritira per Meowth ex prima di pescare', () => {
+  let s = start([['Dreepy', 4], ['Budew', 4]], { active: ['Budew', 'Budew'], bench: [["N's Zorua"], ['Dreepy']] });
+  handOf(s, 0, ['Meowth ex', "N's Zoroark ex", "N's PP Up", 'Darkness Energy', 'Ultra Ball', 'Poké Pad', 'Binding Mochi']);
+  stadium(s, "N's Castle"); s.players[0].noItemsOn = s.turn;
+  s.players[0].bench[0].energy.push(s.players[0].deck.find(i => name(s, i) === 'Darkness Energy')); s.players[0].deck = s.players[0].deck.filter(i => i !== s.players[0].bench[0].energy[0]);
+  for (const rng of [7932, 15851, 23770]) { const t = structuredClone(s); t.rng = rng; const { moves } = turn(t);
+    const r = moves.findIndex(m => m.type === 'retreat'), draw = moves.findIndex(m => m.type === 'ability' && m.name === 'Trade');
+    assert.ok(r < 0 || r > draw, JSON.stringify(moves.map(m => m.type + ':' + (m.cardName || m.name || '')))); }
+});

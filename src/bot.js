@@ -661,7 +661,14 @@ function candidates(s, db, p) {
   const kept = a => a.type === 'bench' && pl && pl.pivot1 && pl.pivot1(s, db, p, card(s, db, a.card), H);
   // and the moves the plan never makes (Meowth ex onto the Bench when its Ability can do nothing: a note of the group)
   const never = a => pl && pl.skip && pl.skip(s, db, p, a, H);
-  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && !never(a) && legal(s, db, a));
+  // nor, early in the game, the retreat of a Pokémon that can lock the Items (Budew, Itchy Pollen) towards one that does no more:
+  // in a lucky copy of the game the cards drawn later make it good, but those cards can be drawn first (a log of the group, 31/12:
+  // Budew retreated for Meowth ex before Trade, no Itchy Pollen that turn, and two turns later an Energy to get Meowth ex out)
+  const oa = s.players[other(p)].active ? `${other(p)}:active` : null, act = `${p}:active`;
+  const locks = s.turn <= 8 && !!oa && !!P.active && attacksOf(s, db, P.active).some(x => LOCK.test(x.text || '') && canAttack(s, db, P.active, x));
+  const now = locks && bestAttack(s, db, p, act, oa), worth = now ? now.score + 60 + ((pl && pl.activeBonus && pl.activeBonus(s, db, p, act, H)) || 0) : 0;
+  const early = a => { if (a.type !== 'retreat' || !now) return false; const b = bestAttack(s, db, p, `${p}:bench:${a.bench}`, oa); return !(b && b.score > worth); };
+  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && !never(a) && !early(a) && legal(s, db, a));
   if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }
