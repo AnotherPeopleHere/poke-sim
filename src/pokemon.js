@@ -170,6 +170,13 @@ export const ABILITIES = {
     can: (s, db, p, X) => s.players[p].hand.some(i => basicEnergyOf('Grass')(X.card(s, db, i))) ? null : 'Non hai Energie Erba base in mano',
     steps: [pickCards('en', { zone: 'hand', filter: basicEnergyOf('Grass'), min: 1, max: 1, prompt: 'Quale Energia Erba base assegni?' }),
       { do: (s, db, e, X, log) => { const P = s.players[e.player], i = e.vars.en[0]; X.take(P.hand, i); me(s, e, X).energy.push(i); const k = X.draw(s, e.player, 1); log.push(`${P.name} assegna ${X.nm(s, db, i)} a Teal Mask Ogerpon ex e pesca ${k} carta`); } }] },
+  // up to 3 basic Energy from the discard pile to the Lightning Pokémon, then this Pokémon is Knocked Out (its place on the field is
+  // looked at again after the cards moved: it may be the Active)
+  'Magneton|Overvolt Discharge': { selfKO: true, once: 'self',
+    can: (s, db, p, X) => s.players[p].discard.some(i => isBasicEnergy(X.card(s, db, i))) ? null : 'Negli scarti non ci sono Energie base',
+    steps: [pickCards('en', { zone: 'discard', filter: isBasicEnergy, min: 1, max: 3, prompt: 'Fino a 3 Energie base dagli scarti: quali assegni? Poi Magneton va KO' }),
+      ...attachAnyWay('en', 'discard', c => c.types.includes('Lightning'), 'A quali tuoi Pokémon Lampo le assegni?'),
+      { do: (s, db, e, X, log) => { const self = me(s, e, X); self.damage = X.hpOf(s, db, self); log.push(`${X.top(s, db, self).name} va KO per Overvolt Discharge`); } }] },
   'Dusknoir|Cursed Blast': { selfKO: true, once: 'self', steps: cursedBlast(13) },
   'Dusclops|Cursed Blast': { once: 'self', selfKO: true, steps: cursedBlast(5) },
   "N's Zoroark ex|Trade": { once: 'self', can: (s, db, p) => s.players[p].hand.length ? null : 'Per usare Trade devi scartare una carta dalla mano',

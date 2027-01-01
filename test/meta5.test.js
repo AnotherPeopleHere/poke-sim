@@ -100,3 +100,34 @@ test('Surfer, Philippe, N’s Plan, Harlequin, Mystery Garden', () => {
   become(s, s.players[0].active, db.byName('Abra').id); become(s, s.players[0].bench[0], db.byName('Abra').id);
   s = A(s, { type: 'useStadium' }).state; s = choose(s, [e]); assert.equal(s.players[0].hand.length, 2);
 });
+
+// two cards a player had to do by hand (1/1)
+test('Magneton, Overvolt Discharge: fino a 3 Energie base dagli scarti ai Pokémon Lampo, poi va KO', () => {
+  const mag = withText('Magneton', 'Overvolt Discharge');
+  for (const where of ['bench', 'active']) {
+    let s = at([['Magnemite', 4], ['Budew', 2]], [['Budew', 4]], ['Magnemite', 'Budew'], [['Magnemite', 'Budew'], []]);
+    const ref = where === 'bench' ? '0:bench:0' : '0:active', other = where === 'bench' ? '0:active' : '0:bench:0';
+    become(s, where === 'bench' ? s.players[0].bench[0] : s.players[0].active, mag); s.players[0].discard = [];
+    fails(s, { type: 'ability', target: ref, name: 'Overvolt Discharge' }, /scarti/);
+    for (const n of ['Lightning Energy', 'Lightning Energy', 'Fire Energy', 'Lightning Energy']) { const i = mk(s, 0, n); s.players[0].hand.splice(s.players[0].hand.indexOf(i), 1); s.players[0].discard.push(i); }
+    const prizes = s.players[1].prizes.length;
+    s = A(s, { type: 'ability', target: ref, name: 'Overvolt Discharge' }).state;
+    assert.equal(s.pending.max, 3); assert.equal(opts(s).length, 4); s = choose(s, opts(s).slice(0, 3));
+    assert.ok(!opts(s).includes('0:bench:1'), 'Budew non è Lampo'); s = choose(s, [other, other, other]);
+    assert.equal(s.players[1].prizes.length, prizes - 1); assert.equal(s.players[0].discard.filter(i => s.instances[i] === mag).length, 1);
+    if (where === 'active') { assert.equal(s.pending.type, 'promote'); s = A(s, { type: 'promote', player: 0, bench: 0 }).state; }
+    assert.equal(s.players[0].active.energy.length, 3); assert.equal(s.current, 0, 'il turno continua');
+  }
+});
+
+test('Rust Syndicate Grunt: dopo un KO scarta un’Energia di un Pokémon dell’avversario a scelta', () => {
+  let s = at([['Budew', 4]], [['Budew', 4]], ['Budew', 'Budew'], [['Budew'], ['Budew']]);
+  const c = mk(s, 0, 'Rust Syndicate Grunt'); energy(s, s.players[1].active, 'Psychic Energy', 1); energy(s, s.players[1].bench[0], 'Mist Energy', 1);
+  fails(s, { type: 'playTrainer', card: c }, /KO/);
+  s.players[0].koOn = s.turn - 1; s = A(s, { type: 'playTrainer', card: c }).state; assert.equal(opts(s).length, 2);
+  const pick = opts(s).find(i => nameOf(s, i) === 'Mist Energy'); s = choose(s, [pick]);
+  assert.equal(s.players[1].bench[0].energy.length, 0); assert.ok(s.players[1].discard.includes(pick)); assert.ok(s.players[0].used.supporter);
+  let t = at([['Budew', 4]], [['Budew', 4]], ['Budew', 'Budew']); t.players[0].koOn = t.turn - 1;
+  for (const x of [t.players[1].active]) x.energy = [];
+  fails(t, { type: 'playTrainer', card: mk(t, 0, 'Rust Syndicate Grunt') }, /Energie/);
+});
