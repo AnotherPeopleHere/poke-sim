@@ -331,6 +331,9 @@ export const EFFECTS = {
       { id: 'n', ask: (s, db, e, X) => { const k = X.slot(s, e.vars.t[0]).cards.length - 1; return k > 1 ? { kind: 'number', player: e.player, options: Array.from({ length: k }, (_, i) => String(i + 1)), min: 1, max: 1, prompt: 'Quante carte Evoluzione rimetti in mano?' } : null; } },
       { do: (s, db, e, X, log) => { const P = s.players[e.player], sl = X.slot(s, e.vars.t[0]), k = +((e.vars.n || [])[0] || 1), from = X.top(s, db, sl).name, back = sl.cards.splice(sl.cards.length - k, k);
         P.hand.push(...back); X.clearFx(sl); sl.evolvedTurn = s.turn; log.push(`${from} regredisce in ${X.top(s, db, sl).name} (${reveal(s, db, X, back)} in mano)`); } }] },
+  'Rust Syndicate Grunt': {
+    can: (s, db, p, X) => s.players[p].koOn !== s.turn - 1 ? 'Si usa solo se un tuo Pokémon è andato KO nell’ultimo turno dell’avversario' : X.refs(s, 1 - p).some(r => X.slot(s, r).energy.length) ? null : 'L’avversario non ha Energie in gioco',
+    steps: [{ id: 't', ask: (s, db, e, X) => ({ kind: 'cards', player: e.player, owner: 1 - e.player, zone: 'attached', options: X.refs(s, 1 - e.player).flatMap(r => X.slot(s, r).energy), min: 1, max: 1, prompt: 'Quale Energia di un Pokémon dell’avversario scarti?' }) }, discardAttached('t')] },
   'Enhanced Hammer': {
     can: (s, db, p, X) => X.refs(s, 1 - p).some(r => X.slot(s, r).energy.some(i => isSpecialEnergy(X.card(s, db, i)))) ? null : 'L’avversario non ha Energie speciali',
     steps: [{ id: 't', ask: (s, db, e, X) => ({ kind: 'cards', player: e.player, owner: 1 - e.player, zone: 'attached', options: X.refs(s, 1 - e.player).flatMap(r => X.slot(s, r).energy.filter(i => isSpecialEnergy(X.card(s, db, i)))), min: 1, max: 1, prompt: 'Quale Energia speciale scarti?' }) }, discardAttached('t')] },
