@@ -1046,7 +1046,7 @@ function slotSheet(ref) {
   if (listed) {
     // Mew ex, Memory Helix: the attacks of the Benched Pokémon too (the Energy is paid by Mew ex)
     const helix = t.abilities.some(x => x.name === 'Memory Helix') && P.bench.length && top(P.bench[0]).attacks.length && !why({ type: 'attack', name: top(P.bench[0]).attacks[0].name, force: true, from: `${p}:bench:0` });
-    const list = [...attacksOf(s, db, slot).map((a, i) => ({ a, i, from: '' })), ...(helix ? P.bench.flatMap((b, k) => top(b).attacks.map((a, i) => ({ a, i, from: `${p}:bench:${k}`, src: top(b).name }))) : [])];
+    const list = [...attacksOf(s, db, slot).map((a, i) => ({ a, i, from: '', src: a.by && a.by !== t.name ? a.by : '' })), ...(helix ? P.bench.flatMap((b, k) => top(b).attacks.map((a, i) => ({ a, i, from: `${p}:bench:${k}`, src: top(b).name }))) : [])];
     html += `<div class="lab">Attacchi</div>` + list.map(({ a, i, from, src }, n) => {
       const pay = canAttack(s, db, slot, a), base = parseInt(a.damage, 10) || 0;
       let calc = '';
@@ -1055,7 +1055,7 @@ function slotSheet(ref) {
         if (d.dmg >= left) calc += '';
       }
       const ko = O.active && base && damageAgainst(s, db, slot, O.active, base).dmg >= hpOf(s, db, O.active) - O.active.damage;
-      return `${from && n === t.attacks.length ? '<div class="lab">Attacchi della panchina (Memory Helix)</div>' : ''}<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"${from ? ` data-from="${from}"` : ''}><span class="cost">${attackCost(s, db, slot, a).map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${src ? ` <small style="display:inline">di ${esc(src)}</small>` : ''}${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
+      return `${from && !list[n - 1]?.from ? '<div class="lab">Attacchi della panchina (Memory Helix)</div>' : ''}<button type="button" class="atk${pay ? '' : ' off'}" data-atk="${i}"${from ? ` data-from="${from}"` : ''}><span class="cost">${attackCost(s, db, slot, a).map(x => tico(x, 16)).join('') || '<span class="calc" style="margin:0">gratis</span>'}</span><span><b>${esc(a.name)}</b>${src ? ` <small style="display:inline">di ${esc(src)}</small>` : ''}${a.text ? `<small>${esc(a.text)}</small>` : ''}${calc}</span><span class="d">${esc(a.damage)}</span>${ko ? '<span class="ko">KO</span>' : ''}</button>`;
     }).join('') + (t.attacks.some(a => !canAttack(s, db, slot, a)) ? '<p class="calc">Bordo tratteggiato: mancano Energie.</p>' : '');
   }
   const acts = offers(); let retreat = '';
@@ -1584,7 +1584,7 @@ document.addEventListener('click', e => {
   const at = t.closest('[data-atk]');
   if (at) {
     const ref = ui.sheet.slice(5), slot = slotOf(S(), ref), from = at.dataset.from || undefined, srcC = from ? top(slotOf(S(), from)) : top(slot), atk = (from ? srcC.attacks : attacksOf(S(), db, slot))[+at.dataset.atk];
-    const afx = ATTACKS[`${srcC.name}|${atk.name}`] || null;
+    const afx = ATTACKS[`${atk.by || srcC.name}|${atk.name}`] || null;
     let damage;
     if (/[+×x]/.test(atk.damage) && !(afx && (afx.damage || afx.manual))) { const v = prompt(`${atk.name}: quanti danni fa in tutto? (prima di debolezza e resistenza)`, parseInt(atk.damage, 10) || 0); if (v === null) return; damage = +v || 0; }
     const force = at.classList.contains('off');

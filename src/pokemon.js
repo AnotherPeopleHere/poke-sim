@@ -305,6 +305,15 @@ export const ABILITIES = {
     steps: [{ id: 'c', ask: (s, db, e, X) => ({ kind: 'cards', player: e.player, owner: e.player, zone: 'attached', options: me(s, e, X).energy.filter(i => basicEnergyOf('Lightning')(X.card(s, db, i))), min: 1, max: 1, prompt: 'Quale Energia Lampo base scarti?' }) },
       { do: (s, db, e, X, log) => { const sl = me(s, e, X), i = e.vars.c[0]; X.take(sl.energy, i); s.players[e.player].discard.push(i); log.push(`${X.top(s, db, sl).name} scarta ${X.nm(s, db, i)}`); } }, drawUntil(6)] },
   'Annihilape|Durable Body': { passive: true },
+  "Decidueye ex|Sniper's Eye": { passive: true },
+  'Relicanth|Memory Dive': { passive: true },
+  'Maractus|Exploding Needles': { passive: true },
+  // never “used”: the engine starts it when Pecharunt is Knocked Out by an attack
+  'Pecharunt|Final Chain': { passive: true, steps: [...search('get', () => true, 1, 'Pecharunt è andato KO: cerca una carta qualsiasi'), shuffleDeck()] },
+  'Mamoswine ex|Mammoth Hauler': { once: 'self', steps: [...search('get', isPokemon, 1, 'Cerca un Pokémon'), shuffleDeck()] },
+  'Vivillon|Grand Wing': { once: 'self', can: (s, db, p) => s.players[1 - p].hand.length ? null : 'L’avversario non ha carte in mano',
+    steps: [{ do: (s, db, e, X, log) => { const O = s.players[opp(e)], n = O.hand.length; X.shuffle(s, O.hand); O.deck.push(...O.hand.splice(0));
+      const k = X.draw(s, opp(e), 4); log.push(`${O.name} mette la mano (${n}) in fondo al mazzo e pesca ${k} ${k === 1 ? 'carta' : 'carte'}`); } }] },
   'Genesect|ACE Nullifier': { passive: true },
   "Ethan's Ho-Oh ex|Golden Flame": { once: 'self',
     can: (s, db, p, X) => !s.players[p].hand.some(i => basicEnergyOf('Fire')(X.card(s, db, i))) ? 'Non hai Energie Fuoco base in mano' : s.players[p].bench.some(b => /^Ethan's /.test(X.top(s, db, b).name)) ? null : 'Non hai Pokémon di Ethan in panchina',
@@ -772,6 +781,12 @@ Object.assign(ATTACKS, {
   'Fan Rotom|Assault Landing': { damage: (s, db, e, X, log) => { if (!s.stadium) log.push('Non c’è uno Stadio in gioco: l’attacco non fa nulla'); return s.stadium ? 70 : 0; } },
 });
 
+// Mega Rayquaza Cap: a Basic Energy from the deck for each of the Pokémon with a Cap (one question for each)
+const capped = (s, db, e, X) => X.refs(s, e.player).filter(r => X.slot(s, r).tools.some(i => X.nm(s, db, i) === 'Mega Rayquaza Cap'));
+ATTACKS['Mega Rayquaza Cap|Delta Gift'] = { steps: [...Array.from({ length: 9 }, (_, k) => [
+  { id: 'en' + k, ask: (s, db, e, X) => { const r = capped(s, db, e, X)[k]; return r ? { kind: 'cards', player: e.player, owner: e.player, zone: 'deck', options: s.players[e.player].deck.filter(i => isBasicEnergy(X.card(s, db, i))), min: 0, max: 1,
+    prompt: `Quale Energia base dal mazzo assegni a ${X.top(s, db, X.slot(s, r)).name}${r.includes('bench') ? ' in panchina' : ''}?` } : null; } },
+  { do: (s, db, e, X, log) => { const i = (e.vars['en' + k] || [])[0]; if (!i) return; const sl = X.slot(s, capped(s, db, e, X)[k]); X.take(s.players[e.player].deck, i); sl.energy.push(i); log.push(`${X.nm(s, db, i)} a ${X.top(s, db, sl).name}`); } }]).flat(), shuffleDeck()] };
 ATTACKS['Gastly|Mysterious Beam'] = ATTACKS['Goldeen|Whirlpool'];   // the same: a coin, heads discards an Energy from the opponent's Active Pokémon
 
 export const AUTO_POKEMON = new Set([...Object.keys(ABILITIES), ...Object.keys(ATTACKS)].map(k => k.split('|')[0]));

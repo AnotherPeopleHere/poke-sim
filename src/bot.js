@@ -31,7 +31,7 @@ function legal(s, db, a) {
 /* ---------- what the bot knows about cards ---------- */
 // the printed damage of an attack (with a rough value for the ones that depend on something)
 function printed(c, a) {
-  const base = parseInt(a.damage, 10) || 0, fx = ATTACKS[`${c.name}|${a.name}`];
+  const base = parseInt(a.damage, 10) || 0, fx = ATTACKS[`${a.by || c.name}|${a.name}`];
   if (/×/.test(a.damage)) return base * 4;          // “for each…”: usually several times the printed number (Storm Emerald too)
   if (fx && fx.damage) return Math.max(base, 60);          // “for each…”: usually several times the printed number
   if (/\+/.test(a.damage)) return base + 40;
@@ -71,7 +71,7 @@ function estimate(s, db, p, attRef, defRef, atk, srcName) {
   const swap = (Q, ref) => { if (!ref.includes('bench')) return; const i = +ref.split(':')[2], b = Q.bench[i]; Q.bench[i] = Q.active; Q.active = b; if (!Q.bench[i]) Q.bench.splice(i, 1); };
   swap(P, attRef); swap(O, defRef);
   if (!P.active || !O.active) return { dmg: 0, ko: false, prizes: 0 };
-  const name = srcName || top(c, db, P.active).name, key = `${name}|${atk.name}`, fx = ATTACKS[key];
+  const name = srcName || atk.by || top(c, db, P.active).name, key = `${name}|${atk.name}`, fx = ATTACKS[key];
   let base = parseInt(atk.damage, 10) || 0;
   if (fx && fx.manual) base = 0;
   else if (fx && fx.damage) { try { base = fx.damage(c, db, { kind: 'attack', name: key, player: p, ref: `${p}:active`, card: P.active.cards[P.active.cards.length - 1], i: 0, vars: {} }, X, []); } catch (e) { base = parseInt(atk.damage, 10) || 0; } }
@@ -101,6 +101,9 @@ const copySource = c => isPokemon(c) && /^N's /.test(c.name) && !copier(c) && c.
 // a Pokémon that moves damage counters to the opponent (Munkidori): one of them belongs on the Bench (the guide)
 // a Pokémon that switches the Active for free (Pecharunt ex): Zoroark (Retreat 2) comes in every turn without paying
 const pivot = c => isPokemon(c) && c.abilities.some(ab => SWITCH_AB.has(ab.name));
+// Vivillon, Grand Wing: the opponent draws 4 again. A gift to a hand of 4 cards or fewer, unless Decidueye ex needs exactly 4 (Sniper's Eye)
+const gift = (s, db, p, ab) => { if (ab.name !== 'Grand Wing') return false; const n = s.players[other(p)].hand.length;
+  return n === 4 || (n < 4 && !(s.players[p].active && top(s, db, s.players[p].active).abilities.some(a => a.name === "Sniper's Eye"))); };
 const mover = c => c.abilities.some(ab => (ABILITIES[`${c.name}|${ab.name}`] || {}).movesCounters);
 // the archetype plan of this player's deck (plans/), from its own list
 const planOf = (s, db, p) => once1(s, 'plan' + p, () => planFor(new Set([...refsOf(s, p).map(r => top(s, db, slotOf(s, r))), ...ownCards(s, db, p)].map(c => c.name))));
@@ -404,7 +407,7 @@ function turn(s, db, p, mem) {
 
   // 1. Abilities that help (search, draw, Energy): once each
   for (const r of refsOf(s, p)) { const sl = slotOf(s, r), t = top(s, db, sl);
-    for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (!fx || fx.passive || fx.selfKO || fx.trigger === 'fromHand' || SWITCH_AB.has(ab.name)) continue;
+    for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (!fx || fx.passive || fx.selfKO || fx.trigger === 'fromHand' || SWITCH_AB.has(ab.name) || gift(s, db, p, ab)) continue;
       const a = once(`ab:${sl.cards[0]}:${ab.name}:${tried.abRound || 0}`, { type: 'ability', target: r, name: ab.name }); if (a) return a; } }
   // 2. Basic Pokémon on the Bench
   // a second copy of a Pokémon ex already in play waits in the hand when the Bench is filling up (room for the attackers, fewer prizes exposed)
@@ -464,7 +467,7 @@ function turn(s, db, p, mem) {
   // (with the same knock out, Phantom Dive and not Jet Headbutt)
   function benchSpread(atk) { const m = /Put (\d+) damage counters on your opponent's Benched Pokémon/i.exec(atk.text || '');
     return m && s.players[other(p)].bench.length ? +m[1] * 10 : 0; }
-  function dmg0(atk) { return /[+×x]/.test(atk.damage) && !(ATTACKS[`${top(s, db, P.active).name}|${atk.name}`]) ? parseInt(atk.damage, 10) || 0 : undefined; }
+  function dmg0(atk) { return /[+×x]/.test(atk.damage) && !(ATTACKS[`${atk.by || top(s, db, P.active).name}|${atk.name}`]) ? parseInt(atk.damage, 10) || 0 : undefined; }
   function attackOrEnd() {
     if (myAct && oppAct) {
       const list = attacksOf(s, db, P.active).map(atk => ({ atk, e: estimate(s, db, p, myAct, oppAct, atk) }))
@@ -631,7 +634,7 @@ function turn(s, db, p, mem) {
    rules above, and keeps the move that leads to the best position. In the copies the cards it cannot see are dealt at
    random (the opponent's hand, deck and prizes mixed together, its own deck and prizes mixed together), and the coins
    follow another seed: what it chooses never depends on hidden cards. */
-const dmgOf = (s, db, sl, atk) => /[+×x]/.test(atk.damage) && !ATTACKS[`${top(s, db, sl).name}|${atk.name}`] ? parseInt(atk.damage, 10) || 0 : undefined;
+const dmgOf = (s, db, sl, atk) => /[+×x]/.test(atk.damage) && !ATTACKS[`${atk.by || top(s, db, sl).name}|${atk.name}`] ? parseInt(atk.damage, 10) || 0 : undefined;
 // moves that can do nothing, for every deck (a log of the group, 1/1): Crushing Hammer with no Energy on the opponent's Pokémon,
 // Meowth ex onto the Bench while Team Rocket's Watchtower takes its Ability away (two prizes for the opponent, unless the Bench is empty)
 function pointless(s, db, p, a) {
@@ -651,7 +654,7 @@ function candidates(s, db, p) {
     if (c.name === 'Rare Candy') for (const j of P.hand) { const st = card(s, db, j); if (!isStage2(st)) continue; const mid = db.byName(st.evolvesFrom);
       for (const r of refs) if (mid && top(s, db, slotOf(s, r)).name === mid.evolvesFrom) add({ type: 'rareCandy', candy: i, card: j, target: r }); }
   }
-  for (const r of refs) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (fx && !fx.passive && !fx.selfKO) add({ type: 'ability', target: r, name: ab.name }); } }
+  for (const r of refs) { const t = top(s, db, slotOf(s, r)); for (const ab of t.abilities) { const fx = ABILITIES[`${t.name}|${ab.name}`]; if (fx && !fx.passive && !fx.selfKO && !gift(s, db, p, ab)) add({ type: 'ability', target: r, name: ab.name }); } }
   if (P.active && !P.used.retreat) { const cost = retreatCost(s, db, P.active);
     if (cost <= P.active.energy.length) { const pay = [...P.active.energy].sort((a, b) => (isBasicEnergy(card(s, db, b)) ? 1 : 0) - (isBasicEnergy(card(s, db, a)) ? 1 : 0)).slice(0, cost);
       P.bench.forEach((_, k) => add({ type: 'retreat', bench: k, energies: pay })); } }

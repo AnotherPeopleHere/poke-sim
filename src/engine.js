@@ -108,10 +108,15 @@ export function hpOf(s, db, slot) {
   if (ownAbility(s, db, slot, 'Adrena-Power') && energyOfType(s, db, slot, 'Darkness')) hp += 100;
   return hp;
 }
-// the attacks of a Pokémon in play: its own, and the attack on Core Memory for Mega Zygarde ex
+// the attacks of a Pokémon in play: its own, the ones on a Tool (Core Memory for Mega Zygarde ex, Mega Rayquaza Cap) and, with
+// Relicanth (Memory Dive), the ones of the cards it evolved from. by: the card an attack that is not its own comes from
 export function attacksOf(s, db, slot) {
   const t = slotTop(s, db, slot);
-  return t.name === 'Mega Zygarde ex' && hasTool(s, db, slot, 'Core Memory') ? [...t.attacks, ...card(s, db, slot.tools.find(i => card(s, db, i).name === 'Core Memory')).attacks] : t.attacks;
+  const list = [...t.attacks], add = (c, by) => c.attacks.forEach(a => { if (!list.some(x => x.name === a.name)) list.push({ ...a, by }); });
+  for (const tool of ['Core Memory', 'Mega Rayquaza Cap']) if (hasTool(s, db, slot, tool) && (tool !== 'Core Memory' || t.name === 'Mega Zygarde ex'))
+    add(card(s, db, slot.tools.find(i => card(s, db, i).name === tool)), tool === 'Core Memory' ? t.name : tool);
+  if (slot.cards.length > 1 && isEvolution(t) && hasAbility(s, db, ownerOf(s, slot), 'Memory Dive')) for (const i of slot.cards.slice(0, -1).reverse()) { const c = card(s, db, i); add(c, c.name); }
+  return list;
 }
 // the Retreat Cost, with Abilities (Latias ex, Skyliner), Tools, special Energy and Stadiums
 export function retreatCost(s, db, slot) {
@@ -181,6 +186,8 @@ export function attackCost(s, db, slot, atk) {
   if (atk.name === 'Blood Moon' && on('Seasoned Skill') && p != null) { cost = [...cost]; for (let k = 6 - s.players[other(p)].prizes.length; k > 0; k--) drop('Colorless'); }
   // Enamorus (Incarnate Solidarity): with Tornadus, Thundurus, Landorus and Enamorus in play, no Colorless in its costs
   if (on('Incarnate Solidarity') && p != null && ['Tornadus', 'Thundurus', 'Landorus', 'Enamorus'].every(n => inPlayOf(s, p).some(sl => slotTop(s, db, sl).name === n))) cost = cost.filter(x => x !== 'Colorless');
+  // Decidueye ex (Sniper's Eye): with exactly 4 cards in the opponent's hand, no Colorless in its costs
+  if (on("Sniper's Eye") && p != null && s.players[other(p)].hand.length === 4) cost = cost.filter(x => x !== 'Colorless');
   if (atk.name === 'Trifrost' && on('Plasma Bane') && p != null && s.players[other(p)].discard.some(i => /Colress/.test(card(s, db, i).name))) cost = ['Colorless'];
   return cost;
 }
@@ -310,6 +317,9 @@ function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
   let put = dmg;
   if (put >= hp && defSlot.damage === 0 && d.abilities.some(x => x.name === 'Sturdy') && abilitiesOn(s, db, defSlot)) { put = hp - 10; notes.push('Sturdy: resta a 10 PS'); }
   if (opts.attack && put >= hp && defSlot.damage === 0 && ownAbility(s, db, defSlot, 'Resolute Heart')) { put = hp - 10; notes.push('Resolute Heart: resta a 10 PS'); }
+  if (opts.attack && !opts.ignoreEffects && put >= hp && defSlot.damage === 0 && ownerOf(s, attSlot) !== ownerOf(s, defSlot) && hasTool(s, db, defSlot, 'Survival Brace')) {
+    put = hp - 10; notes.push('Survival Brace: resta a 10 PS, poi va negli scarti');
+    const b = defSlot.tools.find(i => card(s, db, i).name === 'Survival Brace'); take(defSlot.tools, b); s.players[ownerOf(s, defSlot)].discard.push(b); }
   if (opts.attack && defSlot.damage + put >= hp && d.abilities.some(x => x.name === 'Durable Body') && abilitiesOn(s, db, defSlot)) {
     const h = R.coin(s); notes.push(`Durable Body · moneta: ${h ? 'testa, resta a 10 PS' : 'croce'}`); if (h) put = Math.max(0, hp - 10 - defSlot.damage); }
   if (put > 0 && opts.attack && ownAbility(s, db, defSlot, 'Smooth Coat') && ownerOf(s, attSlot) !== ownerOf(s, defSlot)) {
@@ -318,7 +328,7 @@ function dealDamage(s, db, attSlot, defSlot, base, log, opts = {}) {
   const dp = ownerOf(s, defSlot);
   if (put > 0 && opts.attack && (defSlot.fx || {}).ramOn === s.turn && ownerOf(s, attSlot) !== dp) { attSlot.damage += 60; log.push(`Ready to Ram: 6 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
   if (put > 0 && opts.attack) {
-    defSlot.hitOn = s.turn;   // damaged by an attack this turn (for the prizes of Lillie's Pearl, Legendary Summit, Legacy Energy)
+    defSlot.hitBy = attSlot.cards[0]; defSlot.hitOn = s.turn;   // damaged by an attack this turn (for the prizes of Lillie's Pearl, Legendary Summit, Legacy Energy)
     if (dp != null && s.players[dp].active === defSlot && ownerOf(s, attSlot) !== dp) {
       const back = n => { attSlot.damage += n * 10; };
       if (energyNames(s, db, defSlot).includes('Spiky Energy')) { back(2); log.push(`Spiky Energy: 2 segnalini danno su ${slotTop(s, db, attSlot).name}`); }
@@ -355,6 +365,11 @@ function checkKOs(s, db, log) {
         if (zone === 'active' && p !== s.current && s.extraPrize === s.turn) { prizes++; log.push('Mysterious Signal: 1 premio in più'); }
         if (p !== s.current && /^Hop's /.test(top.name)) P.koHopOn = s.turn;
         if (p !== s.current && O.active && ownAbility(s, db, slot, 'Fainting Spell')) { const h = R.coin(s); log.push(`Fainting Spell · moneta: ${h ? `testa, ${att.name} va KO` : 'croce'}`); if (h) O.active.damage = Math.max(O.active.damage, hpOf(s, db, O.active)); }
+        // Maractus: 6 damage counters on the Attacking Pokémon, if it is still in play
+        if (zone === 'active' && p !== s.current && ownAbility(s, db, slot, 'Exploding Needles')) { const by = inPlayOf(s, other(p)).find(x => x.cards[0] === slot.hitBy);
+          if (by) { by.damage += 60; log.push(`Exploding Needles: 6 segnalini danno su ${slotTop(s, db, by).name}`); } }
+        // Pecharunt: its player searches the deck for a card, once the Knock Outs are done
+        if (p !== s.current && ownAbility(s, db, slot, 'Final Chain')) (s.koFx || (s.koFx = [])).push({ name: 'Pecharunt|Final Chain', player: p, card: slot.cards[slot.cards.length - 1] });
         if (zone === 'active' && O.briarOn === s.turn && other(p) === s.current && att && att.subtypes.includes('Tera')) { prizes++; O.briarOn = 0; log.push('Briar: 1 premio in più'); }
       }
       if (zone === 'active' && hasAbility(s, db, other(p), 'Wonder Kiss')) { const h = R.coin(s); log.push(`Wonder Kiss · moneta: ${h ? 'testa, 1 premio in più' : 'croce'}`); if (h) prizes++; }
@@ -381,6 +396,11 @@ function checkKOs(s, db, log) {
     log.push(s.reason); return;
   }
   for (const p of [0, 1]) if (ways[p].length) return win(p, ways[p].join(' e '));
+  // the Abilities that work when a Pokémon is Knocked Out and ask for a choice (Final Chain): one at a time, then back here
+  if (!s.effect && s.koFx && s.koFx.length) {
+    const k = s.koFx.shift();
+    if (s.players[k.player].deck.length) { log.push(`${whoName(s, k.player)}: ${k.name.split('|')[1]} di ${k.name.split('|')[0]}`); s.effect = { kind: 'ability', ...k, ref: null, i: 0, vars: {} }; s.pending = null; return runEffect(s, db, log); }
+  }
   // a Knocked Out Active Pokémon must be replaced from the Bench
   const need = [0, 1].filter(p => !s.players[p].active);
   s.pending = need.length ? { type: 'promote', players: need } : null;
@@ -760,14 +780,14 @@ H.attack = (s, db, a, log) => {
   if (fxs.noAttackOn === s.turn) no(`${top.name} non può attaccare in questo turno (effetto del suo attacco precedente)`);
   if (fxs.lock && fxs.lock.on === s.turn && fxs.lock.name === atk.name) no(`${top.name} non può usare ${atk.name} in questo turno`);
   if (fxs.lock && fxs.lock.on === 'active' && fxs.lock.name === atk.name) no(`${top.name} non può usare di nuovo ${atk.name} finché non lascia il posto di Pokémon attivo`);
-  const afx = ATTACKS[`${src.name}|${atk.name}`];
+  const afx = ATTACKS[`${atk.by || src.name}|${atk.name}`];
   if (afx && afx.can) { const w = afx.can(s, db, p, X); if (w) no(w); }
   const lead = !again && src === top && top.abilities.some(x => x.name === 'Festival Lead') && abilitiesOn(s, db, act) && stadiumName(s, db) === 'Festival Grounds';
   s.again = lead ? act.cards[0] : null;
   if (lead) log.push(`Festival Lead: ${top.name} potrà attaccare una seconda volta`);
   if (again) log.push(`Festival Lead: ${top.name} attacca di nuovo`);
   s.attacked = true;
-  if (ATTACKS[`${src.name}|${atk.name}`] && ATTACKS[`${src.name}|${atk.name}`].extraPrize) s.extraPrize = s.turn;
+  if (afx && afx.extraPrize) s.extraPrize = s.turn;
   // Boomerang Energy: if an effect of this attack discards it, it comes back to this Pokémon after attacking
   s.boomerang = act.energy.filter(i => card(s, db, i).name === 'Boomerang Energy').length ? { card: act.cards[0], ids: act.energy.filter(i => card(s, db, i).name === 'Boomerang Energy') } : null;
   if (act.cond.rot === 'confused') {
@@ -785,9 +805,9 @@ function resolveAttack(s, db, a, log) {
   const p = s.current, P = s.players[p], O = s.players[other(p)], act = P.active, top = slotTop(s, db, act);
   const src = a.from ? slotTop(s, db, slotAt(s, a.from).slot) : top;
   const atk = (src === top ? attacksOf(s, db, act) : src.attacks).find(x => x.name === a.name);
-  const key = `${src.name}|${atk.name}`, fx = ATTACKS[key];
+  const key = `${atk.by || src.name}|${atk.name}`, fx = ATTACKS[key];
   const e = { kind: 'attack', name: key, player: p, ref: `${p}:active`, card: act.cards[act.cards.length - 1], i: 0, vars: {} };
-  log.push(`${P.name}: ${top.name} usa ${atk.name}${src !== top ? ` di ${src.name}` : ''}`);
+  log.push(`${P.name}: ${top.name} usa ${atk.name}${src !== top || (atk.by && atk.by !== top.name) ? ` di ${atk.by || src.name}` : ''}`);
   const base = fx && fx.manual ? 0 : a.damage != null ? +a.damage : fx && fx.damage ? fx.damage(s, db, e, X, log) : parseInt(atk.damage, 10) || 0;
   if (O.active && base > 0) {
     const { dmg, notes } = dealDamage(s, db, act, O.active, base, log, { attack: atk.name, ...flagsOf(fx) });
@@ -878,6 +898,8 @@ H.endTurn = (s, db, a, log) => {
   s.bt = null;
   log.push(`${s.players[p].name} termina il turno`);
   for (const sl of inPlayOf(s, p)) for (const i of [...sl.energy]) if (card(s, db, i).name === 'Ignition Energy') { take(sl.energy, i); s.players[p].discard.push(i); log.push(`Ignition Energy di ${slotTop(s, db, sl).name} viene scartata`); }
+  // a Knock Out during Pokémon Checkup is not “by damage from an attack”, also for a Pokémon hit in this turn
+  for (const q of [0, 1]) for (const sl of inPlayOf(s, q)) delete sl.hitOn;
   checkup(s, db, log); checkKOs(s, db, log);
   if (s.phase === 'over') return;
   s.current = other(p); s.turn++;
