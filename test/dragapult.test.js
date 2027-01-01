@@ -130,3 +130,30 @@ test('l’ultimo Drakloak resta Drakloak (Recon Directive) finché c’è un Dra
   load(s, P.bench[0], 'Fire Energy');
   assert.equal(DRAGAPULT.skip(s, db, 0, a, H), false, 'con un’Energia evolve: attacca prima');
 });
+
+// the log of 1/1 (a control deck with Talonflame ex against Dragapult)
+const passTo = (s, t) => { while (s.turn < t) s = end(s); return s; };
+const told = moves => JSON.stringify(moves.map(m => m.type + ':' + (m.cardName || m.name || '')));
+test('Crushing Hammer resta in mano se l’avversario non ha Energie, si gioca appena ne ha una', () => {
+  const s = start([['Mega Kangaskhan ex', 4]], { active: ['Munkidori', 'Mega Kangaskhan ex'], bench: [['Dreepy', 'Dreepy'], []] });
+  handOf(s, 0, ['Crushing Hammer', 'Fire Energy']);
+  const played = r => r.moves.some(m => m.cardName === 'Crushing Hammer');
+  for (const level of [1, 2]) { let m = botMove(structuredClone(s), db, 0, {}, { level, budget: 150 }); assert.notEqual(m.card && name(s, m.card), 'Crushing Hammer'); }
+  assert.ok(!played(turn(structuredClone(s))));
+  load(s, s.players[1].active, 'Psychic Energy'); assert.ok(played(turn(s)));
+});
+
+test('Budew usa Itchy Pollen anche contro Spiky Energy, se andrebbe KO comunque', () => {
+  const s = passTo(start([['Mega Kangaskhan ex', 4], ['Talonflame ex', 4]], { active: ['Budew', 'Mega Kangaskhan ex'], bench: [['Dreepy', 'Dreepy'], []] }), 9);
+  const T = s.players[1].active; become(s, T, 'Talonflame ex'); T.cards = T.cards.slice(-1); load(s, T, 'Spiky Energy'); load(s, T, 'Mist Energy');
+  handOf(s, 0, []); const { moves } = turn(s);
+  assert.equal(moves.at(-1).name, 'Itchy Pollen', told(moves));
+});
+
+test('Meowth ex non va in panchina dopo l’Aiuto del turno, né con Team Rocket’s Watchtower in gioco', () => {
+  const make = () => { const s = passTo(start([['Mega Kangaskhan ex', 4]], { active: ['Dreepy', 'Mega Kangaskhan ex'], bench: [['Dreepy'], []] }), 9); return handOf(s, 0, ['Meowth ex', 'Night Stretcher']); };
+  const benched = s => { const { moves } = turn(s); return moves.some(m => m.type === 'bench' && m.cardName === 'Meowth ex'); };
+  const a = make(); a.players[0].used.supporter = true; assert.ok(!benched(a), 'dopo l’Aiuto');
+  const b = make(); b.instances.tower = db.byName("Team Rocket's Watchtower").id; b.stadium = { card: 'tower', owner: 1 }; assert.ok(!benched(b), 'con Watchtower');
+  assert.ok(benched(make()), 'con la mano senza Aiuto invece sì');
+});

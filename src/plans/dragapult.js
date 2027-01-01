@@ -83,6 +83,9 @@ export const DRAGAPULT = {
   },
 
   skip(s, db, p, a, H) {
+    // Meowth ex after the Supporter of the turn is only two prizes for the opponent (a log of the group, 1/1: turn 15, as already for
+    // N's Zoroark), unless the Bench is empty
+    if (a.type === 'bench' && H.card(s, db, a.card).name === 'Meowth ex') return !!s.players[p].used.supporter && s.players[p].bench.length > 0;
     // the last Drakloak stays a Drakloak while a Dragapult ex is in play and it has no Energy to attack with: Recon Directive
     // (look at 2, take 1) finds the pieces turn after turn (a log of the group, 20/12: both Drakloak evolved with no Energy,
     // and two turns with nothing to attack with nor to search)

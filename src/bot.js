@@ -388,7 +388,7 @@ function turn(s, db, p, mem) {
   const thin = a => { if (P.deck.length > 12 || !['ability', 'playTrainer', 'useStadium'].includes(a.type)) return false;
     try { const n = apply(s, a, db).state.players[p].deck.length; return n < P.deck.length && n < 4; } catch (e) { return false; } };
   // every move of the rules of thumb also passes the moves the plan never makes (plans/: skip)
-  const once = (key, a) => { if (tried[key]) return null; tried[key] = 1; return legal(s, db, a) && !thin(a) && !(pl && pl.skip && pl.skip(s, db, p, a, H)) ? a : null; };
+  const once = (key, a) => { if (tried[key]) return null; tried[key] = 1; return legal(s, db, a) && !thin(a) && !pointless(s, db, p, a) && !(pl && pl.skip && pl.skip(s, db, p, a, H)) ? a : null; };
   const handOf = f => P.hand.filter(i => f(card(s, db, i), i));
   const myAct = P.active ? `${p}:active` : null, oppAct = O.active ? `${other(p)}:active` : null;
   const pl = planOf(s, db, p);
@@ -629,6 +629,12 @@ function turn(s, db, p, mem) {
    random (the opponent's hand, deck and prizes mixed together, its own deck and prizes mixed together), and the coins
    follow another seed: what it chooses never depends on hidden cards. */
 const dmgOf = (s, db, sl, atk) => /[+×x]/.test(atk.damage) && !ATTACKS[`${top(s, db, sl).name}|${atk.name}`] ? parseInt(atk.damage, 10) || 0 : undefined;
+// moves that can do nothing, for every deck (a log of the group, 1/1): Crushing Hammer with no Energy on the opponent's Pokémon,
+// Meowth ex onto the Bench while Team Rocket's Watchtower takes its Ability away (two prizes for the opponent, unless the Bench is empty)
+function pointless(s, db, p, a) {
+  if (a.type === 'playTrainer' && card(s, db, a.card).name === 'Crushing Hammer') return !refsOf(s, other(p)).some(r => slotOf(s, r).energy.length);
+  return a.type === 'bench' && s.players[p].bench.length > 0 && card(s, db, a.card).name === 'Meowth ex' && !!s.stadium && card(s, db, s.stadium.card).name === "Team Rocket's Watchtower";
+}
 function candidates(s, db, p) {
   const P = s.players[p], out = [], seen = new Set(), add = a => { const k = JSON.stringify(a); if (!seen.has(k)) { seen.add(k); out.push(a); } };
   const refs = refsOf(s, p), byName = new Map(); for (const i of P.hand) { const n = card(s, db, i).name; if (!byName.has(n)) byName.set(n, i); }
@@ -668,7 +674,7 @@ function candidates(s, db, p) {
   const locks = s.turn <= 8 && !!oa && !!P.active && attacksOf(s, db, P.active).some(x => LOCK.test(x.text || '') && canAttack(s, db, P.active, x));
   const now = locks && bestAttack(s, db, p, act, oa), worth = now ? now.score + 60 + ((pl && pl.activeBonus && pl.activeBonus(s, db, p, act, H)) || 0) : 0;
   const early = a => { if (a.type !== 'retreat' || !now) return false; const b = bestAttack(s, db, p, `${p}:bench:${a.bench}`, oa); return !(b && b.score > worth); };
-  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && !never(a) && !early(a) && legal(s, db, a));
+  const ok = out.filter(a => !(isGust(a) && !gustOk) && !held(a) && !kept(a) && !never(a) && !early(a) && !pointless(s, db, p, a) && legal(s, db, a));
   if (!ok.some(a => a.type === 'evolve' || a.type === 'rareCandy')) return ok;
   return ok.filter(a => !(a.type === 'playTrainer' && RESET.has(card(s, db, a.card).name)));
 }
@@ -704,7 +710,10 @@ function evaluate(t, db, p) {
   const pa = P.active ? `${p}:active` : null, oa = O.active ? `${o}:active` : null;
   if (pa && oa) {
     const mine = bestAttack(t, db, p, pa, oa); if (mine) v += mine.ko ? 50 + mine.prizes * 60 : mine.dmg / 6;
-    const theirs = bestAttack(t, db, o, oa, pa); if (theirs && theirs.ko) v -= 30 + theirs.prizes * 55;
+    const theirs = bestAttack(t, db, o, oa, pa); if (theirs && theirs.ko) { v -= 30 + theirs.prizes * 55;
+      // the damage on a Pokémon that is knocked out next turn anyway costs nothing: Budew did not use Itchy Pollen into Spiky Energy
+      // (2 damage counters back) and just ended the turn (a log of the group, 1/1)
+      v += Math.min(1, P.active.damage / (hpOf(t, db, P.active) || 1)) * prizeValue(top(t, db, P.active)) * 55; }
   }
   if (O.noItemsOn === t.turn + (t.current === p ? 1 : 0) && t.turn <= 9) v += 30;   // Itchy Pollen: no Items in its next turn
   v += Math.min(P.hand.length, 8) * 5;
