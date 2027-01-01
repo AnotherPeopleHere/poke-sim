@@ -260,7 +260,10 @@ function choose(s, db, p, mem) {
     // damage counters (or Energy) to share: knock out what can be knocked out, the rest on the most valuable target
     const opp = q.options.filter(r => +r[0] !== p), picks = [];
     if (opp.length) {
-      const t = opp.map(r => ({ r, hp: left(s, db, slotOf(s, r)), v: prizeValue(top(s, db, slotOf(s, r))) })).sort((a, b) => a.hp - b.hp || b.v - a.v);
+      // a Pokémon is worth at most the prizes still missing: with one left, the counters go on the one closest to a knock out and not
+      // on a Pokémon ex far from it (a log of the group, 1/1: six on Fezandipiti ex instead of Patrat, 70 HP, the win of next turn)
+      const need1 = Math.max(1, P.prizes.length);
+      const t = opp.map(r => ({ r, hp: left(s, db, slotOf(s, r)), v: Math.min(need1, prizeValue(top(s, db, slotOf(s, r)))) })).sort((a, b) => a.hp - b.hp || b.v - a.v);
       const unit = 10; let n = q.total;
       for (const x of t) { const need = Math.ceil(x.hp / unit); if (need <= n) { for (let k = 0; k < need; k++) picks.push(x.r); n -= need; } }
       const rest = t.slice().sort((a, b) => b.v - a.v || a.hp - b.hp)[0];

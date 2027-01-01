@@ -157,3 +157,33 @@ test('Meowth ex non va in panchina dopo l’Aiuto del turno, né con Team Rocket
   const b = make(); b.instances.tower = db.byName("Team Rocket's Watchtower").id; b.stadium = { card: 'tower', owner: 1 }; assert.ok(!benched(b), 'con Watchtower');
   assert.ok(benched(make()), 'con la mano senza Aiuto invece sì');
 });
+
+// the second log of 1/1
+test('con un premio da prendere i segnalini di Phantom Dive vanno su chi è più vicino al KO, non su un Pokémon ex', () => {
+  const s = passTo(start([['Mega Kangaskhan ex', 4], ['Fezandipiti ex', 4], ['Patrat', 2]], { active: ['Dreepy', 'Mega Kangaskhan ex'], bench: [['Dreepy'], ['Fezandipiti ex', 'Patrat']] }), 9);
+  const a = s.players[0].active; become(s, a, 'Drakloak'); become(s, a, 'Dragapult ex'); load(s, a, 'Fire Energy'); load(s, a, 'Psychic Energy');
+  const pat = s.players[1].bench[1]; s.instances.cri = 'Patrat|CRI 70'; pat.cards = ['cri'];
+  const counters = prizes => { let t = structuredClone(s); t.players[0].prizes.splice(prizes); handOf(t, 0, []); t = A(t, { type: 'attack', name: 'Phantom Dive' }).state;
+    for (let k = 0; k < 9 && t.pending && t.pending.kind !== 'spread'; k++) t = A(t, botMove(t, db, 0, {})).state;
+    return botMove(t, db, 0, {}).picks; };
+  assert.ok(counters(1).every(r => r === '1:bench:1'), 'con un premio: Patrat');
+  assert.ok(counters(6).every(r => r === '1:bench:0'), 'con sei premi: il Pokémon ex');
+});
+
+test('Drakloak non va in attivo per scelta se in questo turno non attacca', () => {
+  const s = passTo(start([['Mega Kangaskhan ex', 4]], { active: ['Dunsparce', 'Mega Kangaskhan ex'], bench: [['Dreepy'], []] }), 9);
+  become(s, s.players[0].bench[0], 'Drakloak'); load(s, s.players[0].bench[0], 'Psychic Energy');
+  const r = { type: 'retreat', bench: 0, energies: [] };
+  assert.ok(DRAGAPULT.skip(s, db, 0, r, H));
+  load(s, s.players[0].bench[0], 'Fire Energy'); assert.ok(!DRAGAPULT.skip(s, db, 0, r, H), 'se attacca sì');
+});
+
+// the note of the group on the first log: an Energy on Munkidori is not always wrong, it depends on the Energy left
+test('Munkidori bloccato in attivo prende un’Energia che avanza e lascia il posto a Budew', () => {
+  const make = f => { const s = passTo(start([['Mega Kangaskhan ex', 4]], { active: ['Munkidori', 'Mega Kangaskhan ex'], bench: [['Dreepy', 'Dreepy', 'Budew'], []] }), 5); handOf(s, 0, ['Fire Energy']); if (f) f(s); return turn(s).moves; };
+  const to = ms => (ms.find(m => m.type === 'attachEnergy') || {}).target;
+  const a = make(); assert.equal(to(a), '0:active', told(a)); assert.equal(a.at(-1).name, 'Itchy Pollen', told(a));
+  assert.notEqual(to(make(s => load(s, s.players[0].bench[0], 'Psychic Energy'))), '0:active', 'quando completa una linea va lì');
+  assert.notEqual(to(make(s => become(s, s.players[0].bench[0], 'Drakloak'))), '0:active', 'con un Drakloak in gioco va lì');
+  assert.notEqual(to(make(s => { for (const z of ['deck', 'prizes']) s.players[0][z] = s.players[0][z].filter(i => !/^(Fire|Psychic) Energy/.test(name(s, i))); })), '0:active', 'con le ultime Energie no');
+});

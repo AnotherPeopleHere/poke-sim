@@ -28,6 +28,22 @@ const readyOnBench = (s, db, p, H) => H.refsOf(s, p).some(r => r.includes('bench
 const stuck = (s, db, p, ref, t, H) => ref.includes('active') && (NO_ENERGY.has(t.name) || H.mover(t)) 
   && H.slotOf(s, ref).energy.length < (t.retreat || 0) && readyOnBench(s, db, p, H) && !s.players[p].used.retreat;
 
+// the Energy for Phantom Dive is not at risk: this one (en) does not complete a line (Fire and Psychic), no Drakloak nor Dragapult ex
+// is there to be loaded first, and after this one at least another Energy of its type and two in all are left (hand, deck, prizes:
+// the bot knows its own list, it counts what is on the table and in the discard pile)
+const energyToSpare = (s, db, p, H, en) => {
+  const P = s.players[p], type = (en || '').split(' ')[0], other = type === 'Fire' ? 'Psychic' : 'Fire';
+  const mine = H.refsOf(s, p).map(r => H.slotOf(s, r)).filter(sl => line(H.top(s, db, sl)));
+  if (mine.some(sl => H.top(s, db, sl).name !== 'Dreepy' || has(s, db, H, sl, other)) || P.hand.some(i => H.card(s, db, i).name === 'Drakloak')) return false;
+  const left = [...P.hand, ...P.deck, ...P.prizes].map(i => H.card(s, db, i)).filter(c => c.supertype === 'Energy' && /^(Fire|Psychic)/.test(c.name));
+  return left.length >= 3 && left.filter(c => c.name.startsWith(type)).length >= 2;
+};
+// Munkidori stuck in the Active Spot with Budew on the Bench, early in the game: an Energy to spare pays the retreat, Itchy Pollen
+// locks the Items of an opponent who is still setting up (a note of the group, 1/1: never an Energy on Munkidori was too strict,
+// it depends on the Energy left, as Phantom Dive needs two)
+const freesBudew = (s, db, p, ref, t, H, en) => ref.includes('active') && H.mover(t) && s.turn <= 8 && !s.players[p].used.retreat
+  && H.slotOf(s, ref).energy.length + 1 === (t.retreat || 0) && s.players[p].bench.some(sl => lock(H.top(s, db, sl), H)) && energyToSpare(s, db, p, H, en);
+
 export const DRAGAPULT = {
   id: 'dragapult',
   name: 'Dragapult ex',
@@ -83,6 +99,12 @@ export const DRAGAPULT = {
   },
 
   skip(s, db, p, a, H) {
+    // no Dreepy or Drakloak goes into the Active Spot by choice if it cannot attack this turn: it is the next Dragapult ex, with its
+    // Energy (a log of the group, 1/1: Dunsparce retreated for a loaded Drakloak on turn 9, knocked out by Talonflame ex). Another
+    // one of the line, or a damaged Pokémon ex worth two prizes, may still leave the Active Spot
+    if (a.type === 'retreat') { const A = s.players[p].active, now = A && H.top(s, db, A), t = H.top(s, db, s.players[p].bench[a.bench]);
+      if (now && t && (t.name === 'Dreepy' || t.name === 'Drakloak') && !line(now) && !(H.isEx(now) && A.damage)) {
+        return !s.players[1 - p].active || !H.bestAttack(s, db, p, `${p}:bench:${a.bench}`, `${1 - p}:active`); } }
     // Meowth ex after the Supporter of the turn is only two prizes for the opponent (a log of the group, 1/1: turn 15, as already for
     // N's Zoroark), unless the Bench is empty
     if (a.type === 'bench' && H.card(s, db, a.card).name === 'Meowth ex') return !!s.players[p].used.supporter && s.players[p].bench.length > 0;
@@ -93,7 +115,7 @@ export const DRAGAPULT = {
       if (!sl.energy.length && named(s, db, p, H, 'Dragapult ex') >= 1 && named(s, db, p, H, 'Drakloak') === 1) return true; }
     if (a.type === 'attachEnergy') {
       const t = H.top(s, db, H.slotOf(s, a.target)), e = H.card(s, db, a.card).name, sl = H.slotOf(s, a.target);
-      if (stuck(s, db, p, a.target, t, H)) return false;
+      if (stuck(s, db, p, a.target, t, H) || freesBudew(s, db, p, a.target, t, H, e)) return false;
       if (NO_ENERGY.has(t.name)) return true;
       // Darkness only on Munkidori (Adrena-Brain), and only one
       if (/^Darkness/.test(e)) return !H.mover(t) || has(s, db, H, sl, 'Darkness');
@@ -140,9 +162,9 @@ export const DRAGAPULT = {
   // the value of an Energy (iid) on this Pokémon (also for Crispin and the other effects that attach): a number replaces the
   // value of the general bot, { bonus } adds to it
   energy(s, db, p, ref, t, H, iid) {
-    if (stuck(s, db, p, ref, t, H)) return 95;
-    if (NO_ENERGY.has(t.name)) return 0;
     const sl = H.slotOf(s, ref), e = iid ? H.card(s, db, iid).name : '';
+    if (stuck(s, db, p, ref, t, H) || freesBudew(s, db, p, ref, t, H, e)) return 95;
+    if (NO_ENERGY.has(t.name)) return 0;
     // Darkness: Munkidori's, one is enough; nowhere else
     if (/^Darkness/.test(e)) return H.mover(t) && !has(s, db, H, sl, 'Darkness') ? 90 : 0;
     if (H.mover(t)) return 0;
