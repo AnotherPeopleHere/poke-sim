@@ -10,12 +10,11 @@ import { hpOf } from '../src/engine.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni, pokemonInGioco } from './differenze.js';
 import { creaEffetti, COLORI } from './effetti.js';
-import { creaCampo } from './campo.js';
-import { CAMPI } from './campi/index.js';
-import { leggi, salva, MOTIVI, TINTE } from './bustine.js';
+import { CAMPI, leggi, dorso, vistaHtml } from './aspetto.js';
 
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const tavolo = $('#tavolo'), scena = $('#scena'), fx = creaEffetti($('#effetti')), campo = creaCampo($('#campo'), CAMPI), scelto = leggi();
+const tavolo = $('#tavolo'), scena = $('#scena'), fx = creaEffetti($('#effetti'));
+let scelto;
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
 let db, g, inizio, passi, vel = 1, occupato = false, auto = false, scelte = [], conte = [], messaggio = '';
 const S = () => g.state, carta = iid => db.get(S().instances[iid]);
@@ -42,17 +41,19 @@ function scopri(iid) {
 }
 
 /* ---------- where everything goes ---------- */
+// the camera of the images: size, horizon of the perspective, tilt, centre of the field, height of an Active card (in their pixels)
+const QUADRO = { w: 1344, h: 756, prospettiva: 1300, occhio: 302.4, piega: 30, centro: 364, carta: 132.2 };
 let M = {};   // the measures of the table for this screen
 function misure() {
-  const W0 = innerWidth, largo = W0 > 760, alto = 46, basso = largo ? 16 : 128, H = innerHeight - alto - basso;
-  const W = Math.max(52, Math.min(H / (largo ? 5.25 : 5.3) / 1.397, W0 / 4.2)), h = W * 1.397;
-  M = { W, h, largo, piega: largo ? 30 : 18, cy: alto + H / 2 - (largo ? .22 * h : 0), att: h * .56, pan: h * (largo ? 1.52 : 1.56), mano: h * (largo ? 2.46 : 2.5),
-    lato: largo ? Math.min(W0 * .31, W * 4) : W0 / 2 - W * .62, W0 };
+  // the image fits the screen, and the cards follow it: everything is measured on QUADRO and then enlarged by k
+  const W0 = innerWidth, H0 = innerHeight, largo = W0 > H0 * 1.15, k = largo ? Math.min(W0 / 1190, H0 / QUADRO.h) : Math.min(W0 / 410, (H0 - 96) / QUADRO.h), h = QUADRO.carta * k, W = h / 1.397;
+  const x0 = (W0 - QUADRO.w * k) / 2, y0 = largo ? (H0 - QUADRO.h * k) / 2 : Math.max(0, (H0 - 112 - QUADRO.h * k) / 2);
+  M = { W, h, largo, k, x0, y0, piega: QUADRO.piega, cy: y0 + QUADRO.centro * k, att: h * .56, pan: h * 1.52, mano: h * (largo ? 2.46 : 2.42), lato: largo ? W * 4 : W0 / 2 - W * .62, W0 };
   document.documentElement.style.setProperty('--W', W + 'px'); tavolo.style.top = M.cy + 'px';
-  campo.prepara({ a: largo ? M.lato + W * 1.75 : W0 * .6, b: h * (largo ? 2.2 : 2.16), h, mezzo: largo ? W * 2.75 : W0 / 2 - 14 });
   tavolo.querySelectorAll('.posto,.etichetta').forEach(e => e.remove());
   for (const p of [0, 1]) { const v = p ? -1 : 1;
     const posto = (x, y, s) => { const e = document.createElement('div'); e.className = 'posto'; Object.assign(e.style, { left: x + 'px', top: y + 'px', width: W * s + 'px', height: h * s + 'px' }); tavolo.append(e); };
+    if (largo) continue;   // on a wide screen the places are already painted in the image
     posto(0, v * M.att, 1); const d = pila(p, 'deck'), x = pila(p, 'discard'); posto(d.x, d.y, d.s); posto(x.x, x.y, x.s); }
   inquadra();
 }
@@ -252,44 +253,30 @@ function tocca(el) {
 tavolo.addEventListener('click', e => tocca(e.target.closest('.scelta')));
 tavolo.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tocca(e.target.closest('.scelta')); } });
 
-// the camera: always straight, the same for the table and for the place around it
-const vista = () => ({ W0: innerWidth, H0: innerHeight, cy: M.cy, rx: M.piega });
-function inquadra() { tavolo.style.transform = `rotateX(${M.piega}deg)`; campo.disegna(vista()); aria(); }
-// what moves in the air: flashes in the stands, snow, leaves, fireflies, embers (each one a class in style.css)
-function aria() {
-  const { tipo, punti } = campo.aria(vista()), e = $('#aria'); e.className = tipo; if (!tipo) { e.innerHTML = ''; return; }
-  e.innerHTML = (punti || Array.from({ length: innerWidth > 760 ? 42 : 24 }, (_, i) => [(i * .618034 % 1) * innerWidth, (i * .3819 % 1) * innerHeight])).map(([x, y], i) => `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--k:${(i * .7548 % 1).toFixed(2)}"></i>`).join('');
-}
-// the crowd, where there is one, cheers at a Knock Out
-function tifo() { const f = campo.festa(vista()); if (f) f.punti.forEach(([x, y], i) => setTimeout(() => fx.luccichio({ left: x - 6, right: x + 6, top: y - 6, bottom: y + 6 }, f.colori, 3), i * 14 / vel)); }
-function tabellone() { const s = S(); campo.tabellone({ nomi: s.players.map(P => P.name), premi: s.players.map(P => P.prizes.length) }); campo.disegna(vista()); }
-
-/* ---------- the look: place and sleeves ---------- */
-let lato = 0;
+// the place: its image, as large as the camera wants it, and behind it the same image blurred, for the screens of another shape
 function veste() {
-  campo.scegli(scelto.campo, scelto.varianti[scelto.campo]);
-  scelto.bustine.forEach((b, p) => { const d = document.documentElement; d.style.setProperty(`--a${p}`, b.c1); d.style.setProperty(`--b${p}`, b.c2); d.dataset[`motivo${p}`] = b.motivo; });
+  scelto = leggi(); const { campo, ora } = scelto, d = document.documentElement.style;
+  scelto.bustine.forEach((b, p) => { d.setProperty(`--a${p}`, b.c1); d.setProperty(`--m${p}`, dorso(b)); });
+  $('#campo').innerHTML = `<div class="dietro">${vistaHtml(campo, ora, true)}</div><div class="quadro">${vistaHtml(campo, ora)}</div>${campo === 'stadio' ? [1, 0].map(p => `<div class="schermo s${p}"><b></b><span></span><em></em></div>`).join('') : ''}`;
 }
-function pannello() {
-  const b = scelto.bustine[lato], tasto = (k, v, t, su, x = '') => `<button type="button" data-${k}="${v}" aria-pressed="${su}" ${x}>${t}</button>`;
-  $('#aspetto .dentro').innerHTML = `<h2>Campo</h2><div class="scelte">${Object.entries(CAMPI).map(([k, x]) => tasto('campo', k, x.nome, k === scelto.campo)).join('')}</div>
-    <h2>${CAMPI[scelto.campo].nome}: versione</h2><div class="scelte">${Object.entries(CAMPI[scelto.campo].varianti).map(([k, x]) => tasto('variante', k, x.nome, k === scelto.varianti[scelto.campo])).join('')}</div>
-    <h2>Bustine</h2><div class="scelte lati">${tasto('lato', 0, 'Le tue', !lato)}${tasto('lato', 1, 'Avversario', !!lato)}</div>
-    <div class="bust"><div class="prova g${lato}"><div class="dorso"></div></div><div>
-      <div class="scelte">${Object.entries(MOTIVI).map(([k, t]) => tasto('motivo', k, t, k === b.motivo)).join('')}</div>
-      <div class="tinte">${TINTE.map(([t, c]) => tasto('tinta', c, '', c === b.c1, `style="background:${c}" aria-label="${t}" title="${t}"`)).join('')}</div>
-      <label>Colore <input type="color" data-c="c1" value="${b.c1}"></label><label>Secondo colore <input type="color" data-c="c2" value="${b.c2}" ${b.motivo === 'tinta' ? 'disabled' : ''}></label></div></div>`;
+function inquadra() {
+  const { k, x0, y0 } = M; scena.style.perspective = `${QUADRO.prospettiva * k}px`; scena.style.perspectiveOrigin = `50% ${y0 + QUADRO.occhio * k}px`; tavolo.style.transform = `rotateX(${QUADRO.piega}deg)`;
+  const q = $('.quadro'); Object.assign(q.style, { left: x0 + 'px', top: y0 + 'px', width: QUADRO.w * k + 'px', height: QUADRO.h * k + 'px' }); q.classList.toggle('lati', x0 > 1); q.classList.toggle('sopra', y0 > 1 || y0 + QUADRO.h * k < innerHeight - 1);
+  $('#campo').style.setProperty('--k', k); aria();
 }
-const apri = su => { $('#aspetto').hidden = !su; $('#apri').setAttribute('aria-expanded', su); if (su) pannello(); else $('#apri').focus(); };
-$('#apri').onclick = () => apri($('#aspetto').hidden);
-$('#chiudi').onclick = () => apri(false);
-addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#aspetto').hidden) apri(false); });
-$('#aspetto').addEventListener('click', e => {
-  const t = e.target.closest('button'), d = t?.dataset, b = scelto.bustine[lato]; if (!t || t.id === 'chiudi') return;
-  if (d.campo) scelto.campo = d.campo; else if (d.variante) scelto.varianti[scelto.campo] = d.variante; else if (d.lato) lato = +d.lato; else if (d.motivo) b.motivo = d.motivo; else if (d.tinta) b.c1 = d.tinta;
-  const [k, v] = Object.entries(d)[0]; salva(scelto); veste(); if (g && (d.campo || d.variante)) inquadra(); pannello(); $(`#aspetto [data-${k}="${v}"]`)?.focus();
-});
-$('#aspetto').addEventListener('input', e => { const k = e.target.dataset.c; if (!k) return; scelto.bustine[lato][k] = e.target.value; salva(scelto); veste(); });
+// some seats of the far stand of the stadium
+const tribuna = n => Array.from({ length: n }, (_, i) => [M.x0 + (90 + (i * .618034 % 1) * 1160) * M.k, M.y0 + (8 + (i * .3819 % 1) * 86) * M.k]).filter(([x]) => x > 0 && x < innerWidth);
+// what moves in the air: flashes in the stands, snow, fireflies, embers (each one a class in style.css)
+function aria() {
+  const c = CAMPI[scelto.campo], tipo = (scelto.ora === 'notte' && c.notte) || c.aria || '', e = $('#aria'); e.className = tipo;
+  e.innerHTML = !tipo ? '' : (tipo === 'flash' ? tribuna(16) : Array.from({ length: innerWidth > 760 ? 42 : 24 }, (_, i) => [(i * .618034 % 1) * innerWidth, (i * .3819 % 1) * innerHeight])).map(([x, y], i) => `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--k:${(i * .7548 % 1).toFixed(2)}"></i>`).join('');
+}
+// the crowd of the stadium cheers at a Knock Out
+function tifo() { if (scelto.campo === 'stadio') tribuna(46).forEach(([x, y], i) => setTimeout(() => fx.luccichio({ left: x - 6, right: x + 6, top: y - 6, bottom: y + 6 }, ['#ff4f74', '#ffffff', '#ffd53d'], 3), i * 14 / vel)); }
+// the big screens of the stadium: who plays, and the Prize cards left
+function tabellone() { S().players.forEach((P, p) => { const e = $(`.schermo.s${p}`); if (!e) return; e.children[0].textContent = P.name; e.children[1].innerHTML = Array.from({ length: 6 }, (_, i) => `<i class="${i < P.prizes.length ? 'su' : ''}"></i>`).join(''); e.children[2].textContent = P.prizes.length; }); }
+// back here from the menu of the simulator: the browser may show the page as it was left
+addEventListener('pageshow', e => { if (e.persisted && g) { veste(); inquadra(); tabellone(); } });
 
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calmo.matches) { tavolo.style.setProperty('--hx', `${e.clientX / innerWidth * 180 - 40}%`); tavolo.style.setProperty('--hy', `${e.clientY / innerHeight * 180 - 40}%`); } });   // the light runs on the shiny cards
 addEventListener('resize', () => { if (!g) return; misure(); sistema(S(), { subito: true }); tasti(); });
@@ -297,6 +284,5 @@ addEventListener('resize', () => { if (!g) return; misure(); sistema(S(), { subi
 try {
   const r = await fetch('../data/cards.json'); if (!r.ok) throw new Error('Non riesco a caricare le carte');
   db = createDb(await r.json()); ({ g, inizio, passi } = creaScena(db)); profondita = g.line().past.length - 1;
-  await Promise.race([document.fonts.load('900 64px Outfit').catch(() => 0), aspetta(1500)]);   // the big screens write with this font
   veste(); misure(); sistema(S(), { subito: true }); ps(S()); tabellone(); tasti();
 } catch (e) { console.error(e); $('#riga').textContent = 'Non riesco ad aprire il prototipo: ' + e.message; }

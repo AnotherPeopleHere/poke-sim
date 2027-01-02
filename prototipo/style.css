@@ -3,16 +3,31 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;color:var(--fg);font:500 14px/1.4 Inter,system-ui,sans-serif;overscroll-behavior:none}
 button,select{font:inherit;color:inherit}
-#scena{position:fixed;inset:0;perspective:1300px;perspective-origin:50% 40%}
+#scena{position:fixed;inset:0;}
 #tavolo{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
-#campo{position:absolute;left:-20px;top:-20px;width:calc(100% + 40px);height:calc(100% + 40px)}
+#campo{position:absolute;inset:0;overflow:visible}
+.dietro{position:absolute;inset:-40px;filter:blur(26px) brightness(.72)}
+.dietro .vista,.quadro .vista{width:100%;height:100%}
+.dietro .vista i:not(:nth-child(3)){background-size:cover}
+.quadro{position:absolute}
+.quadro.lati{-webkit-mask:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.quadro.sopra{-webkit-mask:linear-gradient(transparent,#000 3%,#000 94%,transparent);mask:linear-gradient(transparent,#000 3%,#000 94%,transparent)}
+.schermo{position:absolute;top:calc(12px*var(--k));width:calc(206px*var(--k));height:calc(91px*var(--k));border:calc(5px*var(--k)) solid #080a14;border-radius:calc(9px*var(--k));padding:calc(9px*var(--k)) calc(12px*var(--k));background:linear-gradient(115deg,transparent 52%,#ffffff24 52% 64%,transparent 64% 68%,#ffffff24 68% 72%,transparent 72%),linear-gradient(135deg,#e8304a,#6b1830);font-family:var(--display)}
+.schermo.s0{left:calc(50% + 115px*var(--k));background:linear-gradient(115deg,transparent 52%,#ffffff24 52% 64%,transparent 64% 68%,#ffffff24 68% 72%,transparent 72%),linear-gradient(135deg,#2379ea,#12346e)}
+.schermo.s1{right:calc(50% + 110px*var(--k))}
+.schermo b{display:block;font-weight:900;font-size:calc(31px*var(--k));line-height:1.1;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.schermo span{display:flex;gap:calc(8px*var(--k));margin-top:calc(8px*var(--k))}
+.schermo span i{width:calc(16px*var(--k));height:calc(16px*var(--k));border-radius:50%;background:#0006}
+.schermo span .su{background:#ffd53d}
+.schermo em{position:absolute;right:calc(11px*var(--k));bottom:calc(6px*var(--k));font:900 calc(28px*var(--k))/1 var(--display)}
+@media (max-aspect-ratio:115/100){.schermo{top:54px;width:88px;height:46px;border-width:3px;padding:3px 6px;border-radius:7px}.schermo.s0{left:auto;right:6px}.schermo.s1{right:auto;left:6px}.schermo b{font-size:15px}.schermo span{gap:3px;margin-top:3px}.schermo span i{width:7px;height:7px}.schermo em{font-size:15px;right:6px;bottom:4px}}
 /* what moves in the air; --k (0–1) makes every bit different */
 #aria i{position:absolute;pointer-events:none}
 .flash i{width:5px;height:5px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 10px 4px #ffffffb0;opacity:0;animation:flash 6s calc(var(--k)*-6s) infinite}
 .neve i{width:calc(3px + var(--k)*5px);aspect-ratio:1;border-radius:50%;background:#fff;opacity:.8;animation:cade calc(9s + var(--k)*9s) calc(var(--k)*-40s) linear infinite}
-.foglie i{width:calc(8px + var(--k)*7px);aspect-ratio:1.6;border-radius:90% 0;background:hsl(calc(14 + var(--k)*30) 80% 52%);animation:cade calc(8s + var(--k)*8s) calc(var(--k)*-40s) linear infinite}
 .polline i{width:4px;height:4px;border-radius:50%;background:#fffbd0;box-shadow:0 0 7px 2px #fff8b0a0;animation:vaga calc(7s + var(--k)*7s) calc(var(--k)*-20s) ease-in-out infinite}
 .lucciole i{width:5px;height:5px;border-radius:50%;background:#eaffa0;box-shadow:0 0 13px 5px #c8ff5aa0;animation:vaga calc(5s + var(--k)*6s) calc(var(--k)*-20s) ease-in-out infinite}
+.scintille i{width:4px;height:4px;border-radius:50%;background:#e6fbff;box-shadow:0 0 11px 4px #5fd0ffa0;animation:vaga calc(5s + var(--k)*6s) calc(var(--k)*-20s) ease-in-out infinite}
 .braci i{width:calc(3px + var(--k)*4px);aspect-ratio:1;border-radius:50%;background:#fff3c4;box-shadow:0 0 9px 3px #ffb060a0;animation:sale calc(5s + var(--k)*6s) calc(var(--k)*-30s) linear infinite}
 @keyframes flash{0%,3%{opacity:0}1%{opacity:1}}
 @keyframes cade{from{translate:0 -60vh;rotate:0deg;opacity:0}12%,85%{opacity:.85}to{translate:calc(-60px + var(--k)*160px) 70vh;rotate:540deg;opacity:0}}
@@ -24,17 +39,10 @@ button,select{font:inherit;color:inherit}
 .carta{position:absolute;width:var(--W);height:calc(var(--W)*1.397);left:calc(var(--W)/-2);top:calc(var(--W)*-.6985);transform-style:preserve-3d;will-change:transform}
 .carta.nascosta{visibility:hidden}
 .faccia,.dorso{position:absolute;inset:0;border-radius:calc(var(--W)*.05);backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;box-shadow:0 3px 9px #0008}
-/* the sleeve: --a the colour, --b the second colour; a sleeve is matt, with a welded edge and a soft light across it */
-.g0{--a:var(--a0);--b:var(--b0)}.g1{--a:var(--a1);--b:var(--b1)}
-.dorso{background:var(--a)}
-.carta .dorso{transform:rotateY(180deg)}
-.dorso::before{content:'';position:absolute;inset:0;background:var(--motivo,none)}
+/* the sleeve: --a the colour of its edge, --m its whole back (aspetto.js); matt, with a welded edge and a soft light across it */
+.g0{--a:var(--a0);--m:var(--m0)}.g1{--a:var(--a1);--m:var(--m1)}
+.dorso{background:var(--m);transform:rotateY(180deg)}
 .dorso::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,#ffffff2e,#ffffff0a 32%,#fff0 50%,#0002);box-shadow:inset 0 0 0 calc(var(--W)*.012) #ffffff3d,inset 0 0 0 calc(var(--W)*.035) #00000026}
-[data-motivo0=righe] .g0,[data-motivo1=righe] .g1{--motivo:repeating-linear-gradient(125deg,transparent 0 11%,var(--b) 11% 15%,transparent 15% 19%)}
-[data-motivo0=sfumata] .g0,[data-motivo1=sfumata] .g1{--motivo:linear-gradient(160deg,transparent 12%,var(--b) 92%)}
-[data-motivo0=angoli] .g0,[data-motivo1=angoli] .g1{--motivo:linear-gradient(var(--a),var(--a)) 50% 50%/76% 83% no-repeat,linear-gradient(var(--b),var(--b)) 50% 50%/82% 87.5% no-repeat}
-[data-motivo0=ball] .g0,[data-motivo1=ball] .g1{--motivo:radial-gradient(circle closest-side,var(--b) 0 14%,var(--a) 15% 23%,transparent 24%),linear-gradient(transparent 48.3%,var(--a) 48.3% 51.7%,transparent 51.7%),radial-gradient(circle closest-side,var(--b) 0 62%,transparent 63%)}
-[data-motivo0=olo] .g0,[data-motivo1=olo] .g1{--motivo:repeating-linear-gradient(115deg,#ff4d8d66 0,#ffe14d66 8%,#4dffb866 16%,#4da3ff66 24%,#c14dff66 32%,#ff4d8d66 40%),radial-gradient(circle at 50% 50%,var(--b),transparent 70%)}
 .faccia{border:calc(var(--W)*.028) solid var(--a);background:linear-gradient(160deg,var(--c1),var(--c2));color:#131722;transition:filter .3s}
 .faccia>img.vera{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}
 .faccia>img.vera.ok{opacity:1}
@@ -83,27 +91,8 @@ footer{position:fixed;z-index:6;left:0;right:0;bottom:0;padding:22px 12px calc(1
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.scelta .faccia,#aria i{animation:none}}
 /* computer: the buttons in the corner, the hand has the whole bottom of the screen */
-@media (min-width:761px){footer{left:auto;right:0;width:min(320px,28vw);padding:14px;background:#0b0e1ad9;border-radius:16px 0 0 0}#riga{font-size:13px;text-align:left}.tasti{flex-wrap:wrap}.tasti .p{flex:1 0 100%;order:-1}.tasti #tutto{flex:1}}
+@media (min-aspect-ratio:115/100){footer{left:auto;right:0;width:min(320px,28vw);padding:14px;background:#0b0e1ad9;border-radius:16px 0 0 0}#riga{font-size:13px;text-align:left}.tasti{flex-wrap:wrap}.tasti .p{flex:1 0 100%;order:-1}.tasti #tutto{flex:1}}
 header .sp{flex:1}
-#apri{border:0;border-radius:10px;background:#0b0e1ac8;padding:0 14px;min-height:40px;font-weight:600;cursor:pointer}
-@media (max-width:480px){header label span{display:none}header label{padding:4px}}
-#aspetto{position:fixed;z-index:7;right:12px;top:calc(58px + env(safe-area-inset-top));width:350px;max-height:calc(100dvh - 76px);overflow:auto;background:#12162a;border:1px solid #ffffff22;border-radius:16px;padding:14px 16px 18px;box-shadow:0 18px 50px #000a}
-#aspetto h2{font:800 16px var(--display);margin:0 0 8px}
-#aspetto .scelte+h2{margin-top:16px}
-#chiudi{float:right;border:0;background:none;width:40px;height:40px;margin:-8px -10px 0 0;cursor:pointer}
-.scelte{display:flex;flex-wrap:wrap;gap:6px}
-.scelte button{min-height:36px;padding:0 11px;border-radius:10px;border:1px solid #ffffff26;background:#232a44;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
-.scelte i{width:16px;height:16px;border-radius:50%}
-.scelte [aria-pressed=true]{background:var(--fg);color:#12162a;border-color:var(--fg)}
-.lati button{flex:1;justify-content:center}
-.bust{display:grid;grid-template-columns:96px 1fr;gap:14px;margin-top:12px;align-items:start}
-.prova{--W:96px;position:relative;width:96px;height:134px}
-.tinte{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}
-.tinte button{height:32px;border-radius:8px;border:2px solid #ffffff3a;cursor:pointer;padding:0}
-.tinte [aria-pressed=true]{outline:2px solid #fff;outline-offset:1px}
-.bust label{display:flex;justify-content:space-between;align-items:center;min-height:38px;font-size:13px}
-.bust input{width:52px;height:30px;padding:0;border:0;background:none;cursor:pointer}
-.bust input:disabled{opacity:.3}
-@media (max-width:760px){#aspetto{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}}
+@media (max-width:480px){header label span{display:none}header a{white-space:nowrap;font-size:13px}header label{padding:4px}}
 /* a phone on its side: narrow buttons, so they do not cover the deck */
-@media (min-width:761px) and (max-height:520px){footer{width:158px;padding:10px}#riga{font-size:11.5px;line-height:1.3}.tasti{gap:6px}.tasti button{min-height:40px;padding:0 10px;font-size:13px}}
+@media (min-aspect-ratio:115/100) and (max-height:520px){footer{width:158px;padding:10px}#riga{font-size:11.5px;line-height:1.3}.tasti{gap:6px}.tasti button{min-height:40px;padding:0 10px;font-size:13px}}
