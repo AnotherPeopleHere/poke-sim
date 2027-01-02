@@ -6,6 +6,7 @@ import { Game } from '../src/game.js';
 import { botMove } from '../src/bot.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni } from '../ui/tavolo/differenze.js';
+import { ventaglio } from '../ui/tavolo/ventaglio.js';
 import { normalizza, DI_SERIE, CAMPI, ORE, MOTIVI, dorso } from '../ui/tavolo/aspetto.js';
 
 test('tavolo grafico: la sequenza si gioca per intero con il motore, e ogni passo mostra quello che è successo', () => {
@@ -57,4 +58,12 @@ test('tavolo grafico: in una partita intera ogni carta ha sempre un posto, e KO 
   }
   assert.equal(g.state.phase, 'over'); assert.ok(ko > 0);
   assert.equal(premi, 12 - g.state.players[0].prizes.length - g.state.players[1].prizes.length);
+});
+
+test('tavolo grafico: la mano è un arco di cerchio, simmetrico e con le carte alla stessa distanza', () => {
+  for (const n of [1, 2, 7, 15, 40]) {
+    const V = Array.from({ length: n }, (_, i) => ventaglio(i, n, 50, 2.6));
+    V.forEach((a, i) => { const b = V[n - 1 - i]; assert.ok(Math.abs(a.x + b.x) < 1e-9 && Math.abs(a.giu - b.giu) < 1e-9 && Math.abs(a.gradi + b.gradi) < 1e-9); assert.ok(Math.abs(a.gradi) <= 13 + 1e-9); });
+    const D = V.slice(1).map((a, i) => Math.hypot(a.x - V[i].x, a.giu - V[i].giu)); for (const d of D) assert.ok(Math.abs(d - 50) < .1, `${n}: ${d}`);
+  }
 });

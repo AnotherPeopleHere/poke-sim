@@ -10,6 +10,7 @@ passano quindi dallo stesso codice.
 - `tavolo.js`: le carte (un elemento per carta, che si sposta), dove va ognuna (`posti`), la regia di ogni mossa (`mostra`)
   e i pulsanti sopra le carte (`sopra`, `specchia`). Il simulatore usa `disegna`, `fermo`, `vesti`, `misura`, `via`.
 - `differenze.js`: che cosa è cambiato fra due stati (danni, KO, Premi, spostamenti). Puro, con i suoi test.
+- `ventaglio.js`: le carte in mano su un arco di cerchio. Puro.
 - `effetti.js`: scintille, scoppi e raggi su un canvas.
 - `aspetto.js`, `aspetto.css`: campi, ore, bustine, velocità e le scelte salvate (`pokesim.prototipo`).
 - `campi/`: le immagini dei campi, con le anteprime in `campi/mini/`.
