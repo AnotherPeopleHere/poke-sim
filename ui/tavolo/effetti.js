@@ -1,7 +1,7 @@
 // The effects drawn over the table: sparks, rings, flying spirits, on one canvas that covers the screen. Positions are in
 // pixels of the page. The canvas stops drawing when there is nothing left to show, so at rest it costs nothing.
 // Only looks here (never the game), so Math.random would be harmless: a small generator is used anyway, as in the engine.
-import { next } from '../src/rng.js';
+import { next } from '../../src/rng.js';
 let seme = 7; const caso = (a = 0, b = 1) => { const r = next(seme); seme = r.seed; return a + r.value * (b - a); };
 
 export const COLORI = { Grass: ['#b6ff8a', '#3fae49'], Fire: ['#ffe08a', '#ff5a1f'], Water: ['#b8ecff', '#2a8cff'], Lightning: ['#fff6a8', '#ffc400'], Psychic: ['#ffc1f6', '#b13cff'],

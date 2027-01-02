@@ -1,0 +1,19 @@
+# Il tavolo grafico
+
+Un altro aspetto per la stessa partita: si sceglie in “Aspetto” (menù del simulatore) → Tavolo → Grafico. Di serie c'è il tavolo
+classico, e finché non si cambia nulla di questa cartella viene caricato, tranne le scelte salvate.
+
+Regole, bot, menù, scelte, registro e salvataggio restano in `ui/app.js`. Con il tavolo grafico il tavolo di sempre viene
+disegnato trasparente, con i suoi pulsanti messi esattamente sopra le carte disegnate in 3D: un tocco, una mira o una scelta
+passano quindi dallo stesso codice.
+
+- `tavolo.js`: le carte (un elemento per carta, che si sposta), dove va ognuna (`posti`), la regia di ogni mossa (`mostra`)
+  e i pulsanti sopra le carte (`sopra`, `specchia`). Il simulatore usa `disegna`, `fermo`, `vesti`, `misura`, `via`.
+- `differenze.js`: che cosa è cambiato fra due stati (danni, KO, Premi, spostamenti). Puro, con i suoi test.
+- `effetti.js`: scintille, scoppi e raggi su un canvas.
+- `aspetto.js`, `aspetto.css`: campi, ore, bustine, velocità e le scelte salvate (`pokesim.prototipo`).
+- `campi/`: le immagini dei campi, con le anteprime in `campi/mini/`.
+
+Il bot e i pannelli che si aprono da soli aspettano la fine dell'animazione (`fermo`). Un tocco sul tavolo la salta.
+Se una mossa arriva prima della fine, quella in corso va subito al suo termine. Con “riduci movimento” attivo nel sistema non ci
+sono animazioni. Se il tavolo grafico non si carica, si gioca su quello classico.

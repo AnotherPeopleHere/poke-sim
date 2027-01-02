@@ -1,0 +1,153 @@
+/* The graphic table (tavolo.js): the scene behind the page, and the table of the simulator made transparent over it. */
+body.grafico{--tb:58px;--su:50px;--mid:40px;overflow:hidden;background:#0b0e1a}
+body.grafico::before,body.grafico::after,.grafico .table :is(.board,.field-all,.half,.field,.center,.bench,.act-row,.slot,.pile)::before{display:none!important}
+#grafico{display:none;color:#f1f4ff}
+.grafico #grafico{display:block}
+#scena{position:fixed;inset:0;}
+#tavolo{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+#campo{position:absolute;inset:0;overflow:visible}
+.dietro{position:absolute;inset:-40px;filter:blur(26px) brightness(.72)}
+.dietro .vista,.quadro .vista{width:100%;height:100%}
+.dietro .vista i:not(:nth-child(3)){background-size:cover}
+.quadro{position:absolute}
+.quadro.lati{-webkit-mask:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.quadro.sopra{-webkit-mask:linear-gradient(transparent,#000 3%,#000 94%,transparent);mask:linear-gradient(transparent,#000 3%,#000 94%,transparent)}
+.schermo{position:absolute;top:calc(12px*var(--k));width:calc(206px*var(--k));height:calc(91px*var(--k));border:calc(5px*var(--k)) solid #080a14;border-radius:calc(9px*var(--k));padding:calc(9px*var(--k)) calc(12px*var(--k));background:linear-gradient(115deg,transparent 52%,#ffffff24 52% 64%,transparent 64% 68%,#ffffff24 68% 72%,transparent 72%),linear-gradient(135deg,#e8304a,#6b1830);font-family:var(--display)}
+.schermo.s0{left:calc(50% + 115px*var(--k));background:linear-gradient(115deg,transparent 52%,#ffffff24 52% 64%,transparent 64% 68%,#ffffff24 68% 72%,transparent 72%),linear-gradient(135deg,#2379ea,#12346e)}
+.schermo.s1{right:calc(50% + 110px*var(--k))}
+.schermo b{display:block;font-weight:900;font-size:calc(31px*var(--k));line-height:1.1;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.schermo span{display:flex;gap:calc(8px*var(--k));margin-top:calc(8px*var(--k))}
+.schermo span i{width:calc(16px*var(--k));height:calc(16px*var(--k));border-radius:50%;background:#0006}
+.schermo span .su{background:#ffd53d}
+.schermo em{position:absolute;right:calc(11px*var(--k));bottom:calc(6px*var(--k));font:900 calc(28px*var(--k))/1 var(--display)}
+@media (max-width:1249px),(max-aspect-ratio:115/100){.schermo{display:none}}
+/* what moves in the air; --k (0–1) makes every bit different */
+#aria i{position:absolute;pointer-events:none}
+.flash i{width:5px;height:5px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 10px 4px #ffffffb0;opacity:0;animation:flash 6s calc(var(--k)*-6s) infinite}
+.neve i{width:calc(3px + var(--k)*5px);aspect-ratio:1;border-radius:50%;background:#fff;opacity:.8;animation:cade calc(9s + var(--k)*9s) calc(var(--k)*-40s) linear infinite}
+.polline i{width:4px;height:4px;border-radius:50%;background:#fffbd0;box-shadow:0 0 7px 2px #fff8b0a0;animation:vaga calc(7s + var(--k)*7s) calc(var(--k)*-20s) ease-in-out infinite}
+.lucciole i{width:5px;height:5px;border-radius:50%;background:#eaffa0;box-shadow:0 0 13px 5px #c8ff5aa0;animation:vaga calc(5s + var(--k)*6s) calc(var(--k)*-20s) ease-in-out infinite}
+.scintille i{width:4px;height:4px;border-radius:50%;background:#e6fbff;box-shadow:0 0 11px 4px #5fd0ffa0;animation:vaga calc(5s + var(--k)*6s) calc(var(--k)*-20s) ease-in-out infinite}
+.braci i{width:calc(3px + var(--k)*4px);aspect-ratio:1;border-radius:50%;background:#fff3c4;box-shadow:0 0 9px 3px #ffb060a0;animation:sale calc(5s + var(--k)*6s) calc(var(--k)*-30s) linear infinite}
+@keyframes flash{0%,3%{opacity:0}1%{opacity:1}}
+@keyframes cade{from{translate:0 -60vh;rotate:0deg;opacity:0}12%,85%{opacity:.85}to{translate:calc(-60px + var(--k)*160px) 70vh;rotate:540deg;opacity:0}}
+@keyframes sale{from{translate:0 40vh;opacity:0}20%{opacity:1}to{translate:calc(40px - var(--k)*80px) -60vh;opacity:0}}
+@keyframes vaga{0%,100%{translate:0 0;opacity:0}30%{opacity:.9}50%{translate:calc(-30px + var(--k)*60px) -34px;opacity:.4}75%{opacity:.9}}
+.posto{position:absolute;border:1.5px dashed #ffffff38;border-radius:8px;transform:translate(-50%,-50%)}
+.meta{display:none;border:3px solid #37d67a;background:#37d67a2e;animation:invito 1.1s ease-in-out infinite}
+.meta.accesa{display:block}
+
+/* one element for each card, for the whole game: it moves, it is never drawn again */
+.carta{position:absolute;width:var(--W);height:calc(var(--W)*1.397);left:calc(var(--W)/-2);top:calc(var(--W)*-.6985);transform-style:preserve-3d;will-change:transform;transition:translate .16s}
+.carta.nascosta{display:none}
+.faccia,.dorso{position:absolute;inset:0;border-radius:calc(var(--W)*.05);backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;box-shadow:0 3px 9px #0008}
+/* the sleeve: --a the colour of its edge, --m its whole back (aspetto.js); matt, with a welded edge and a soft light across it */
+.g0{--a:var(--a0);--m:var(--m0)}.g1{--a:var(--a1);--m:var(--m1)}
+.dorso{background:var(--m);transform:rotateY(180deg)}
+.dorso::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,#ffffff2e,#ffffff0a 32%,#fff0 50%,#0002);box-shadow:inset 0 0 0 calc(var(--W)*.012) #ffffff3d,inset 0 0 0 calc(var(--W)*.035) #00000026}
+.faccia{border:calc(var(--W)*.028) solid var(--a);background:linear-gradient(160deg,var(--c1),var(--c2));color:#131722;transition:filter .3s}
+.faccia>img.vera{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}
+.faccia>img.vera.ok{opacity:1}
+/* the card drawn here, seen only while the picture is missing */
+.finta{position:absolute;inset:4%;border-radius:calc(var(--W)*.03);background:#fff9;display:flex;flex-direction:column;padding:4% 5%;gap:3%}
+.finta b{font:800 calc(var(--W)*.088)/1.1 var(--display);display:flex;justify-content:space-between;gap:4px}
+.finta .arte{flex:0 0 46%;border-radius:calc(var(--W)*.02);background:radial-gradient(circle,#fff,var(--c1) 55%,var(--c2));display:grid;place-items:center;overflow:hidden;font:900 calc(var(--W)*.3) var(--display);color:#fffc}
+.finta .arte{position:relative}
+.finta .arte img{position:absolute;inset:-9%;width:118%;height:118%;object-fit:contain;image-rendering:pixelated}
+.finta p{margin:0;font:700 calc(var(--W)*.075)/1.25 Inter;display:flex;justify-content:space-between}
+.lucida .faccia::after{content:'';position:absolute;inset:0;mix-blend-mode:color-dodge;opacity:.34;pointer-events:none;
+  background:repeating-linear-gradient(115deg,#ff4d8d 0,#ffe14d 9%,#4dffb8 18%,#4da3ff 27%,#c14dff 36%,#ff4d8d 45%);background-size:260% 260%;background-position:var(--hx,40%) var(--hy,40%);
+  -webkit-mask:linear-gradient(115deg,transparent 20%,#000 45%,transparent 70%) var(--hx,40%) 0/300% 100%;mask:linear-gradient(115deg,transparent 20%,#000 45%,transparent 70%) var(--hx,40%) 0/300% 100%}
+.colpita .faccia{filter:brightness(2.6) saturate(.3)}
+.carta.ko .faccia{filter:grayscale(1) brightness(.55)}
+/* lit by the simulator: can be played now, is a place to tap, is chosen, is lifted, cannot be chosen */
+.usabile .faccia{box-shadow:0 0 0 calc(var(--W)*.03) #37d67a,0 0 calc(var(--W)*.14) #37d67aaa}
+.meta-qui .faccia{box-shadow:0 0 0 calc(var(--W)*.045) var(--yel),0 0 calc(var(--W)*.28) var(--yel);animation:invito 1.1s ease-in-out infinite}
+.presa .faccia{box-shadow:0 0 0 calc(var(--W)*.05) #ff4052,0 0 calc(var(--W)*.2) #ff4052;animation:none}
+.carta.su,.carta.sotto-mouse{translate:0 calc(var(--W)*-.2) calc(var(--W)*.2)}
+.su .faccia{box-shadow:0 0 0 calc(var(--W)*.045) var(--yel),0 0 calc(var(--W)*.25) var(--yel)}
+.spenta .faccia{filter:brightness(.5)}
+@keyframes invito{50%{opacity:.82}}
+
+/* HP of a Pokémon: the white part runs after the coloured one, so the blow can be read */
+.ps{position:absolute;left:4%;right:4%;bottom:-9%;height:calc(var(--W)*.2);transform:translateZ(3px);pointer-events:none;transition:opacity .25s}
+.ps i{position:absolute;inset:0;border-radius:9px;background:#0a0d18;border:1.5px solid #ffffff55;overflow:hidden}
+.ps i::before,.ps i::after{content:'';position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--v))}
+.ps i::before{background:#fff;transition:transform .7s .35s}
+.ps i::after{background:var(--pc,#45d483);transition:transform .22s,background .3s}
+.ps b{position:absolute;inset:0;display:grid;place-items:center;font:800 calc(var(--W)*.165)/1 var(--display);text-shadow:0 1px 2px #000,0 0 3px #000}
+.numero{position:fixed;left:0;top:0;z-index:5;font:900 clamp(44px,9vw,84px)/1 var(--display);color:#fff;-webkit-text-stroke:2px #7a1020;paint-order:stroke fill;text-shadow:0 4px 0 #7a1020,0 0 26px #ff4052;pointer-events:none}
+.numero.piccolo{font-size:clamp(20px,4vw,32px);-webkit-text-stroke-width:1px;text-shadow:0 2px 0 #4a1680,0 0 12px #b13cff}
+#avviso{position:fixed;left:0;right:0;top:42%;text-align:center;font:900 clamp(26px,8.5vw,92px)/1 var(--display);letter-spacing:-.01em;opacity:0;pointer-events:none;z-index:4;text-shadow:0 4px 30px #000,0 0 40px var(--c,#b13cff)}
+#effetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+
+/* on a Pokémon: Special Conditions on the picture, Tool under it, Energy over the HP */
+.segni{position:absolute;inset:0;transform:translateZ(2px);pointer-events:none}
+.segni b{font:800 calc(var(--W)*.12)/1.25 var(--display);color:#fff;white-space:nowrap}
+.segni .og{position:absolute;left:3%;right:3%;top:53%;padding:0 4%;border-radius:calc(var(--W)*.05);background:#7a48bb;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.segni .co{position:absolute;left:0;right:0;top:36%;display:flex;flex-wrap:wrap;gap:3%;justify-content:center}
+.segni .co b{background:#10131fe6;border-radius:99px;padding:0 7%}
+.segni .en{position:absolute;left:5%;right:5%;bottom:8%;display:flex;flex-wrap:wrap-reverse;gap:2%}
+.segni u{text-decoration:none;display:block;line-height:0}
+.segni .tico{--s:calc(var(--W)*.2)!important;background-color:var(--c);box-shadow:0 0 0 1.5px #0b0e1a;font-size:calc(var(--W)*.13);line-height:calc(var(--W)*.2)}
+
+/* ---------- the table of the simulator: transparent, each button over its card ---------- */
+.grafico .table{position:fixed;inset:0;height:auto;max-width:none;z-index:2;display:block;background:none}
+.grafico .table :is(.board,.field-all,.field-all>.half,.half .field,.center,.bench,.act-row,.hand,.piles,.spacer){position:static;background:none!important;border:0;box-shadow:none;animation:none!important;transform:none;padding:0;margin:0;min-height:0;overflow:visible;display:block}
+.grafico .table :is(.aside,.spacer,.stadium-bg,.logpanel,.slot img,.slot .dmg,.slot .tool,.slot .conds,.slot .en,.hand img,.hand .empty,.pile .back,.pile img,.pile .pl,.prizes>*,.stad-chip){display:none!important}
+.grafico .half.top .slot:not([data-ref]){display:none}
+.grafico .table :is(.slot,.hand button,.pile,.prizes,.st-su){position:fixed;display:block!important;margin:0;padding:0;border:0!important;background:none!important;opacity:1!important;transform:none!important;animation:none!important;box-shadow:none;outline:0;border-radius:8px;min-width:0;min-height:0;z-index:1}
+.grafico .table :is(.slot,.hand button,.pile,.prizes,.st-su)[hidden]{display:none!important}
+.grafico .table .half.bottom .bench .slot:not([data-ref]){z-index:0}
+.grafico .table .slot.empty>*{display:none!important}
+.grafico .table .slot:not([data-ref]):not(.aim-t){pointer-events:none}
+.grafico .table .hand button{z-index:3}
+.grafico .table :is(.slot,.hand button,.pile,.prizes,.st-su):focus-visible{outline:3px solid #fff!important}
+.grafico .pile em{position:absolute;right:-4px;bottom:-4px;top:auto;left:auto;transform:none}
+.grafico .in-scena .aim-n,.in-scena .pick-h,.in-scena .recap{visibility:hidden}
+
+/* ---------- the bars ---------- */
+.grafico .table .mob{display:inline-flex!important}
+.grafico .table :is(.bar,.mid,.tb,.banner,.over){position:fixed;z-index:4;margin:0}
+.grafico .table .bar{left:0;right:0;background:color-mix(in srgb,var(--panel) 93%,transparent);border-radius:0;box-shadow:0 2px 12px #0006;border-left:5px solid var(--side)}
+.grafico .table .half.top .bar{top:0;padding-top:calc(4px + env(safe-area-inset-top))}
+.grafico .table .half.bottom .bar{bottom:var(--tb)}
+.grafico .table .mid{left:8px;right:8px;top:calc(var(--su) + 4px);padding:3px 10px;box-shadow:0 2px 10px #0006;display:flex;flex-wrap:wrap;gap:3px 8px}
+.grafico .table .mid>*{position:static;min-width:0}
+.grafico .table .tb{left:0;right:0;bottom:0}
+.grafico .table :is(.banner,.over){top:calc(var(--su) + 48px);left:10px;right:10px;width:auto;transform:none;max-width:560px;margin:0 auto;background:var(--panel)}
+.grafico .table .handwrap{position:fixed;left:0;right:0;bottom:var(--tb);z-index:3;padding:0;pointer-events:none}
+.grafico .table .handwrap>*{pointer-events:auto}
+.grafico .table .hand{pointer-events:none}
+.grafico .table .hand button{pointer-events:auto}
+.grafico .table .handlab{position:fixed;left:0;right:0;bottom:var(--tb);height:48px;padding:0 14px;z-index:5;background:var(--panel);display:none}
+.grafico .table .handlab:has(.aim-h,.linkbtn){display:flex}
+.grafico .table .handlab .aim-h{font-size:14.5px;text-align:center}
+.grafico .table .pick-h{position:fixed;top:auto;bottom:calc(var(--tb) + 2px);z-index:5}
+.grafico .toast{top:calc(var(--su) + var(--mid) + 12px)!important;bottom:auto;left:50%}
+/* wide screen: who plays in the corners at the left, the turn and the buttons in the corner at the right */
+.largo.grafico .table .bar{right:auto;width:290px;border-radius:0 0 14px 0;flex-wrap:wrap;gap:4px 8px}
+.largo.grafico .table .who{flex:1 0 100%;--av:36px}
+.largo.grafico .table .half.bottom .bar{bottom:0;border-radius:0 14px 0 0}
+.largo.grafico .table .tb{left:auto;width:370px;border-radius:0;box-shadow:inset 0 4px 0 var(--accent-2)}
+.largo.grafico .table .mid{left:auto;right:0;top:auto;bottom:var(--tb);width:370px;display:flex;flex-wrap:wrap;border-radius:14px 0 0 0;border-width:0;padding:7px 12px}
+.largo.grafico .table .handlab{left:auto;right:0;width:370px;bottom:var(--tb);border-radius:14px 0 0 0;min-height:52px}
+.largo.grafico .table .handlab .aim-h{white-space:normal}
+.largo.grafico .table .pick-h{left:auto;right:8px;width:320px;bottom:calc(var(--tb) + 8px)}
+.largo.grafico .table .recap{position:fixed;left:auto;right:8px;width:340px;bottom:calc(var(--tb) + 64px)}
+.largo.grafico .table :is(.banner,.over){top:10px;left:300px;right:300px}
+.largo.grafico .toast{top:auto!important;bottom:calc(var(--tb) + var(--mid) + 14px);left:calc(100vw - 165px);max-width:310px}
+.largo.grafico .table .tb .btn{flex:0 0 auto}
+.largo.grafico .table .tb .btn.p,.largo.grafico .table .tb .lg{flex:1 1 auto;min-width:0}
+/* a phone on its side: the turn and the buttons go up, or the hand would have no room */
+@media (max-height:500px){
+.largo.grafico .table .bar{width:205px;padding:3px 8px}
+.largo.grafico .table .who{--av:26px}
+.largo.grafico .table .tb{top:0;bottom:auto;width:330px;padding:5px 8px;border-radius:0 0 0 12px;box-shadow:none}
+.largo.grafico .table .mid,.largo.grafico .table .handlab{top:var(--tb);bottom:auto;width:330px;border-radius:0 0 0 12px}
+.largo.grafico .table .pick-h{top:calc(var(--tb) + 4px);bottom:auto}
+.largo.grafico .table :is(.banner,.over){top:auto;bottom:8px;left:auto;right:8px;max-width:300px}
+.largo.grafico .toast{top:auto!important;bottom:10px}
+}
+@media (prefers-reduced-motion:reduce){.carta .faccia,.meta,#aria i{animation:none!important}.carta{transition:none}}
+.largo.grafico .tb .lg{padding:0 6px;font-size:12.5px;gap:4px}

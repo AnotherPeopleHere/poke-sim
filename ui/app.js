@@ -12,6 +12,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
+import { leggi, stile } from './tavolo/aspetto.js';
 import { turnRecap } from '../src/recap.js';
 import { say, one, nCards, pileOf, winText, reasonText, isYou, choiceLine } from '../src/words.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
@@ -133,8 +134,8 @@ function act(a, { keepSheet = false, quiet = false } = {}) {
   if (r.branched) toast('Nuovo ramo: la linea di prima resta nel registro');
   else if (!quiet && r.log.length) toast(r.log[r.log.length - 1]);
   render();
-  if (S().pending && S().pending.type === 'choice') choiceSheet();
-  else if (S().pending && S().pending.type === 'promote' && !keepSheet) promoteSheet();
+  poi(() => { if (S().pending && S().pending.type === 'choice') choiceSheet();
+    else if (S().pending && S().pending.type === 'promote' && !keepSheet) promoteSheet(); });
   return true;
 }
 
@@ -178,9 +179,10 @@ function scheduleBot() {
   const pace = q ? 450 : S().current === meta.bot && !botMem.at ? 900 : 750;   // the time a move stays on the screen before the next one
   if (botMem.at !== at) botMem = {};                // a new position (your move, or a step back): it starts thinking again
   // the bot knows your archetype (your list, never its order), as on day 2 of a tournament: it chooses who goes first and plays its plan against it
-  botThink(S(), structuredClone(botMem), { ...(BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato), openList: true }).then(({ m, mem }) => {
+  botThink(S(), structuredClone(botMem), { ...(BOT_LEVELS[meta.level] || BOT_LEVELS.avanzato), openList: true }).then(async ({ m, mem }) => {
+    if (job === botJob) await fermo();   // the graphic table is still showing the move before
     if (job !== botJob) return;
-    botTimer = setTimeout(() => { if (job !== botJob || G.cursor !== at || !botTurn()) return; botMem = mem; botFor = null; botStep(m); }, Math.max(0, pace - (performance.now() - t0)));
+    botTimer = setTimeout(() => { if (job !== botJob || G.cursor !== at || !botTurn()) return; botMem = mem; botFor = null; botStep(m); }, Math.max(tav ? 250 : 0, pace - (performance.now() - t0)));
   });
 }
 function botStep(m) {
@@ -199,8 +201,8 @@ function botStep(m) {
   render();
   if (ui.sheet === 'log') logSheet();
   const q = S().pending;
-  if (q && q.type === 'choice' && !isBot(q.player)) choiceSheet();
-  else if (q && q.type === 'promote' && q.players.some(p => !isBot(p))) promoteSheet();
+  if (q && q.type === 'choice' && !isBot(q.player)) poi(choiceSheet);
+  else if (q && q.type === 'promote' && q.players.some(p => !isBot(p))) poi(promoteSheet);
 }
 // before “Pronti”: the bot prepares its side (Active and Bench face down, like on a real table) on its own
 function botSetup() {
@@ -404,6 +406,7 @@ function themeSet(t) { try { localStorage.setItem('hub.theme', JSON.stringify(t)
 const themeSeg = cls => { const now = themeGet(); return `<span class="seg theme-seg ${cls || ''}" role="group" aria-label="Tema">${THEMES.map(([k, l, ic]) =>
   `<button type="button" data-do="theme" data-theme="${k}" aria-pressed="${now === k}" title="Tema: ${l}" aria-label="Tema ${l}">${ic}<span>${l}</span></button>`).join('')}</span>`; };
 function renderStart() {
+  if (tav) tav.via();
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { }
   const bot = ui.mode === 'bot';
   const row = p => {
@@ -581,7 +584,7 @@ function startGame(decks, names, m) {
   }
   const L = G.nodes[G.cursor].log, mull = L.filter(l => /mulligan/.test(l)).length;
   if (mull) toast(`${mull} mulligan: le mani mostrate sono nel registro`);
-  firstSheet();
+  poi(firstSheet);
 }
 
 /* ---------- the end of the game ---------- */
@@ -597,7 +600,7 @@ function overSoon() {
   try { localStorage.setItem(PLAYED, '1'); } catch (e) { }   // from now on it may offer to install the app
   const g = G, at = G.cursor; if (R.on || (overSoon.g === g && overSoon.at === at)) return;
   overSoon.g = g; overSoon.at = at;
-  setTimeout(() => { if (G === g && G.cursor === at && !ui.sheet) overSheet(); }, 1200);
+  fermo().then(() => setTimeout(() => { if (G === g && G.cursor === at && !ui.sheet) overSheet(); }, 1200));
 }
 
 /* ---------- the table ---------- */
@@ -702,7 +705,7 @@ function locOf(s, iid) {
 }
 const visibleEl = sel => [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
 function snapshot() {
-  if (!G || !motion() || !document.querySelector('.table')) return null;
+  if (!G || tav || !motion() || !document.querySelector('.table')) return null;
   const rects = new Map(); document.querySelectorAll('.table [data-k], .table [data-zone]').forEach(e => { const r = e.getBoundingClientRect(); if (r.width) rects.set(e.dataset.k || 'z' + e.dataset.zone, r); });
   return { s: S(), rects, shown: shownHand(S()) };
 }
@@ -786,9 +789,10 @@ function render() {
     <aside class="logpanel">${logHtml()}</aside></div>`;
   fit(); fitStadium(); placeToast();
   if (before && !turned) try { animateFrom(before); } catch (e) { console.warn('animazione', e); }
-  if (meta.bot != null) scheduleBot();
   if (aimOn()) aimShow(); else ui.aim = null;
   pickShow();
+  if (tav) tav.disegna(G, hp);
+  if (meta.bot != null) scheduleBot();
   lightTable();
   if (s.phase === 'over' && atEnd) overSoon();
   const lp = $('.logpanel');
@@ -1235,7 +1239,7 @@ function logSheet() {
   openSheet(logHtml(), 'log');
   const c = $('#sheet .lr.cur'); if (c) c.scrollIntoView({ block: 'center' });
 }
-const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); else if (!R.on && S().pending && S().pending.type === 'choice') choiceSheet(); };   // in a shared game the choices are only looked at
+const afterLog = () => { render(); if (ui.sheet === 'log') logSheet(); else if (!R.on && S().pending && S().pending.type === 'choice') poi(choiceSheet); };   // in a shared game the choices are only looked at
 // switch to the next line that starts at a node
 function nextBranch(parent) {
   const kids = G.children(parent), now = G.nodes[parent].next, i = kids.indexOf(now), nx = kids[(i + 1) % kids.length];
@@ -1415,12 +1419,29 @@ function settingsSheet() {
   openSheet(`<div class="sh"><b>Impostazioni</b><small>il tema vale anche per Poke Report</small></div>
     <div class="acts">${(ui.mode === 'bot' ? [0] : [0, 1]).map(p => `<button type="button" class="btn full tr-set" data-trainer="${p}"><img src="${trUrl(ui.trainers[p])}" alt=""><span>${p ? 'Allenatore avversario' : 'Il tuo allenatore'}: ${esc(trName(ui.trainers[p]))}</span></button>`).join('')}
     <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div>
-    <button type="button" class="btn full" data-do="aspetto">Aspetto: campo e bustine</button>
+    <button type="button" class="btn full" data-do="aspetto">Aspetto: tavolo, campo e bustine</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button></div>
     <p class="calc">${signedIn() ? 'Le note dei mazzi sono salvate nel tuo account di Poke Report: le ritrovi su ogni dispositivo.' : 'Le note dei mazzi sono su questo dispositivo: <a href="../poke-report/" class="lk">accedi a Poke Report</a> per ritrovarle ovunque.'}</p>`, 'settings');
 }
-// the look of the graphic table (prototipo/): place, time of the day, sleeves. Loaded only when it is asked for
-const aspettoSheet = () => import('./aspetto.js').then(m => m.apri(openSheet)).catch(e => { console.warn('aspetto', e); toast('Non riesco ad aprire l’aspetto: controlla la connessione', true); });
+/* the graphic table (ui/tavolo/): another look for this same table, chosen in “Aspetto”. render() draws as always and then hands
+   over to it; without it (the classic table) nothing of it is even loaded */
+let tav = null, tavPronto = null;   // the one in use; the one already loaded
+async function scegliTavolo() {
+  const su = leggi().tavolo === 'grafico';
+  if (su && !tav) {
+    try {
+      const [m] = await Promise.all([import('./tavolo/tavolo.js'), ...['aspetto', 'tavolo'].map(stile)]);
+      tav = tavPronto ||= m.creaTavolo({ db, icona: c => energyIcon(c, 15), tuo: isYou }); return true;
+    } catch (e) { console.warn('tavolo grafico', e); toast('Non riesco ad aprire il tavolo grafico: uso quello classico', true); return false; }
+  }
+  if (!su && tav) { tav.via(); tav = null; return true; }
+  return false;
+}
+const fermo = () => tav ? tav.fermo() : Promise.resolve();
+// what opens by itself after a move: at once, or when the graphic table has finished showing that move
+function poi(f) { if (!tav) return f(); const g = G, at = G.cursor; fermo().then(() => { if (G === g && G.cursor === at) f(); }); }
+// the look of the graphic table (ui/tavolo/): place, time of the day, sleeves. Loaded only when it is asked for
+const aspettoSheet = () => import('./aspetto.js').then(m => m.apri(openSheet, async () => { if (await scegliTavolo()) { if (G) render(); } else if (tav) tav.vesti(); })).catch(e => { console.warn('aspetto', e); toast('Non riesco ad aprire l’aspetto: controlla la connessione', true); });
 function menuSheet() {
   if (R.on) return sharedMenu();
   const s = S(), playing = s.phase === 'play';
@@ -1431,7 +1452,7 @@ function menuSheet() {
     ${playing ? B(isYou(s.players[s.current].name) ? 'Arrenditi' : `Si arrende: ${esc(s.players[s.current].name)}`, { type: 'concede', player: s.current }, 'bad') : ''}</div>
     ${moreBox('menu', 'Altro', 'moneta, aspetto, salva, esporta, tema, segnala', `<div class="acts">
     ${B('Lancia una moneta', { type: 'coin' }, 'full')}
-    <button type="button" class="btn full" data-do="aspetto">Aspetto: campo e bustine</button>
+    <button type="button" class="btn full" data-do="aspetto">Aspetto: tavolo, campo e bustine</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
     <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button>
@@ -1555,12 +1576,12 @@ function doAction(a) {
   if (!ok) return;
   if (keep) refreshSheet();
   if (isList && a.type !== 'shuffle') listSheet(ui.list.p, ui.list.zone, ui.list.opts);
-  if (played && ['Item', 'Supporter'].includes(trainerKind(played)) && !AUTOMATIC.has(played.name)) { ui.handAt = { g: G, turn: S().turn }; effectSheet(pl, played); }
+  if (played && ['Item', 'Supporter'].includes(trainerKind(played)) && !AUTOMATIC.has(played.name)) { ui.handAt = { g: G, turn: S().turn }; poi(() => effectSheet(pl, played)); }
   // “when you play this Pokémon from your hand onto your Bench / to evolve”: open it, with the Ability ready
   const ref = a.type === 'bench' && S().phase === 'play' ? `${pl}:bench:${S().players[pl].bench.length - 1}` : ['evolve', 'rareCandy'].includes(a.type) ? a.target : null;
   if (ref && !S().pending && slotOf(S(), ref)) { const t = top(slotOf(S(), ref));
     const ab = t.abilities.find(x => { const f = ABILITIES[`${t.name}|${x.name}`]; return f && f.trigger && !why({ type: 'ability', target: ref, name: x.name }); });
-    if (ab) { slotSheet(ref); toast(`Puoi usare ${ab.name}`); } }
+    if (ab) poi(() => { slotSheet(ref); toast(`Puoi usare ${ab.name}`); }); }
 }
 
 document.addEventListener('click', e => {
@@ -1703,6 +1724,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
   // the notes of the decks from the account (or this device); a change redraws what shows them
   onNotes(() => { if (ui.sheet === 'decknotes' && ui.notesDeck) deckNotesSheet(ui.notesDeck, true); else if (!G) renderStart(); });
   initDeckNotes();
+  await scegliTavolo();
   if (location.hash === '#riprendi') resume(false);
   await Promise.all([loadArch(), loadTops()]);
   const A = allDecks();
@@ -1718,7 +1740,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
   const sid = new URLSearchParams(location.search).get('partita');
   if (sid) await openShared(sid);
   render();
-  if (location.hash === '#aspetto') { history.replaceState(null, '', location.pathname + location.search); return aspettoSheet(); }   // from the graphic table
+  if (location.hash === '#aspetto') { history.replaceState(null, '', location.pathname + location.search); return aspettoSheet(); }   // from the old page of the prototype
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
   else setTimeout(askInstall, 1200);
 })();
@@ -1756,4 +1778,4 @@ document.addEventListener('click', async e => {
   try { await ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') toast('Fatto: trovi il simulatore tra le app'); } catch (err) { }
 });
 // the hand and the board depend on the size of the screen (rotating the phone, resizing the window)
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (G) render(); }, 150); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (G) { if (tav) tav.misura(); render(); } }, 150); });
