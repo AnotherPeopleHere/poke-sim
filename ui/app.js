@@ -453,7 +453,7 @@ function deckSheet(p) {
   const tile = (d, attrs, see = `data-see="${d.kind}" data-id="${esc(d.id)}"`) => { const on = ui.pick[side] && ui.pick[side].kind === d.kind && (d.kind === 'paste' ? ui.paste[side] === d.text : ui.pick[side].id === d.id);
     return `<div class="dt-w"><button type="button" class="dtile" ${attrs || `data-pick="${side}" data-kind="${d.kind}" data-id="${esc(d.id)}"`} data-q="${esc(d.name.toLowerCase())}" aria-pressed="${!!on}">
       <span class="dt-spr">${aniHtml(deckSprites(d.cards, d.deckId, d.icons), true)}</span><span class="dt-n"><b>${esc(d.name)}</b>${side === 1 && ui.mode === 'bot' ? planTag(d) : ''}<small>${esc(d.kind === 'pr' ? `${d.cards.length} carte` : d.sub)}</small></span></button><button type="button" class="dt-see" ${see} aria-label="Vedi la lista di ${esc(d.name)}" title="Vedi la lista">${CARDS_IC}</button></div>`; };
-  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi del meta · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
+  const tabs = [A.mine.length ? ['pr', `I miei mazzi · ${A.mine.length}`] : null, A.arch.length ? ['arch', `Archetipi · ${A.arch.length}`] : null, ['preset', 'Liste famose'], ['paste', 'Incolla lista']].filter(Boolean);
   if (!tabs.some(([k]) => k === ui.tab)) ui.tab = tabs[0][0];
   const listOf = { pr: A.mine, arch: A.arch, preset: A.pre }[ui.tab] || [];
   const rec = kept.recent.map((x, i) => [recentDeck(x), i, x]).filter(([d]) => d && d.cards.length === 60).slice(0, 4);
@@ -594,6 +594,7 @@ function overSheet() {
 }
 // it opens by itself once, a moment after the last move has been seen on the table
 function overSoon() {
+  try { localStorage.setItem(PLAYED, '1'); } catch (e) { }   // from now on it may offer to install the app
   const g = G, at = G.cursor; if (R.on || (overSoon.g === g && overSoon.at === at)) return;
   overSoon.g = g; overSoon.at = at;
   setTimeout(() => { if (G === g && G.cursor === at && !ui.sheet) overSheet(); }, 1200);
@@ -869,8 +870,10 @@ function recapHtml() {
   const field = [r.bench.length ? `in panchina ${esc(and(r.bench))}` : '', r.evolve.length ? `evolve in ${esc(and(r.evolve))}` : '', r.energy.length ? `Energia a ${esc(and(r.energy))}` : ''].filter(Boolean).join(' · ');
   const cards = r.cards.length > 5 ? [...r.cards.slice(0, 4), `altre ${r.cards.length - 4}`] : r.cards;
   const rest = [cards.length ? `gioca ${esc(and(cards))}` : '', field].filter(Boolean).join(' · ');
-  return `<div class="recap" role="status"><div class="rc-h"><b><span class="rc-of">Turno di </span>${esc(r.name)}</b>${rest ? '<button type="button" class="btn small rc-all" data-do="recapAll" aria-label="Mostra tutto il riassunto">Tutto</button>' : ''}<button type="button" class="btn small" data-do="replay">Rivedi</button><button type="button" class="btn small rc-x" data-do="recapOff" aria-label="Chiudi il riassunto">✕</button></div>
-    <p>${head.length ? head.join('<br>') : 'Non attacca'}${more.length ? `<br>${more.join(' · ')}` : ''}</p>${r.notes.map(l => `<p class="rc-n">${esc(say(l))}</p>`).join('')}
+  // nothing happened to you: one line, the table stays in sight (“Tutto” opens the rest)
+  const quiet = !head.length && !more.length && !r.notes.length;
+  return `<div class="recap${quiet ? ' quiet' : ''}" role="status"><div class="rc-h"><b>${quiet ? `<span class="rc-lg">${esc(r.name)} non attacca</span><span class="rc-sm">Non attacca</span>` : `<span class="rc-of">Turno di </span>${esc(r.name)}`}</b>${rest ? '<button type="button" class="btn small rc-all" data-do="recapAll" aria-label="Mostra tutto il riassunto">Tutto</button>' : ''}<button type="button" class="btn small" data-do="replay">Rivedi</button><button type="button" class="btn small rc-x" data-do="recapOff" aria-label="Chiudi il riassunto">✕</button></div>
+    ${quiet ? '' : `<p>${head.length ? head.join('<br>') : 'Non attacca'}${more.length ? `<br>${more.join(' · ')}` : ''}</p>`}${r.notes.map(l => `<p class="rc-n">${esc(say(l))}</p>`).join('')}
     ${rest ? `<p class="rc-rest">${rest.charAt(0).toUpperCase() + rest.slice(1)}</p>` : ''}</div>`;
 }
 // the first touch outside closes it (and does what it would do anyway)
@@ -1668,7 +1671,7 @@ document.addEventListener('click', e => {
   if (k === 'logTxt') return saveFile(new Blob([logText()], { type: 'text/plain;charset=utf-8' }), `registro-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.txt`);
   if (k === 'logPrint') return printLog();
   if (k === 'note') { const n = G.nodes[G.cursor], v = prompt('Nota su questa mossa (per esempio: “qui era meglio Boss su Budew”)', n.note || ''); if (v === null) return; G.setNote(G.cursor, v); recordDeckNote(G.cursor, v); save(); return afterLog(); }
-  if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; deckCache = null; return renderStart(); }
+  if (k === 'restart') { if (G && S().phase !== 'over' && !confirm('Iniziare una nuova partita? Quella attuale resta salvata finché non ne inizi un’altra.')) return; closeSheet(); G = null; setTimeout(() => { if (!G) askInstall(); }, 1200); deckCache = null; return renderStart(); }
   if (k === 'export') return saveFile(new Blob([JSON.stringify({ game: G.toJSON(), meta })], { type: 'application/json' }), `partita-${meta.decks.join('-vs-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.json`);
   if (k === 'import') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const sv = JSON.parse(await f.files[0].text()); meta = sv.meta; G = Game.fromJSON(db, sv.game); save(); closeSheet(); render(); toast('Partita aperta'); } catch (err) { toast('Non riesco a leggere questo file', true); } }; f.click(); }
 });
@@ -1715,9 +1718,9 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
 })();
 
 /* ---------- the simulator as an app on the phone ----------
-   The first time it is opened on a phone or tablet, in the browser, it offers to add it to the home screen: it then opens
-   full screen, without the bar of the browser. Asked once per device; never inside an app (the simulator itself or Poke Report). */
-const INSTALL = 'pokesim.installAsked';
+   On a phone or tablet, in the browser, it offers to add it to the home screen: it then opens
+   full screen, without the bar of the browser. Asked once per device, after the first game played to the end; never inside an app (the simulator itself or Poke Report). */
+const INSTALL = 'pokesim.installAsked', PLAYED = 'pokesim.played';
 let installEv = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (ui.sheet === 'install') installSheet(); });
 addEventListener('appinstalled', () => { installEv = null; try { localStorage.setItem(INSTALL, '1'); } catch (e) { } });
@@ -1726,7 +1729,7 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 const standalone = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) || matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || navigator.standalone === true;
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function askInstall() {
-  let asked = false; try { asked = !!localStorage.getItem(INSTALL); } catch (e) { return; }
+  let asked = false; try { asked = !!localStorage.getItem(INSTALL) || !localStorage.getItem(PLAYED); } catch (e) { return; }
   if (asked || standalone() || !matchMedia('(pointer: coarse)').matches || ui.sheet) return;
   try { localStorage.setItem(INSTALL, '1'); } catch (e) { }
   installSheet();
