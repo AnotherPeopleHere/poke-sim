@@ -5,9 +5,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;color:var(--fg
 button,select{font:inherit;color:inherit}
 #scena{position:fixed;inset:0;perspective:1300px;perspective-origin:50% 40%}
 #tavolo{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
-#stadio{position:absolute;left:-20px;top:-20px;width:calc(100% + 40px);height:calc(100% + 40px)}
-#lampi i{position:absolute;width:5px;height:5px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 10px 4px #ffffffb0;opacity:0;animation:lampo 6s infinite}
-@keyframes lampo{0%,3%{opacity:0}1%{opacity:1}}
+#campo{position:absolute;left:-20px;top:-20px;width:calc(100% + 40px);height:calc(100% + 40px)}
+/* what moves in the air; --k (0–1) makes every bit different */
+#aria i{position:absolute;pointer-events:none}
+.flash i{width:5px;height:5px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 10px 4px #ffffffb0;opacity:0;animation:flash 6s calc(var(--k)*-6s) infinite}
+.neve i{width:calc(3px + var(--k)*5px);aspect-ratio:1;border-radius:50%;background:#fff;opacity:.8;animation:cade calc(9s + var(--k)*9s) calc(var(--k)*-40s) linear infinite}
+.foglie i{width:calc(8px + var(--k)*7px);aspect-ratio:1.6;border-radius:90% 0;background:hsl(calc(14 + var(--k)*30) 80% 52%);animation:cade calc(8s + var(--k)*8s) calc(var(--k)*-40s) linear infinite}
+.polline i{width:4px;height:4px;border-radius:50%;background:#fffbd0;box-shadow:0 0 7px 2px #fff8b0a0;animation:vaga calc(7s + var(--k)*7s) calc(var(--k)*-20s) ease-in-out infinite}
+.lucciole i{width:5px;height:5px;border-radius:50%;background:#eaffa0;box-shadow:0 0 13px 5px #c8ff5aa0;animation:vaga calc(5s + var(--k)*6s) calc(var(--k)*-20s) ease-in-out infinite}
+.braci i{width:calc(3px + var(--k)*4px);aspect-ratio:1;border-radius:50%;background:#fff3c4;box-shadow:0 0 9px 3px #ffb060a0;animation:sale calc(5s + var(--k)*6s) calc(var(--k)*-30s) linear infinite}
+@keyframes flash{0%,3%{opacity:0}1%{opacity:1}}
+@keyframes cade{from{translate:0 -60vh;rotate:0deg;opacity:0}12%,85%{opacity:.85}to{translate:calc(-60px + var(--k)*160px) 70vh;rotate:540deg;opacity:0}}
+@keyframes sale{from{translate:0 40vh;opacity:0}20%{opacity:1}to{translate:calc(40px - var(--k)*80px) -60vh;opacity:0}}
+@keyframes vaga{0%,100%{translate:0 0;opacity:0}30%{opacity:.9}50%{translate:calc(-30px + var(--k)*60px) -34px;opacity:.4}75%{opacity:.9}}
 .posto{position:absolute;border:1.5px dashed #ffffff38;border-radius:8px;transform:translate(-50%,-50%)}
 
 /* one element for each card, for the whole game: it moves, it is never drawn again */
@@ -71,7 +81,7 @@ footer{position:fixed;z-index:6;left:0;right:0;bottom:0;padding:22px 12px calc(1
 .tasti button:disabled{opacity:.45;cursor:default}
 .tasti button:not(:disabled):active{transform:scale(.97)}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.scelta .faccia,#lampi i{animation:none}}
+@media (prefers-reduced-motion:reduce){.scelta .faccia,#aria i{animation:none}}
 /* computer: the buttons in the corner, the hand has the whole bottom of the screen */
 @media (min-width:761px){footer{left:auto;right:0;width:min(320px,28vw);padding:14px;background:#0b0e1ad9;border-radius:16px 0 0 0}#riga{font-size:13px;text-align:left}.tasti{flex-wrap:wrap}.tasti .p{flex:1 0 100%;order:-1}.tasti #tutto{flex:1}}
 header .sp{flex:1}
@@ -95,3 +105,5 @@ header .sp{flex:1}
 .bust input{width:52px;height:30px;padding:0;border:0;background:none;cursor:pointer}
 .bust input:disabled{opacity:.3}
 @media (max-width:760px){#aspetto{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}}
+/* a phone on its side: narrow buttons, so they do not cover the deck */
+@media (min-width:761px) and (max-height:520px){footer{width:158px;padding:10px}#riga{font-size:11.5px;line-height:1.3}.tasti{gap:6px}.tasti button{min-height:40px;padding:0 10px;font-size:13px}}
