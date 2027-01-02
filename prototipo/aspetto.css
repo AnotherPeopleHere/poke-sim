@@ -1,0 +1,34 @@
+/* What the graphic table and the menu of the simulator share: the picture of a place with its light, and the back of a sleeve */
+.vista{position:relative;display:block;overflow:hidden;isolation:isolate}
+.vista i{position:absolute;inset:0;background-image:var(--img);background-size:100% 100%}
+.vista i:nth-child(2){display:none}
+.vista i:nth-child(3){background:none}
+.vista[data-ora=alba] i:first-child{filter:brightness(.9) saturate(.92) sepia(.14)}
+.vista[data-ora=alba] i:nth-child(3){background:linear-gradient(180deg,#ff9a6b 0,#ffb48c 34%,#c98bc4 72%,#6f6fc8 100%);mix-blend-mode:soft-light;opacity:.95}
+.vista[data-ora=notte] i:first-child{filter:brightness(var(--buio)) saturate(.72)}
+.vista[data-ora=notte] i:nth-child(3){background:radial-gradient(70% 62% at 50% 48%,#c3d0ff,#7385d8 62%,#4453a6);mix-blend-mode:multiply;opacity:.85}
+/* at night what shines by itself is drawn once more, only its brightest parts, over the dark */
+.vista.luci[data-ora=notte] i:nth-child(2){display:block;z-index:1;filter:contrast(1.7) brightness(.62);mix-blend-mode:screen}
+.bustina{position:relative;display:block;border-radius:5%/3.6%;overflow:hidden}
+.bustina::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,#ffffff2e,#ffffff0a 32%,#fff0 50%,#0002);box-shadow:inset 0 0 0 1px #ffffff3d,inset 0 0 0 3px #00000026}
+
+/* the sheet in the menu of the simulator (its colours come from ui/style.css) */
+.asp h3{font:800 14px var(--display);margin:16px 0 8px}
+.asp .vista.grande{aspect-ratio:16/9;border-radius:14px}
+.asp-campi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.asp-campi button{border:0;background:none;padding:0;text-align:center;font-size:12px;font-weight:600;line-height:1.25}
+.asp-campi .vista{aspect-ratio:16/9;border-radius:9px;margin-bottom:5px}
+.asp-campi [aria-pressed=true] .vista{outline:3px solid var(--accent);outline-offset:2px}
+.asp-riga{display:flex;flex-wrap:wrap;gap:6px}
+.asp-riga .btn{min-height:38px}
+.asp-riga.larga .btn{flex:1}
+.asp-riga [aria-pressed=true]{background:var(--fg);color:var(--panel);border-color:var(--fg)}
+.asp-bust{display:grid;grid-template-columns:92px 1fr;gap:14px;margin-top:10px;align-items:start}
+.asp-bust .bustina{width:92px;height:128px}
+.asp-tinte{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 6px}
+.asp-tinte button{height:34px;border-radius:8px;border:1px solid var(--edge);padding:0}
+.asp-tinte [aria-pressed=true]{outline:3px solid var(--accent);outline-offset:1px}
+.asp label{display:flex;justify-content:space-between;align-items:center;min-height:40px;font-weight:600}
+.asp input{width:56px;height:32px;padding:0;border:0;background:none;cursor:pointer}
+.asp input:disabled{opacity:.3}
+.asp .vai{width:100%;margin-top:14px;text-decoration:none}

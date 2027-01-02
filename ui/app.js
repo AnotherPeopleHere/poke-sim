@@ -1415,9 +1415,12 @@ function settingsSheet() {
   openSheet(`<div class="sh"><b>Impostazioni</b><small>il tema vale anche per Poke Report</small></div>
     <div class="acts">${(ui.mode === 'bot' ? [0] : [0, 1]).map(p => `<button type="button" class="btn full tr-set" data-trainer="${p}"><img src="${trUrl(ui.trainers[p])}" alt=""><span>${p ? 'Allenatore avversario' : 'Il tuo allenatore'}: ${esc(trName(ui.trainers[p]))}</span></button>`).join('')}
     <div class="full theme-row"><span>Tema</span>${themeSeg('wide')}</div>
+    <button type="button" class="btn full" data-do="aspetto">Aspetto: campo e bustine</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button></div>
     <p class="calc">${signedIn() ? 'Le note dei mazzi sono salvate nel tuo account di Poke Report: le ritrovi su ogni dispositivo.' : 'Le note dei mazzi sono su questo dispositivo: <a href="../poke-report/" class="lk">accedi a Poke Report</a> per ritrovarle ovunque.'}</p>`, 'settings');
 }
+// the look of the graphic table (prototipo/): place, time of the day, sleeves. Loaded only when it is asked for
+const aspettoSheet = () => import('./aspetto.js').then(m => m.apri(openSheet)).catch(e => { console.warn('aspetto', e); toast('Non riesco ad aprire l’aspetto: controlla la connessione', true); });
 function menuSheet() {
   if (R.on) return sharedMenu();
   const s = S(), playing = s.phase === 'play';
@@ -1426,8 +1429,9 @@ function menuSheet() {
     <button type="button" class="btn full" data-do="shareSheet">Condividi con il gruppo</button>
     <button type="button" class="btn${playing ? '' : ' full'}" data-do="restart">Nuova partita</button>
     ${playing ? B(isYou(s.players[s.current].name) ? 'Arrenditi' : `Si arrende: ${esc(s.players[s.current].name)}`, { type: 'concede', player: s.current }, 'bad') : ''}</div>
-    ${moreBox('menu', 'Altro', 'moneta, salva, esporta, tema, segnala', `<div class="acts">
+    ${moreBox('menu', 'Altro', 'moneta, aspetto, salva, esporta, tema, segnala', `<div class="acts">
     ${B('Lancia una moneta', { type: 'coin' }, 'full')}
+    <button type="button" class="btn full" data-do="aspetto">Aspetto: campo e bustine</button>
     <button type="button" class="btn" data-do="export">Salva la partita</button><button type="button" class="btn" data-do="import">Apri una partita</button>
     <button type="button" class="btn full" data-do="logExport">Esporta il registro (testo, PDF)</button>
     <button type="button" class="btn full" data-do="bug">Segnala un problema</button>
@@ -1654,6 +1658,7 @@ document.addEventListener('click', e => {
   if (k === 'deckNotes') return deckNotesSheet(d.dataset.deck);
   if (k === 'dnDel') { if (!confirm('Eliminare questa nota?')) return; removeDeckNote(d.dataset.deck, d.dataset.id); return deckNotesSheet(d.dataset.deck); }
   if (k === 'settings') return settingsSheet();
+  if (k === 'aspetto') return aspettoSheet();
   if (k === 'theme') { themeSet(d.dataset.theme); return ui.sheet === 'settings' ? settingsSheet() : G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
   if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();
@@ -1713,6 +1718,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
   const sid = new URLSearchParams(location.search).get('partita');
   if (sid) await openShared(sid);
   render();
+  if (location.hash === '#aspetto') { history.replaceState(null, '', location.pathname + location.search); return aspettoSheet(); }   // from the graphic table
   if (G && S().pending && S().pending.type === 'choice') choiceSheet();   // a game saved in the middle of an effect: go on with its choice
   else setTimeout(askInstall, 1200);
 })();
