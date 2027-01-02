@@ -24,6 +24,7 @@ export function differenze(prima, dopo) {
   for (const [key, x] of A) {
     const y = B.get(key);
     if (y) { const n = y.slot.damage - x.slot.damage; if (n) danni.push({ key, n }); continue; }
+    if (prima.effect?.kind === 'rule') continue;   // discarded because Area Zero Underdepths ended: cards that move, not a Knock Out
     if (a.get(key)?.z !== 'discard') continue;   // back to the hand or the deck: not a Knock Out
     const carte = [...x.slot.cards, ...x.slot.energy, ...x.slot.tools]; carte.forEach(i => viste.add(i)); ko.push({ key, p: x.p, carte });
   }

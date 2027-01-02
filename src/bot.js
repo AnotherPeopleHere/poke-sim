@@ -287,6 +287,15 @@ function choose(s, db, p, mem) {
       return pv * 60 + (growing(s, db, p, sl) ? 80 : 0) + (r.includes('active') ? 40 : 0) - hp / 10; };
     for (const r of [...q.options].sort((a, b) => sc(b) - sc(a))) { const x = tryPicks([r]); if (x) return x; }
   }
+  // Area Zero Underdepths ended: the Benched Pokémon it can do without (worth little, damaged, giving more prizes; a second
+  // copy of something already in play before a single one)
+  if (q.kind === 'slots' && s.effect && s.effect.kind === 'rule') {
+    const left0 = [...q.options], out = [], name = r => top(s, db, slotOf(s, r)).name, line = r => potential(s, db, p, top(s, db, slotOf(s, r)));
+    const keep = r => { const sl = slotOf(s, r), t = top(s, db, sl), copies = left0.filter(x => name(x) === t.name).length;
+      return line(r) + sl.energy.length * 40 + (t.abilities.some(a => !(ABILITIES[`${t.name}|${a.name}`] || {}).trigger) ? 30 : 0) - sl.damage / 3 - (prizeValue(t) - 1) * 15 - (copies - 1) * 12; };
+    while (out.length < q.min) { const r = left0.sort((a, b) => keep(a) - keep(b))[0]; out.push(r); left0.splice(left0.indexOf(r), 1); }
+    return tryPicks(out);
+  }
   if (q.kind === 'slots') {
     const opp = q.owner !== p;
     const ranked = opp ? rankOpp(s, db, p, q.options, mem) : rankOwn(s, db, p, q.options, q.prompt, mem);

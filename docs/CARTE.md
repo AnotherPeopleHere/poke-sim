@@ -385,7 +385,7 @@ Sempre attivi finché sono assegnati: PS, danni, costi di ritirata e di attacco,
 
 Quelli sempre attivi cambiano le regole finché sono in gioco:
 
-- **Area Zero Underdepths**: 8 posti in panchina con un Pokémon Tera
+- **Area Zero Underdepths**: 8 posti in panchina con un Pokémon Tera; quando lascia il gioco, o non c'è più un Pokémon Tera, si scarta dalla panchina fino a 5 (prima chi l'aveva giocato)
 - **Battle Cage**: niente segnalini sulla panchina da effetti avversari
 - **Festival Grounds**: niente condizioni speciali sui Pokémon con Energie
 - **Forest of Vitality**: i Pokémon Erba si evolvono subito

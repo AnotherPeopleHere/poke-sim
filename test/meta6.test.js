@@ -80,3 +80,22 @@ test('Mega Rayquaza Cap, Delta Gift: un’Energia base dal mazzo per ogni Pokém
   assert.equal(t.pending, null); assert.equal(t.players[0].active.energy.length, 1); assert.equal(t.players[0].bench[0].energy.length, 1);
   s.stadium = { card: make(s, 'Jamming Tower'), owner: 0 }; assert.ok(!attacksOf(s, db, P.active).some(a => a.name === 'Delta Gift'));
 });
+test('Area Zero Underdepths: quando finisce, ognuno scarta fino a 5; prima chi l’aveva giocato', () => {
+  const s = at(), full = (p, n) => { while (s.players[p].bench.length < n) { const i = make(s, 'Budew'); s.players[p].bench.push({ cards: [i], energy: [make(s, 'Fire Energy')], tools: [], damage: 0, cond: { rot: '' }, playedTurn: 1, evolvedTurn: 0, fx: {}, ab: {} }); } };
+  s.stadium = { card: make(s, 'Area Zero Underdepths'), owner: 1 }; s.players.forEach(P => become(s, P.active, 'Teal Mask Ogerpon ex')); full(0, 6); full(1, 8);
+  const cage = make(s, 'Battle Cage'); s.players[0].hand.push(cage);
+  let t = A(s, { type: 'playTrainer', card: cage }).state;
+  assert.equal(t.pending.player, 1); assert.equal(t.pending.min, 3); fails(t, { type: 'endTurn' }); fails(t, { type: 'choose', picks: ['1:bench:0'] });
+  const keep = t.players[1].bench.filter((_, i) => ![0, 3, 7].includes(i)).map(b => b.cards[0]), prizes = t.players[0].prizes.length, d = t.players[1].discard.length;
+  t = choose(t, ['1:bench:0', '1:bench:3', '1:bench:7']);
+  assert.deepEqual(t.players[1].bench.map(b => b.cards[0]), keep); assert.equal(t.players[0].prizes.length, prizes); assert.ok(t.players[1].discard.length >= d + 5);
+  assert.equal(t.pending.player, 0); t = choose(t, ['0:bench:5']); assert.equal(t.pending, null); assert.equal(t.players[0].bench.length, 5); assert.equal(t.current, 0); end(t);
+});
+test('Area Zero Underdepths: l’ultimo Tera va KO da attivo, prima si scarta fino a 5, poi si sceglie il nuovo attivo', () => {
+  const s = at(); big(s); s.stadium = { card: make(s, 'Area Zero Underdepths'), owner: 0 }; become(s, s.players[1].active, 'Teal Mask Ogerpon ex');
+  while (s.players[1].bench.length < 7) s.players[1].bench.push({ ...structuredClone(s.players[1].bench[0]), cards: [make(s, 'Budew')] });
+  let t = atk(s, 'Rampaging Thunder'); assert.equal(t.pending.type, 'choice'); assert.equal(t.pending.min, 2);
+  t = choose(t, ['1:bench:5', '1:bench:6']); assert.deepEqual(t.pending, { type: 'promote', players: [1] }); assert.equal(t.players[1].bench.length, 5);
+  // with another Tera Pokémon on the Bench the 8 places stay
+  become(s, s.players[1].bench[0], 'Teal Mask Ogerpon ex'); assert.equal(atk(s, 'Rampaging Thunder').pending.type, 'promote');
+});

@@ -401,9 +401,31 @@ function checkKOs(s, db, log) {
     const k = s.koFx.shift();
     if (s.players[k.player].deck.length) { log.push(`${whoName(s, k.player)}: ${k.name.split('|')[1]} di ${k.name.split('|')[0]}`); s.effect = { kind: 'ability', ...k, ref: null, i: 0, vars: {} }; s.pending = null; return runEffect(s, db, log); }
   }
+  // the last Tera Pokémon Knocked Out under Area Zero Underdepths: first the Bench goes down to 5, then the new Active is
+  // chosen (Stellar Crown FAQ)
+  if (trimBench(s, db, log)) return;
   // a Knocked Out Active Pokémon must be replaced from the Bench
   const need = [0, 1].filter(p => !s.players[p].active);
   s.pending = need.length ? { type: 'promote', players: need } : null;
+}
+
+/* ---------- Area Zero Underdepths ends: back to a Bench of 5 ---------- */
+// when it leaves play, or for a player with no Tera Pokémon left: that player chooses which Benched Pokémon to discard
+// (they are not Knocked Out: no prizes). If both have to, the player who played the Stadium goes first
+const RULES = { 'Area Zero Underdepths': { steps: [
+  { id: 'out', ask: (s, db, e) => { const P = s.players[e.player], n = P.bench.length - benchMax(s, db, e.player);
+    return n > 0 ? { kind: 'slots', player: e.player, owner: e.player, options: P.bench.map((_, i) => `${e.player}:bench:${i}`), min: n, max: n,
+      prompt: `La panchina torna a 5 posti: ${n === 1 ? 'quale' : `quali ${n}`} Pokémon scarti?` } : null; } },
+  { do: (s, db, e, X, log) => { const P = s.players[e.player], out = (e.vars.out || []).map(r => slotAt(s, r).slot); if (!out.length) return;
+    for (const sl of out) { P.bench.splice(P.bench.indexOf(sl), 1); P.discard.push(...sl.cards, ...sl.energy, ...sl.tools); }
+    log.push(`${P.name} scarta dalla panchina ${out.map(sl => slotTop(s, db, sl).name).join(', ')}`); } }] } };
+function trimBench(s, db, log) {
+  if (s.phase !== 'play' || s.effect) return false;
+  const first = s.areaZero ? s.areaZero.owner : s.current, p = [first, other(first)].find(q => s.players[q].bench.length > benchMax(s, db, q));
+  if (p == null) { delete s.areaZero; return false; }
+  s.pending = null;
+  s.effect = { kind: 'rule', name: 'Area Zero Underdepths', player: p, card: s.areaZero ? s.areaZero.card : s.players[p].bench[0].cards[0], i: 0, vars: {} };
+  runEffect(s, db, log); return true;
 }
 
 /* ---------- special conditions: the checkup between turns ---------- */
@@ -639,7 +661,7 @@ export const X = {
   evolveChecks: (s, p, sl, what, into, db) => evolveChecks(s, p, sl, what, into, db),
 };
 const flagsOf = fx => fx ? { ignoreEffects: fx.ignoreEffects, noWR: fx.noWR, noWeak: fx.noWeak, noRes: fx.noRes } : {};
-const stepsOf = e => (e.kind === 'ability' ? ABILITIES : e.kind === 'attack' ? ATTACKS : e.kind === 'stadium' ? STADIUM_USES : e.kind === 'attach' ? ON_ATTACH : e.kind === 'tool' ? TOOL_USES : EFFECTS)[e.name].steps;
+const stepsOf = e => (e.kind === 'rule' ? RULES : e.kind === 'ability' ? ABILITIES : e.kind === 'attack' ? ATTACKS : e.kind === 'stadium' ? STADIUM_USES : e.kind === 'attach' ? ON_ATTACH : e.kind === 'tool' ? TOOL_USES : EFFECTS)[e.name].steps;
 // a step may hand over to another effect (an attack that uses another Pokémon's attack): then go on with that one
 function runEffect(s, db, log) {
   for (;;) {
@@ -925,6 +947,9 @@ export const ACTIONS = Object.keys(H);
 export function apply(state, action, db) {
   const h = H[action && action.type]; if (!h) no(`Azione sconosciuta: ${action && action.type}`);
   const s = clone(state), log = [];
+  // the Stadium that allows more than 5 Benched Pokémon: who played it, for when it ends
+  if (stadiumName(s, db) === 'Area Zero Underdepths' && s.players.some(P => P.bench.length > BENCH)) s.areaZero = { owner: s.stadium.owner, card: s.stadium.card };
   h(s, db, action, log);
+  if (s.areaZero && !s.pending) trimBench(s, db, log);   // another Stadium played, a Tera Pokémon back in the hand…
   return { state: s, log };
 }
