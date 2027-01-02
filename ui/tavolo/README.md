@@ -11,8 +11,10 @@ passano quindi dallo stesso codice.
   e i pulsanti sopra le carte (`sopra`, `specchia`). Il simulatore usa `disegna`, `fermo`, `vesti`, `misura`, `via`.
 - `differenze.js`: che cosa è cambiato fra due stati (danni, KO, Premi, spostamenti). Puro, con i suoi test.
 - `ventaglio.js`: le carte in mano su un arco di cerchio. Puro.
-- `musica.js`: i brani, originali e suonati dal browser nota per nota, e quale tocca (`umore`): cambia quando a qualcuno mancano
-  2 Premi o meno. Si spegne da “Aspetto” o dal menù della partita.
+- `brani.js`: i brani, originali, scritti a sezioni (accordi, canti, disegni, ritmo), e come si leggono. Puro: qui si cambia la musica.
+- `strumenti.js`: il campionatore in stile 16 bit (32 kHz, eco). Le registrazioni degli strumenti sono calcolate dal browser, senza file.
+- `musica.js`: quale brano tocca (`umore`: cambia quando a qualcuno mancano 2 Premi o meno) e il passaggio da uno all'altro, a tempo.
+  Si spegne da “Aspetto” o dal menù della partita.
 - `effetti.js`: scintille, scoppi e raggi su un canvas.
 - `aspetto.js`, `aspetto.css`: campi, ore, bustine, velocità e le scelte salvate (`pokesim.prototipo`).
 - `campi/`: le immagini dei campi, con le anteprime in `campi/mini/`.
