@@ -46,14 +46,15 @@ export const STRUMENTI = {
   coro: { v: .30, pan: 0, eco: .5, tiene: true, coda: .25, corta: 1, fa: f => inviluppo(formanti(onda(f, 1.5, { scordate: [-9, -2, 7], vib: .004, vibDa: 0, soffio: .02 }), [[Math.max(680, f), 1], [1120, .6], [2600, .22]]), .09) },
   marimba: { v: .42, pan: .35, eco: .35, coda: .2, suona: true, fa: f => inviluppo(parziali(f, .6, [[1, 1, .18], [3.93, .28, .05], [9.2, .1, .02]]), .001) },
   campanelli: { v: .25, pan: .45, eco: .55, coda: .4, suona: true, fa: f => inviluppo(parziali(f, 1.3, [[1, 1, .5], [2.76, .35, .2], [5.4, .16, .08]]), .001) },
-  campana: { v: .26, pan: .3, eco: .5, coda: .2, suona: true, fa: f => inviluppo(parziali(f, .9, [[.5, .35, .4], [1, 1, .3], [1.19, .35, .25], [2.1, .3, .15], [3.1, .15, .08]]), .001) },
   piano: { v: .40, pan: -.05, eco: .4, coda: .35, corta: 1.6, fa: f => inviluppo(parziali(f, 2.6, Array.from({ length: 12 }, (_, i) => { const k = i + 1; return [k * Math.sqrt(1 + .0004 * k * k), (k === 7 ? .1 : 1) / k ** 1.25, 1.5 / (1 + .35 * i)]; })), .002) },
   basso: { v: .40, pan: 0, eco: 0, coda: .04, corta: .92, fa: f => inviluppo(somma(onda(f, 1.3, { scordate: [0, 5], taglio: s => 260 + f * 14 * Math.exp(-s / .07) + f * 2, q: .55 }), per(parziali(f, 1.3, [[1, 1, 1]]), .5)), .003, .8) },
   timpano: { v: .46, pan: -.1, eco: .35, coda: .4, suona: true, fa: f => inviluppo(somma(parziali(f, 1.1, [[1, 1, .4], [1.5, .5, .25], [1.99, .35, .2], [2.44, .2, .12]]), per(soffiata(.05, .01, .2), .3)), .002) },
   // an electric guitar with its fifth, driven until it growls; the same alone, for a melody; the whole orchestra on one blow
   chitarra: { v: .30, pan: -.42, eco: .08, tiene: true, coda: .05, corta: .9, fa: f => spinta(somma(onda(f, 1.5, { scordate: [-6, 5] }), per(onda(f * 1.4983, 1.5, { scordate: [-5, 7] }), .8)), 5, f, 3400) },
   solista: { v: .34, pan: .12, eco: .45, tiene: true, coda: .1, corta: .97, fa: f => spinta(onda(f, 1.5, { scordate: [-4, 4], vib: .007, vibDa: .2, vibHz: 5.8 }), 3.5, f, 4200) },
-  botta: { v: .50, pan: 0, eco: .4, coda: .3, suona: true, fa: f => inviluppo(somma(...[.5, 1, 1.4983, 2].map(k => onda(f * k, .7, { scordate: [-9, 8], taglio: s => 700 + 5200 * Math.exp(-s / .1) })), per(soffiata(.06, .02, .3), .6)), .002, .17) },
+  botta: { v: .72, pan: 0, eco: .4, coda: .3, suona: true, fa: f => inviluppo(somma(...[.5, 1, 1.4983, 2].map(k => onda(f * k, .7, { scordate: [-9, 8], taglio: s => 700 + 5200 * Math.exp(-s / .1) })), per(soffiata(.06, .02, .3), .6)), .002, .17) },
+  // the beep of an alarm: a narrow pulse, cut off at once
+  allarme: { v: .36, pan: .06, eco: .3, coda: .02, suona: true, fa: f => inviluppo(onda(f, .13, { forza: k => Math.sin(Math.PI * k * .22) / k }), .002, .12) },
   cassa: { v: .55, pan: 0, eco: 0, tamburo: true, fa: () => somma(pelle(190, 48, .11, .35), per(soffiata(.02, .004, .5), .25)) },
   rullante: { v: .62, pan: .05, eco: .2, tamburo: true, fa: () => somma(per(pelle(300, 185, .06, .2), .7), per(soffiata(.3, .075, .25), .75)) },
   tom: { v: .5, pan: -.25, eco: .2, tamburo: true, fa: () => pelle(210, 105, .15, .5) },

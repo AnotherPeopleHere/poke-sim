@@ -86,7 +86,7 @@ test('tavolo grafico: ogni brano ha le battute intere, e le note lunghe del cant
     for (const z of b.sezioni) { const A = z.accordi.split(' ').map(x => x.split(',').map(accordo));
       for (const [voce, riga, , sposta = 0] of z.canti) {
         const battute = riga.split('|').map(x => x.trim().split(/\s+/).reduce((n, y) => n + parseInt(y.split(':')[1]), 0)); assert.deepEqual(battute, A.map(() => 16), `${k} ${voce}`);
-        if (voce !== 'campana') for (const n of leggiRiga(riga)) if (n.lunga >= 4) { const B = A[Math.floor(n.passo / 16)], a = B[Math.floor(n.passo % 16 * B.length / 16)]; assert.ok(a.note.includes((n.alta + sposta) % 12), `${k} ${voce} battuta ${Math.floor(n.passo / 16) + 1}: ${n.alta}`); }
+        for (const n of leggiRiga(riga)) if (n.lunga >= 4) { const B = A[Math.floor(n.passo / 16)], a = B[Math.floor(n.passo % 16 * B.length / 16)]; assert.ok(a.note.includes((n.alta + sposta) % 12), `${k} ${voce} battuta ${Math.floor(n.passo / 16) + 1}: ${n.alta}`); }
       }
       for (const [voce, d] of z.disegni || []) { assert.equal(d.length, 16, k); assert.ok(STRUMENTI[voce], voce); }
       for (const R of [].concat(z.ritmo, z.fine)) for (const d of Object.values(R || {})) assert.ok(!d || d.length === 16, k); }

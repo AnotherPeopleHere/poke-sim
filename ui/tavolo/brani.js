@@ -29,9 +29,9 @@ const LIRICO_1 = 'D5:6 B4:2 G4:4 B4:2 D5:2 | ~A5:6 F#5:2 D5:8 | G5:6 E5:2 B4:4 E
 const SLANCIO = 'D5:3! D5:1 A4:2 D5:2 ~F#5:4 E5:2 D5:2 | E5:6 C#5:2 A4:4 C#5:2 E5:2 | F#5:3! F#5:1 D5:2 F#5:2 ~B5:4 A5:2 F#5:2 | G5:4 B5:4 ~D6:6 C#6:1 B5:1 | A5:6! F#5:2 D5:4 F#5:2 A5:2 | B5:4! A5:2 G5:2 D5:4 G5:2 B5:2 | G5:4 F#5:2 E5:2 B4:4 E5:2 G5:2 | ~A5:6 G5:2 E5:4 C#5:4';
 const EROICO = '~B5:6 A5:1 G5:1 D5:4 G5:4 | ~C#6:6 B5:1 A5:1 E5:4 A5:4 | A5:4 C#6:4! F#5:4 A5:4 | ~D6:6 C#6:2 B5:8 | B5:3! D6:1 B5:2 G5:2 B5:4 D6:4! | C#6:3! E6:1 C#6:2 A5:2 C#6:4 E6:4! | ~D6:6 F6:2 D6:4 Bb5:4 | ~E6:6 D6:2 C6:4 E6:4!';
 const MARCIA = 'A5:3! G5:1 F5:4 C5:4 F5:4 | A5:3! G5:1 F5:4 D5:8 | F5:3 G5:1 ~Bb5:4 D6:4! Bb5:4 | C6:4 G5:4 ~E5:8 | A5:3! G5:1 A5:4 C6:4! A5:4 | Bb5:4 F5:4 D5:4 F5:4 | G5:4 Bb5:4! E5:4 G5:4 | ~F5:12 r:4';
-const MINACCIA = 'C5:6 D5:2 Eb5:6 D5:2 | C5:4 G4:4 C5:4 Eb5:4 | Eb5:6 D5:2 C5:4 Eb5:4 | D5:8 B4:4 G4:4 | G5:6 F5:2 Eb5:6 D5:2 | F5:6 Eb5:2 Db5:4 Ab4:4 | F5:4 Ab5:4 C6:6 Bb5:2 | B5:8 G5:4 D5:4';
-const FUGA = 'C6:3 Ab5:1 Eb5:4 Ab5:4 C6:4 | D6:3 Bb5:1 F5:4 Bb5:4 D6:4 | Eb6:6 D6:2 C6:4 G5:4 | C6:4 G5:4 Eb5:4 C5:4 | Ab5:6 G5:2 F5:4 Ab5:4 | F5:4 Ab5:4 D6:6 C6:2 | B5:6 C6:1 B5:1 G5:4 D5:4 | G5:2 r:2 G5:2 r:2 B5:2 r:2 D6:4';
-const ALLARME = 'Ab5:2 G5:2 Ab5:2 G5:2 Ab5:2 G5:2 Ab5:2 G5:2', ripeti = (x, n) => Array(n).fill(x).join(' | ');
+// the alarm of “pericolo”: two beeps and two a step away, without rest, climbing with the chords
+const ALLARME = (...coppie) => coppie.map(x => { const [a, b] = x.split(' '), due = n => `${n}:1! r:1 ${n}:1 r:1`; return `${due(a)} ${due(b)} ${due(a)} ${due(b)}`; }).join(' | ');
+const FUGA = '~C6:6! Bb5:2 Ab5:4 Eb5:4 | ~D6:6! C6:2 Bb5:4 F5:4 | ~D6:4! F6:4! D6:4 B5:4 | ~Eb6:8! D6:2 C6:2 G5:4 | F6:4! Db6:4 Ab5:4 F5:4 | ~Ab5:4 Db6:4 ~F6:8! | F#6:4! D6:4 A5:4 C6:4 | ~G6:6! F6:2 D6:2 B5:2 G5:4';
 
 export const BRANI = {
   // a duel still open: a guitar riff, brass and an electric guitar on the theme, a quiet middle that grows again
@@ -62,14 +62,21 @@ export const BRANI = {
     { accordi: 'G A F#m Bm G A Bb C', forza: [1.1, 1.22], taglio: 14, canti: [['archi', EROICO, 1.05], ['solista', EROICO, .6], ['ottoni', EROICO, 1, -12]],
       disegni: [['basso', '1.11.11.1.11.18.', 'E2', 1], ['chitarra', '1--1--1-1--1--1-', 'E2', .6], ['arpa', '0123456543210123', 'D4', .6], ['campanelli', '5.....3.....4...', 'A4', .6]], tappeto: ['coro', 'A3', .6], ritmo: CORSA, fine: RULLATA },
   ] },
-  // one step from losing: a minor key, hammered strings, a choir, a bell that does not stop
-  pericolo: { bpm: 162, daCapo: 2, sezioni: [
-    { accordi: 'Cm Db', canti: [['campana', ripeti(ALLARME, 2), .8], ['corno', 'C4+G4:12 r:4 | Db4+Ab4:12 r:4', 1]],
-      disegni: [['spiccato', '0010201000102010', 'C4', 1], ['timpano', '1..1..1.1..1..1.', 'C2', 1]], ritmo: [{ crash: 'X...............', cassa: 'X..X..X.X..X..X.' }], fine: RULLATA },
-    { accordi: 'Cm Cm Ab G Cm Db Fm G', canti: [['ottoni', MINACCIA, 1], ['coro', MINACCIA, .55], ['campana', ripeti(ALLARME, 2) + ' | r:16 | r:16 | ' + ALLARME + ' | r:16 | r:16 | r:16', .45]],
-      disegni: [['basso', '1.11..1.1.11..8.', 'C2', 1], ['spiccato', '0010201000102010', 'C4', .8], ['timpano', '1.......1.....1.', 'C2', .8]], tappeto: ['archi', 'G3', .45], ritmo: ROCK, fine: RULLATA },
-    { accordi: 'Ab Bb Cm Cm Fm Ddim G G7', canti: [['archi', FUGA, 1.1], ['ottoni', FUGA, .85, -12], ['corno', 'Ab3:8 C4:8 | Bb3:8 D4:8 | C4:8 Eb4:8 | G4:8 Eb4:8 | F4:8 C4:8 | D4:8 F4:8 | D4:8 B3:8 | G3:16', .8]],
-      disegni: [['basso', '11.11.1.11.11.8.', 'C2', 1], ['spiccato', '0121012101210121', 'C4', .75], ['timpano', '1..1..1.1..1..1.', 'C2', .7]], tappeto: ['coro', 'G3', .6], ritmo: CORSA, fine: RULLATA },
+  // one step from losing: an alarm that never stops, a nervous bass, blows of the orchestra, and everything climbs by semitones
+  pericolo: { bpm: 174, daCapo: 2, sezioni: [
+    { accordi: 'Cm Db/C', forza: [.9, 1.15], taglio: 14, canti: [['allarme', ALLARME('C6 B5', 'Db6 C6'), 1.1], ['botta', 'C4:2! r:10 C4:2! r:2 | Db4:2! r:4 Db4:2! r:4 Db4:2! r:2', 1]],
+      disegni: [['basso', '1.11.8.1.11.8.58', 'C2', 1], ['timpano', '1..1..1.1..1.111', 'C2', 1]], ritmo: [{ crash: 'X...............', cassa: 'X..X..X.X..X..X.' }], fine: SALITA },
+    { accordi: 'Cm Db/C Cm Ddim Cm Db/C Fm G7', forza: [1, 1.15], taglio: 13, canti: [['allarme', ALLARME('C6 B5', 'Db6 C6', 'C6 B5', 'D6 Db6', 'C6 B5', 'Db6 C6', 'F6 E6', 'D6 Eb6'), .9],
+      ['ottoni', 'C5+Eb5:2! r:1 C5+Eb5:1 r:2 G4+C5:2 r:2 C5+Eb5:2! D5:2 Eb5:2 | Db5+F5:2! r:1 Db5+F5:1 r:2 Db5:2 r:2 F5:2! Eb5:2 Db5:2 | Eb5+G5:2! r:1 Eb5+G5:1 r:2 Eb5:2 r:2 G5:2! F5:2 Eb5:2 | ~Ab5:6! F5:2 D5:4 B4:2 D5:2 | ~G5:3! Ab5:1 G5:2 Eb5:2 C5:4 Eb5:2 G5:2 | ~Ab5:6! F5:2 Db5:4 F5:2 Ab5:2 | C6:3! Bb5:1 Ab5:2 F5:2 ~C6:4! Ab5:2 F5:2 | B5:2! r:2 B5:2! r:2 D6:2! B5:2 G5:4', 1.05],
+      ['botta', 'C4:2! r:14 | r:12 Db4:2! r:2 | C4:2! r:14 | D4:2! r:6 D4:2! r:6 | C4:2! r:14 | r:12 Db4:2! r:2 | F4:2! r:14 | G3:2! r:2 G3:2! r:2 G3:2! r:6', .8]],
+      disegni: [['basso', '1.11.8.1.11.8.58', 'C2', 1], ['chitarra', '1..1..1...1.1...', 'E2', .7], ['spiccato', '0010201000102010', 'C4', .6]], ritmo: ROCK, fine: RULLATA },
+    { accordi: 'Ab Bb Bdim Cm Db Db D7 G7', forza: [1.05, 1.25], taglio: 14, canti: [['archi', FUGA, 1.15], ['solista', FUGA, .72, -12], ['allarme', ALLARME('Eb6 D6', 'F6 E6', 'F6 Gb6', 'G6 Gb6', 'Ab6 G6', 'Ab6 G6', 'A6 Ab6', 'B6 Bb6'), .55],
+      ['corno', 'Ab3:8 C4:8 | Bb3:8 D4:8 | B3:8 D4:8 | C4:8 Eb4:8 | Db4:8 F4:8 | Ab4:8 F4:8 | D4:8 F#4:8 | D4:8 B3:8', .9]],
+      disegni: [['basso', '11.11.8.11.11.8.', 'C2', 1], ['chitarra', '1--1--1-1--1--1-', 'E2', .75], ['timpano', '1..1..1.1..1..1.', 'C2', .7]], tappeto: ['coro', 'G3', .7], ritmo: CORSA, fine: RULLATA },
+    // everything stops: the alarm and a heartbeat
+    { accordi: 'Cm Cm', forza: [.75, .85], canti: [['allarme', ALLARME('C6 B5', 'C6 B5'), 1.1], ['botta', 'C4:2! r:14 | r:16', 1.1], ['corno', 'C4+Eb4:16 | C4+Eb4:16', .7]], disegni: [['timpano', '1..1....1..1....', 'C2', 1.1]], tappeto: ['coro', 'C3', .6] },
+    { accordi: 'Ddim G7', forza: [.85, 1.25], taglio: 13, canti: [['allarme', ALLARME('D6 Db6', 'F6 E6'), 1], ['archi', '~D5:4 ~F5:4 ~Ab5:4 ~D6:4! | ~G5:4 ~B5:4 ~D6:4! ~F6:4!', 1.2], ['ottoni', 'D4+F4:8 F4+Ab4:8 | G4+B4:8 B4+D5:8!', 1]],
+      disegni: [['timpano', '1.1.1.1.11111111', 'C2', 1], ['basso', '1.1.1.1.11111111', 'C2', 1]], ritmo: [{ cassa: 'X...x...X...x...', rullante: 'o.o.o.o.oooooooo' }], fine: SALITA },
   ] },
   // won: a fanfare, then a march, first light and then with the whole band
   vittoria: { bpm: 138, daCapo: 4, sezioni: [
