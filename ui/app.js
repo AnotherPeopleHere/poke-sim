@@ -12,7 +12,7 @@ import { AUTOMATIC, STADIUM_USES } from '../src/effects.js';
 import { ABILITIES, ATTACKS } from '../src/pokemon.js';
 import { botMove, botNeeds, BOT_LEVELS } from '../src/bot.js';
 import { planFor } from '../src/plans/index.js';
-import { leggi, stile } from './tavolo/aspetto.js';
+import { leggi, salva, stile } from './tavolo/aspetto.js';
 import { turnRecap } from '../src/recap.js';
 import { say, one, nCards, pileOf, winText, reasonText, isYou, choiceLine } from '../src/words.js';
 import { initDeckNotes, onNotes, notesOf, countOf, setDeckNote, removeDeckNote, signedIn } from './decknotes.js';
@@ -1448,6 +1448,7 @@ function menuSheet() {
   openSheet(`<div class="sh"><b>Partita</b></div><div class="acts">
     <button type="button" class="btn full" data-do="deckNotes" data-deck="${esc(meta.decks[meta.bot === 0 ? 1 : 0] || '')}">✎ Note dei mazzi</button>
     <button type="button" class="btn full" data-do="shareSheet">Condividi con il gruppo</button>
+    ${tav ? `<button type="button" class="btn full" data-do="musica">Musica: ${leggi().musica === 'spenta' ? 'spenta' : 'accesa'}</button>` : ''}
     <button type="button" class="btn${playing ? '' : ' full'}" data-do="restart">Nuova partita</button>
     ${playing ? B(isYou(s.players[s.current].name) ? 'Arrenditi' : `Si arrende: ${esc(s.players[s.current].name)}`, { type: 'concede', player: s.current }, 'bad') : ''}</div>
     ${moreBox('menu', 'Altro', 'moneta, aspetto, salva, esporta, tema, segnala', `<div class="acts">
@@ -1680,6 +1681,7 @@ document.addEventListener('click', e => {
   if (k === 'dnDel') { if (!confirm('Eliminare questa nota?')) return; removeDeckNote(d.dataset.deck, d.dataset.id); return deckNotesSheet(d.dataset.deck); }
   if (k === 'settings') return settingsSheet();
   if (k === 'aspetto') return aspettoSheet();
+  if (k === 'musica') { const x = leggi(); salva({ ...x, musica: x.musica === 'spenta' ? 'bassa' : 'spenta' }); if (tav) tav.vesti(); return menuSheet(); }
   if (k === 'theme') { themeSet(d.dataset.theme); return ui.sheet === 'settings' ? settingsSheet() : G && ui.sheet ? menuSheet() : G ? render() : renderStart(); }
   if (k === 'choose') { const q = S().pending, picks = q && q.kind === 'spread' ? ui.spread : [...(ui.picks || [])]; ui.spread = null; return act({ type: 'choose', picks }); }
   if (k === 'logExport') return exportSheet();

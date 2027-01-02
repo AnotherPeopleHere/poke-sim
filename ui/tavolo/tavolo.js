@@ -10,6 +10,7 @@ import { hpOf } from '../../src/engine.js';
 import { differenze, posizioni, pokemonInGioco } from './differenze.js';
 import { creaEffetti, COLORI } from './effetti.js';
 import { ventaglio } from './ventaglio.js';
+import { creaMusica, umore } from './musica.js';
 import { CAMPI, VELOCITA, leggi, dorso, vistaHtml } from './aspetto.js';
 
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -19,7 +20,7 @@ export function creaTavolo({ db, icona, tuo }) {
 const casa = document.createElement('div'); casa.id = 'grafico';
 casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><div id="tavolo"></div></div><div id="avviso"></div><canvas id="effetti"></canvas>';
 casa.setAttribute('aria-hidden', 'true'); document.body.prepend(casa);
-const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild);
+const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild), musica = creaMusica();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
 let scelto = leggi(), g = null, nodo = -1, stato = null, sotto = 0, vel = 1;   // stato: what the cards on the table show; sotto: who sits at the bottom
 const carta = iid => db.get(stato.instances[iid]);
@@ -278,7 +279,7 @@ async function mostraCarte(iids, arrivo, oro) {
 /* ---------- the place ---------- */
 // the place: its image, as large as the camera wants it, and behind it the same image blurred, for the screens of another shape
 function veste() {
-  scelto = leggi(); vel = VELOCITA[scelto.vel][1]; fx.velocita(vel); const { campo, ora } = scelto, d = document.documentElement.style;
+  scelto = leggi(); vel = VELOCITA[scelto.vel][1]; musica.volume(scelto.musica); fx.velocita(vel); const { campo, ora } = scelto, d = document.documentElement.style;
   scelto.bustine.forEach((b, p) => { d.setProperty(`--a${p}`, b.c1); d.setProperty(`--m${p}`, dorso(b)); });
   scena.firstChild.innerHTML = `<div class="dietro">${vistaHtml(campo, ora, true)}</div><div class="quadro">${vistaHtml(campo, ora)}</div>${campo === 'stadio' ? [1, 0].map(p => `<div class="schermo s${p}"><b></b><span></span><em></em></div>`).join('') : ''}`;
 }
@@ -341,7 +342,8 @@ function inFila(f) {
     .then(() => { corre--; if (corre) return; salta = false; document.body.classList.remove('in-scena'); ferma(); });
 }
 // every card exactly where it must be
-function ferma() { if (!g) return; stato = g.state; sistema(stato, { subito: true }); ps(stato); segni(stato); tabellone(stato); }
+function ferma() { if (!g) return; stato = g.state; sistema(stato, { subito: true }); ps(stato); segni(stato); tabellone(stato);
+  const io = stato.players.findIndex(P => tuo(P.name)); musica.per(umore(stato, io < 0 ? null : io)); }
 function disegna(G, giu) {
   const s = G.state, nuovo = G !== g, prima = ultimo, da = nodo; ultimo = s; document.body.classList.add('grafico');
   if (nuovo) { veloce(); g = G; for (const { el } of carte.values()) el.remove(); carte.clear(); stato = s; sotto = giu; veste(); misure();
@@ -372,6 +374,7 @@ return {
   // the choices of “Aspetto” have changed
   vesti() { if (!g || !attivo()) return; veste(); misure(); tabellone(g.state); },
   misura() { if (!g || !attivo()) return; misure(); veloce(); ferma(); },
-  via() { document.body.classList.remove('grafico', 'largo', 'in-scena'); veloce(); g = null; nodo = -1; },
+  via() { document.body.classList.remove('grafico', 'largo', 'in-scena'); veloce(); musica.per(null); g = null; nodo = -1; },
+  musica: musica.stato,
 };
 }
