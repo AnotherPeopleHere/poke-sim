@@ -27,6 +27,7 @@ function corda(f, sec, chiara) {   // a plucked string
   return out;
 }
 function formanti(x, F) { const out = new Float32Array(x.length); for (const [f, a] of F) { const c = 2 * Math.sin(Math.PI * f / HZ); let b = 0, m = 0; for (let i = 0; i < x.length; i++) { b += c * m; const h = x[i] - b - .16 * m; m += c * h; out[i] += a * m; } } return out; }
+const spinta = (x, k, f, alto) => { let b = 0, c = 0, d = 0; const t = 1 - Math.exp(-TAU * alto / HZ), r = 1 - Math.exp(-TAU * 60 / HZ); return inviluppo(x.map(v => { const y = Math.tanh(v * k); b += t * (y - b); c += t * (b - c); d += r * (c - d); return c - d; }), .004); };   // overdrive, then the cone of an amplifier
 const inviluppo = (x, su, giu) => { for (let i = 0; i < x.length; i++) { const s = i / HZ; x[i] *= Math.min(1, s / su) * (giu ? Math.exp(-s / giu) : 1); } return x; };
 const soffiata = (sec, giu, alto) => { const n = Math.round(sec * HZ), out = new Float32Array(n); let b = 0; for (let i = 0; i < n; i++) { const x = rumore(i); b += alto * (x - b); out[i] = (x - b) * Math.exp(-i / HZ / giu); } return out; };
 const somma = (...X) => { const out = new Float32Array(Math.max(...X.map(x => x.length))); for (const x of X) x.forEach((v, i) => { out[i] += v; }); return out; }, per = (x, k) => x.map(v => v * k);
@@ -49,10 +50,16 @@ export const STRUMENTI = {
   piano: { v: .40, pan: -.05, eco: .4, coda: .35, corta: 1.6, fa: f => inviluppo(parziali(f, 2.6, Array.from({ length: 12 }, (_, i) => { const k = i + 1; return [k * Math.sqrt(1 + .0004 * k * k), (k === 7 ? .1 : 1) / k ** 1.25, 1.5 / (1 + .35 * i)]; })), .002) },
   basso: { v: .40, pan: 0, eco: 0, coda: .04, corta: .92, fa: f => inviluppo(somma(onda(f, 1.3, { scordate: [0, 5], taglio: s => 260 + f * 14 * Math.exp(-s / .07) + f * 2, q: .55 }), per(parziali(f, 1.3, [[1, 1, 1]]), .5)), .003, .8) },
   timpano: { v: .46, pan: -.1, eco: .35, coda: .4, suona: true, fa: f => inviluppo(somma(parziali(f, 1.1, [[1, 1, .4], [1.5, .5, .25], [1.99, .35, .2], [2.44, .2, .12]]), per(soffiata(.05, .01, .2), .3)), .002) },
+  // an electric guitar with its fifth, driven until it growls; the same alone, for a melody; the whole orchestra on one blow
+  chitarra: { v: .30, pan: -.42, eco: .08, tiene: true, coda: .05, corta: .9, fa: f => spinta(somma(onda(f, 1.5, { scordate: [-6, 5] }), per(onda(f * 1.4983, 1.5, { scordate: [-5, 7] }), .8)), 5, f, 3400) },
+  solista: { v: .34, pan: .12, eco: .45, tiene: true, coda: .1, corta: .97, fa: f => spinta(onda(f, 1.5, { scordate: [-4, 4], vib: .007, vibDa: .2, vibHz: 5.8 }), 3.5, f, 4200) },
+  botta: { v: .50, pan: 0, eco: .4, coda: .3, suona: true, fa: f => inviluppo(somma(...[.5, 1, 1.4983, 2].map(k => onda(f * k, .7, { scordate: [-9, 8], taglio: s => 700 + 5200 * Math.exp(-s / .1) })), per(soffiata(.06, .02, .3), .6)), .002, .17) },
   cassa: { v: .55, pan: 0, eco: 0, tamburo: true, fa: () => somma(pelle(190, 48, .11, .35), per(soffiata(.02, .004, .5), .25)) },
   rullante: { v: .62, pan: .05, eco: .2, tamburo: true, fa: () => somma(per(pelle(300, 185, .06, .2), .7), per(soffiata(.3, .075, .25), .75)) },
   tom: { v: .5, pan: -.25, eco: .2, tamburo: true, fa: () => pelle(210, 105, .15, .5) },
   piatto: { v: .26, pan: .3, eco: 0, tamburo: true, fa: () => soffiata(.12, .03, .85) },
+  aperto: { v: .22, pan: .3, eco: .05, tamburo: true, fa: () => soffiata(.4, .13, .85) },
+  inverso: { v: .42, pan: .1, eco: .2, tamburo: true, fa: () => soffiata(1, 9, .75).map((v, i, a) => v * (i / a.length) ** 2.6) },   // a cymbal backwards: it lasts one second and leads to what follows
   crash: { v: .5, pan: -.3, eco: .2, tamburo: true, fa: () => inviluppo(somma(soffiata(1.8, .5, .7), per(parziali(1, 1.8, [[3170, .12, .4], [4510, .1, .3], [5870, .08, .3]]), 1)), .002) },
 };
 const GIRO = [.7, 1.4], CUCITO = .22;   // the part repeated in a held note, and how long its two ends are mixed so that the seam is not heard
@@ -72,14 +79,18 @@ export const serve = passi => [...new Set(passi.flat().map(n => `${n.voce}:${rad
 export function orchestra(ctx, uscita) {
   const nastro = new Map(), asciutto = ctx.createGain(), eco = ctx.createGain(), ritardo = ctx.createDelay(1), torna = ctx.createGain(), scuro = ctx.createBiquadFilter(), ferma = ctx.createDynamicsCompressor();
   ritardo.delayTime.value = .19; torna.gain.value = .34; scuro.type = 'lowpass'; scuro.frequency.value = 2600; eco.connect(ritardo); ritardo.connect(scuro); scuro.connect(torna); torna.connect(ritardo); scuro.connect(asciutto);
-  ferma.threshold.value = -18; ferma.knee.value = 12; ferma.ratio.value = 5; ferma.attack.value = .003; ferma.release.value = .16; asciutto.connect(ferma); ferma.connect(uscita);
+  ferma.threshold.value = -7; ferma.knee.value = 6; ferma.ratio.value = 8; ferma.attack.value = .003; ferma.release.value = .16; asciutto.connect(ferma); ferma.connect(uscita);
+  let conta = 0;
   return {
     // a few at a time: the page must not stop while they are computed
     async prepara(chiavi, pausa = () => new Promise(r => setTimeout(r))) { for (const k of chiavi) { if (nastro.has(k)) continue; const [voce, r] = k.split(':'), { dati, giro } = campione(voce, r === '' ? null : +r), b = ctx.createBuffer(1, dati.length, HZ); b.getChannelData(0).set(dati); nastro.set(k, { b, giro }); await pausa(); } },
-    suona({ voce, alta, lunga, forza }, t, passo) {
+    suona({ voce, alta, lunga, forza, scivola }, t, passo) {
       const r = radice(alta), S = STRUMENTI[voce], n = nastro.get(`${voce}:${r ?? ''}`); if (!n) return;
-      const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner?.(), v = S.v * forza; s.buffer = n.b; if (alta != null) s.playbackRate.value = 2 ** ((alta - r) / 12);
-      s.connect(g); g.gain.setValueAtTime(v, t); let fine = t + n.b.duration / s.playbackRate.value;
+      const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner?.(), v = S.v * forza; s.buffer = n.b; 
+      if (alta != null) { const k = 2 ** ((alta - r) / 12); if (scivola) { s.playbackRate.setValueAtTime(k * 2 ** (-2 / 12), t); s.playbackRate.exponentialRampToValueAtTime(k, t + .09); } else s.playbackRate.value = k; }
+      // played softly an instrument is also darker, and no player is a machine: a few thousandths of a second late
+      if (!S.tamburo) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.min(15000, 900 + 9000 * forza * forza); s.connect(f); f.connect(g); t += (rumore(conta++ * 31) + 1) * .004; } else s.connect(g);
+       g.gain.setValueAtTime(v, t); let fine = t + n.b.duration / (alta == null ? 1 : 2 ** ((alta - r) / 12)) + (scivola ? .02 : 0);
       if (!S.tamburo && !S.suona) { const stop = t + lunga * passo * (S.corta || 1); if (S.tiene || stop < fine) { g.gain.setValueAtTime(v, stop); g.gain.linearRampToValueAtTime(0, stop + S.coda); fine = stop + S.coda; } }
       if (n.giro) { s.loop = true; [s.loopStart, s.loopEnd] = n.giro; }
       const u = p ? (p.pan.value = S.pan, g.connect(p), p) : g; u.connect(asciutto); if (S.eco) { const e = ctx.createGain(); e.gain.value = S.eco; u.connect(e); e.connect(eco); }
