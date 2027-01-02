@@ -20,6 +20,9 @@ passano quindi dallo stesso codice.
 - `colpi.js`: come si vedono i gesti e i colpi, diversi per ogni elemento. `marchio` e `firma` sono il segno del tipo: il simbolo e
   ciò che avvolge la carta di chi attacca (fiamme, liane, placche d'acciaio…) e poi, per un attimo, quella colpita.
 - `effetti.js`: scintille, scoppi e spiriti su un canvas, e il pennello che usa `colpi.js`.
+- `campo.js`: l'immagine del campo che si muove. Un piccolo programma WebGL la deforma: un colpo forte fa partire un'onda dal centro e
+  ciò che incontra oscilla; acqua, lava, nuvole e pubblico si muovono da soli. Senza WebGL2 resta l'immagine ferma.
+- `pezzi.js`: che cosa si muove in ogni campo e dove sta nell'immagine, come oscilla e che cosa cade (foglie, neve, spruzzi…). Puro.
 - `aspetto.js`, `aspetto.css`: campi, ore, bustine, velocità e le scelte salvate (`pokesim.prototipo`).
 - `campi/`: le immagini dei campi, con le anteprime in `campi/mini/`.
 

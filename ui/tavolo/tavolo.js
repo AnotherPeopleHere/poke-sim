@@ -10,6 +10,8 @@ import { hpOf } from '../../src/engine.js';
 import { differenze, posizioni, pokemonInGioco } from './differenze.js';
 import { creaEffetti, COLORI } from './effetti.js';
 import { creaColpi } from './colpi.js';
+import { creaCampo } from './campo.js';
+import { PEZZI } from './pezzi.js';
 import { scenaDi } from './mosse.js';
 import { ventaglio } from './ventaglio.js';
 import { creaMusica, umore } from './musica.js';
@@ -24,6 +26,7 @@ casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><di
 casa.setAttribute('aria-hidden', 'true'); document.body.prepend(casa);
 const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild), colpi = creaColpi(fx.pennello), musica = creaMusica();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
+const campo = creaCampo(() => calmo.matches);
 let scelto = leggi(), g = null, nodo = -1, stato = null, sotto = 0, vel = 1;   // stato: what the cards on the table show; sotto: who sits at the bottom
 const carta = iid => db.get(stato.instances[iid]);
 const tipoDi = c => c.types[0] || c.name.replace(' Energy', '');
@@ -234,7 +237,7 @@ async function attacco(prima, dopo, az, mio, altro, d, finiti) {
   // where the blow lands: the HP, the number, the card that is thrown back
   const arriva = async () => {
     ps(ko ? prima : dopo, finiti); const altri = aiFianchi(prima, d, altro.cards[0], e, w);
-    if (preso) { colpo(B.cima); if (!salta) { colpi.impatto(e, cb.x, cb.y, w, f, v > 0 ? -1.57 : 1.57); colpi.firma(e, () => rett(B.cima), w, .8 + f * .35, .7 + f * .35); } scossa((S.grande ? 12 : 6) + n / 24); if (n) aspetta(170).then(() => numero(cb.x, cb.y - (S.grande ? .1 : .3) * cb.r.height, n > 0 ? n : `+${-n}`)); 
+    if (preso) { colpo(B.cima); if (!salta) { colpi.impatto(e, cb.x, cb.y, w, f, v > 0 ? -1.57 : 1.57); colpi.firma(e, () => rett(B.cima), w, .8 + f * .35, .7 + f * .35); } scossa((S.grande ? 12 : 6) + n / 24); urto(ko ? Math.max(n, 160) : n, ko); if (n) aspetta(170).then(() => numero(cb.x, cb.y - (S.grande ? .1 : .3) * cb.r.height, n > 0 ? n : `+${-n}`)); 
       await gesto(B.tutte, [{}, { dy: -v * 24 * f, dz: 10, drz: 7 * f, drx: -v * 14, offset: .16, easing: 'ease-out' }, { dy: -v * 8, drz: -4, offset: .42 }, { drz: 2, offset: .68 }, {}], 620); }
     await altri; };
 
@@ -326,16 +329,38 @@ async function mostraCarte(iids, arrivo, oro) {
 }
 
 /* ---------- the place ---------- */
+// the whole place feels a blow of n damage: what is in the picture moves (campo.js), and if it was strong something falls or flies
+function urto(n, ko) {
+  if (salta || n <= 0) return; const f = Math.min(1.25, .12 + n / 220); campo.urto(f, ko); if (n < 90) return;
+  const { vola } = colpi, { scintilla, metti, caso, cx } = fx.pennello, k = M.k, D = PEZZI[scelto.campo], q = Math.round(26 * f);
+  const su = ([, x, y, rx, ry]) => [M.x0 + (x + caso(-.8, .8) * rx) * k, M.y0 + (y + caso(-.8, .5) * ry) * k], visibile = ([x]) => x > -30 && x < innerWidth + 30;
+  const posti = D.pezzi.filter(z => visibile(su(z))), dove = () => posti.length > 2 ? su(posti[Math.floor(caso(0, posti.length))]) : [caso(0, innerWidth), M.y0 + caso(0, 110) * k], lento = () => caso(.1, .55), giu = 1.57;
+  const riva = (a, b) => [caso(0, innerWidth), M.y0 + caso(a, b) * k], bordo = () => { const g = caso(0, 6.283), x = 672 + Math.cos(g) * 625, y = 372 + Math.sin(g) * 335; return [M.x0 + x * k, M.y0 + y * k]; };
+  const CADE = {
+    foglie: () => { const [x, y] = dove(); vola('Grass', x, y, caso(8, 15) * k, { v: caso(30, 150), ang: giu + caso(-1.4, 1.4), peso: 90, vita: caso(1.1, 2.1), t: lento() }); },
+    neve: () => { const [x, y] = dove(); for (let i = 0; i < 4; i++) scintilla(x, y, '#ffffff', { v: caso(20, 130), ang: giu + caso(-1, 1), peso: 220, r: caso(3, 8) * k, vita: caso(.6, 1.4) }); if (caso() > .7) vola('Fighting', x, y, caso(4, 8) * k, { v: caso(40, 140), ang: giu + caso(-1, 1), t: lento() }); },
+    spruzzi: () => { const [x, y] = riva(40, 92); vola('Water', x, y, caso(7, 15) * k, { v: caso(160, 430) * f * k, ang: -1.57 + caso(-.5, .5), peso: 700, vita: caso(.7, 1.1), t: lento() }); const [a, b] = bordo(); scintilla(a, b, '#f3d58f', { v: caso(50, 190), ang: -1.57 + caso(-.7, .7), r: caso(2, 6) * k, peso: 420, vita: caso(.4, .9) }); },
+    lava: () => { const [x, y] = bordo(); vola('Fire', x, y, caso(6, 14) * k, { v: caso(190, 520) * f * k, ang: -1.57 + caso(-.45, .45), peso: 620, vita: caso(.7, 1.2), t: lento() }); },
+    azzurre: () => { const [x, y] = bordo(); for (let i = 0; i < 3; i++) scintilla(x, y, i ? '#38c6ff' : '#d8f6ff', { v: caso(120, 430) * f * k, ang: -1.57 + caso(-.5, .5), peso: 260, r: caso(4, 11) * k, vita: caso(.6, 1.2) }); },
+    schegge: () => { const [x, y] = dove(); vola('ghiaccio', x, y, caso(6, 13) * k, { v: caso(80, 300) * f, ang: caso(0, 6.283), peso: 260, vita: caso(.6, 1.2), t: lento() }); scintilla(x, y, '#9fe8ff', { v: caso(30, 160), vita: caso(.5, 1.1), peso: 30 }); },
+    sassi: () => { const [x, y] = [caso(0, innerWidth), M.y0 + caso(-10, 120) * k]; vola('Fighting', x, y, caso(4, 10) * k, { v: caso(20, 90), ang: giu, peso: 760, vita: caso(.6, 1.1), t: lento() }); scintilla(x, y, '#a9b59a', { v: caso(10, 80), ang: giu, peso: 160, r: caso(3, 8) * k, vita: caso(.6, 1.3) }); },
+    luccichii: () => { const [x, y] = dove(); scintilla(x, y, '#ffe6a8', { v: caso(40, 180), ang: -1.57 + caso(-1, 1), peso: 320, r: caso(2, 6) * k, vita: caso(.4, .8) }); },
+    coriandoli: () => { const c = ['#ff4f74', '#ffd53d', '#3aa0ff', '#4be08a', '#ffffff'][Math.floor(caso(0, 5))], x0 = caso(0, innerWidth), v = caso(90, 200), z = caso(0, 6), l = caso(5, 9) * k; metti({ t: -lento(), vita: caso(1.4, 2.4), passo(s, e) { cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = Math.min(1, (1 - e) * 3); cx.fillStyle = c; cx.save(); cx.translate(x0 + Math.sin(s.t * 3 + z) * 22, M.y0 - 10 + v * s.t); cx.rotate(s.t * 4 + z); cx.scale(1, Math.cos(s.t * 9 + z)); cx.fillRect(-l, -l * .6, l * 2, l * 1.2); cx.restore(); cx.globalCompositeOperation = 'lighter'; } }); },
+  };
+  if (D.cade === 'coriandoli') { if (ko) for (let i = 0; i < 70; i++) CADE.coriandoli(); return; }   // confetti only for a Knock Out
+  for (let i = 0; i < q; i++) CADE[D.cade]();
+}
 // the place: its image, as large as the camera wants it, and behind it the same image blurred, for the screens of another shape
 function veste() {
-  scelto = leggi(); vel = VELOCITA[scelto.vel][1]; musica.volume(scelto.musica); fx.velocita(vel); const { campo, ora } = scelto, d = document.documentElement.style;
+  scelto = leggi(); vel = VELOCITA[scelto.vel][1]; musica.volume(scelto.musica); fx.velocita(vel); const { campo: luogo, ora } = scelto, d = document.documentElement.style;
   scelto.bustine.forEach((b, p) => { d.setProperty(`--a${p}`, b.c1); d.setProperty(`--m${p}`, dorso(b)); });
-  scena.firstChild.innerHTML = `<div class="dietro">${vistaHtml(campo, ora, true)}</div><div class="quadro">${vistaHtml(campo, ora)}</div>${campo === 'stadio' ? [1, 0].map(p => `<div class="schermo s${p}"><b></b><span></span><em></em></div>`).join('') : ''}`;
+  scena.firstChild.innerHTML = `<div class="dietro">${vistaHtml(luogo, ora, true)}</div><div class="quadro">${vistaHtml(luogo, ora)}</div>${luogo === 'stadio' ? [1, 0].map(p => `<div class="schermo s${p}"><b></b><span></span><em></em></div>`).join('') : ''}`;
+  campo.vesti($('.quadro'), luogo);
 }
 function inquadra() {
   const { k, x0, y0 } = M; scena.style.perspective = `${QUADRO.prospettiva * k}px`; scena.style.perspectiveOrigin = `50% ${y0 + QUADRO.occhio * k}px`; tavolo.style.transform = `rotateX(${QUADRO.piega}deg)`;
   const q = $('.quadro'); Object.assign(q.style, { left: x0 + 'px', top: y0 + 'px', width: QUADRO.w * k + 'px', height: QUADRO.h * k + 'px' }); q.classList.toggle('lati', x0 > 1); q.classList.toggle('sopra', y0 > 1 || y0 + QUADRO.h * k < innerHeight - 1);
-  scena.firstChild.style.setProperty('--k', k); aria();
+  scena.firstChild.style.setProperty('--k', k); campo.misura(q); aria();
 }
 // some seats of the far stand of the stadium
 const tribuna = n => Array.from({ length: n }, (_, i) => [M.x0 + (90 + (i * .618034 % 1) * 1160) * M.k, M.y0 + (8 + (i * .3819 % 1) * 86) * M.k]).filter(([x]) => x > 0 && x < innerWidth);
@@ -423,7 +448,7 @@ return {
   // the choices of “Aspetto” have changed
   vesti() { if (!g || !attivo()) return; veste(); misure(); tabellone(g.state); },
   misura() { if (!g || !attivo()) return; misure(); veloce(); ferma(); },
-  via() { document.body.classList.remove('grafico', 'largo', 'in-scena'); veloce(); musica.per(null); g = null; nodo = -1; },
-  musica: musica.stato,
+  via() { document.body.classList.remove('grafico', 'largo', 'in-scena'); veloce(); musica.per(null); campo.via(); g = null; nodo = -1; },
+  musica: musica.stato, campo: campo.stato, urto,
 };
 }

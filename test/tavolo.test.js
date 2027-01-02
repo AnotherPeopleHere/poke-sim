@@ -7,6 +7,7 @@ import { botMove } from '../src/bot.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni } from '../ui/tavolo/differenze.js';
 import { scenaDi, NOMI_GESTI, NOMI_ELEMENTI } from '../ui/tavolo/mosse.js';
+import { PEZZI, MODI, QUANTI, molla } from '../ui/tavolo/pezzi.js';
 import { COLORI } from '../ui/tavolo/effetti.js';
 import { ventaglio } from '../ui/tavolo/ventaglio.js';
 import { umore } from '../ui/tavolo/musica.js';
@@ -123,4 +124,13 @@ test('tavolo grafico: il gesto e l’elemento di un attacco vengono dal nome, o 
 test('tavolo grafico: ogni attacco delle carte ha una scena che si sa disegnare', () => {
   for (const c of JSON.parse(readFileSync(new URL('../data/cards.json', import.meta.url)))) for (const k of db.cardsNamed(c.n)) for (const a of k.attacks) { const s = scenaDi(k, a.name, parseInt(a.damage) || 0);
     assert.ok(NOMI_GESTI.includes(s.gesto) && NOMI_ELEMENTI.includes(s.elemento) && COLORI[s.elemento], `${k.name}, ${a.name}: ${s.gesto} ${s.elemento}`); }
+});
+
+test('tavolo grafico: ogni campo ha qualcosa che si muove, e ciò che oscilla sta fuori dal centro e si ferma', () => {
+  assert.deepEqual(Object.keys(PEZZI).sort(), Object.keys(CAMPI).sort());
+  for (const [k, { fluido, pezzi, cade }] of Object.entries(PEZZI)) { assert.ok(cade && (fluido || pezzi.length), k); assert.ok(pezzi.length <= QUANTI, k);
+    for (const [tipo, x, y, rx, ry, px, py] of pezzi) { assert.ok(MODI[tipo] && [x, y, rx, ry, px, py].every(Number.isFinite), k);
+      // the shader does not look for things in the middle of the field
+      for (let i = 0; i < 40; i++) { const g = i / 40 * 2 * Math.PI; assert.ok(Math.hypot((x + Math.cos(g) * rx - 672) / 470, (y + Math.sin(g) * ry - 364) / 205) > 1, `${k}: ${tipo} ${x},${y}`); } } }
+  for (const [k, M] of Object.entries(MODI)) for (const dt of [.016, .033, .05]) { const x = { a: 0, v: M.w * 1.5 }; let max = 0; for (let t = 0; t < 6; t += dt) { molla(x, M, dt); max = Math.max(max, Math.abs(x.a)); } assert.ok(max > .5 && max < 1.6 && Math.abs(x.a) < .02, `${k} ${dt}: ${max} ${x.a}`); }
 });
