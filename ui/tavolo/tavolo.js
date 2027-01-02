@@ -9,6 +9,8 @@ import { isPokemon, isEnergy } from '../../src/cards.js';
 import { hpOf } from '../../src/engine.js';
 import { differenze, posizioni, pokemonInGioco } from './differenze.js';
 import { creaEffetti, COLORI } from './effetti.js';
+import { ventaglio } from './ventaglio.js';
+import { creaMusica, umore } from './musica.js';
 import { CAMPI, VELOCITA, leggi, dorso, vistaHtml } from './aspetto.js';
 
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -18,7 +20,7 @@ export function creaTavolo({ db, icona, tuo }) {
 const casa = document.createElement('div'); casa.id = 'grafico';
 casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><div id="tavolo"></div></div><div id="avviso"></div><canvas id="effetti"></canvas>';
 casa.setAttribute('aria-hidden', 'true'); document.body.prepend(casa);
-const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild);
+const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild), musica = creaMusica();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
 let scelto = leggi(), g = null, nodo = -1, stato = null, sotto = 0, vel = 1;   // stato: what the cards on the table show; sotto: who sits at the bottom
 const carta = iid => db.get(stato.instances[iid]);
@@ -88,9 +90,10 @@ function posti(s) {
       if (d.parte === 'cards') { q.z += d.i * .5; q.vedi = d.top; }
       else { q.y += .3 * h * sc * (d.parte === 'tools' ? -1 : 1); q.z = 1; q.s = sc * .4; q.vedi = false; }   // seen only while it flies there: then its symbol is on the Pokémon (segni)
     } else if (d.z === 'hand') {
-      const mia = d.p === sotto, sc = mia ? (largo ? .84 : .8) : .42, spazio = mia ? (largo ? Math.min((W0 - 2 * M.angolo) / 1.15, W * 8) : W0 * .85) : W * 4, passo = Math.min(W * sc * .86, (spazio - W * sc) / Math.max(1, d.n - 1)), t = d.i - (d.n - 1) / 2;
-      const giu = mia ? Math.abs(t) ** 1.7 * 2.2 : 0;   // the fan goes down along the plane of the cards, or they would cut into each other
-      q = { ...q, x: t * passo, y: v * (mano + (mia ? 0 : -.02 * h)) + giu, z: 22 + d.i * 1.6 - giu * Math.tan(piega * Math.PI / 180), rx: -piega, ry: mia ? 0 : 180, rz: mia ? t * 2.2 : -t * 2, s: sc };
+      const mia = d.p === sotto, sc = mia ? (largo ? .84 : .8) : .42, spazio = mia ? (largo ? Math.min((W0 - 2 * M.angolo) / 1.15, W * 8) : W0 * .85) : W * (largo && scelto.campo === 'stadio' ? 2.5 : 4),   /* between the two screens of the stadium */ passo = Math.min(W * sc * .86, (spazio - W * sc) / Math.max(1, d.n - 1));
+      // who sits opposite holds the fan from the other side: it opens towards them. It follows the plane of the cards, or they would cut into each other
+      const f = ventaglio(d.i, d.n, passo, mia ? 2.2 : 2.6), giu = v * f.giu;
+      q = { ...q, x: f.x, y: v * (mano + (mia ? 0 : -.02 * h)) + giu, z: 22 + d.i * 1.6 - giu * Math.tan(piega * Math.PI / 180), rx: -piega, ry: mia ? 0 : 180, rz: f.gradi, s: sc };
     } else if (d.z === 'deck') { const b = pila(d.p, 'deck'); q = { ...q, ...b, z: 1 + (d.n - d.i) * (largo ? .42 : .2), ry: 180, vedi: d.i === 0 || d.i === d.n - 1 || d.i % 5 === 0 };
     } else if (d.z === 'prizes') { const sc = largo ? .4 : .33, c = d.i % 2, r = Math.floor(d.i / 2);
       q = { ...q, x: -v * (lato + (c - .5) * W * sc * 1.12 * v), y: v * (att + (r - 1) * h * sc * 1.06), z: 1 + r * .8, ry: 180, s: sc };
@@ -165,7 +168,7 @@ function numero(x, y, t, piccolo) {
   anima(e, [{ transform: p(0, .2), opacity: 0 }, { transform: p(-14, 1.35), opacity: 1, offset: .16 }, { transform: p(-20, 1), opacity: 1, offset: .32 }, { transform: p(-34, 1), opacity: 1, offset: .72 }, { transform: p(-80, .9), opacity: 0 }],
     { duration: piccolo ? 800 : 1250, easing: 'ease-out' }).then(() => e.remove());
 }
-function avviso(t, c) { const e = $('#avviso'); e.textContent = t; e.style.setProperty('--c', c);
+function avviso(t, c, sotto = '') { const e = $('#avviso'); e.textContent = t; if (sotto) { const x = document.createElement('small'); x.textContent = sotto; e.append(x); } e.style.setProperty('--c', c);
   return anima(e, [{ opacity: 0, transform: 'translateX(-18%) skewX(-8deg)' }, { opacity: 1, transform: 'none', offset: .2, easing: 'linear' }, { opacity: 1, transform: 'translateX(1.5%)', offset: .75, easing: 'ease-in' }, { opacity: 0, transform: 'translateX(18%) skewX(-8deg)' }], { duration: 1200, easing: 'cubic-bezier(.1,.8,.2,1)' }); }
 const scossa = f => anima(scena, [0, 1, -.8, .6, -.4, .2, 0].map((k, i) => ({ transform: `translate(${k * f}px,${(i % 2 ? -1 : 1) * k * f * .6}px)` })), { duration: 360 });
 function colpo(iid) { const el = carte.get(iid).el; el.classList.add('colpita'); setTimeout(() => el.classList.remove('colpita'), 110 / vel); }
@@ -188,12 +191,13 @@ async function mostra(prima, dopo, azione, giu) {
   if (d.ko.length) await Promise.all(d.ko.map(k => cade(prima, k)));
   const visti = new Set(d.ko.flatMap(k => k.carte)), arrivo = posti(dopo);
   if (visti.size) await Promise.all([...visti].map((iid, i) => { const q = arrivo.get(iid); return q && muovi(iid, q, { ms: 460, ritardo: i * 60, arco: 90 }); }));
+  for (const p of [0, 1]) { const suoi = d.premi.filter(x => x.p === p).map(x => x.iid); if (suoi.length) await prendePremi(dopo, p, suoi, arrivo, p === sotto && giu === sotto); }
   const passa = dopo.phase === 'play' && (prima.phase !== 'play' || prima.turn !== dopo.turn || prima.current !== dopo.current);
   if (passa) { const n = dopo.players[dopo.current].name; avviso(tuo(n) ? 'Tocca a te' : `Turno di ${n}`, dopo.current ? '#ff5d6c' : '#4a9df4').catch(() => { }); await aspetta(420); }
-  // drawn and prize cards of who sits at the bottom are turned in front of everyone, then go to the hand
-  const mia = m => m.a.z === 'hand' && m.a.p === sotto && giu === sotto, pesca = prima.phase === 'play' ? d.mosse.filter(m => m.da.z === 'deck' && mia(m)).map(m => m.iid) : [], premi = giu === sotto ? d.premi.filter(x => x.p === sotto).map(x => x.iid) : [], mie = [...premi, ...pesca].slice(0, 7);
-  const resto = sistema(dopo, { tranne: new Set([...mie, ...visti]) });
-  if (mie.length) await mostraCarte(mie, arrivo, premi.length > 0);
+  // the cards drawn by who sits at the bottom are turned in front of everyone, then go to the hand
+  const mia = m => m.a.z === 'hand' && m.a.p === sotto && giu === sotto, pesca = prima.phase === 'play' ? d.mosse.filter(m => m.da.z === 'deck' && mia(m)).map(m => m.iid) : [], mie = pesca.slice(0, 7);
+  const resto = sistema(dopo, { tranne: new Set([...mie, ...visti, ...d.premi.map(x => x.iid)]) });
+  if (mie.length) await mostraCarte(mie, arrivo);
   await resto; ps(dopo); segni(dopo); tabellone(dopo);
   const su = new Set(); for (const m of d.mosse) if (m.a.z === 'slot' && m.da.z !== 'slot' && m.a.p != null && !su.has(m.a.key) && prima.phase === 'play') su.add(m.a.key);
   await Promise.all([...su].map(key => { const x = gruppo(dopo, key), c = centro(x.cima), e = d.mosse.find(m => m.a.key === key && m.a.parte === 'energy' && m.da.z !== 'slot'), col = colori(carta(e ? e.iid : x.cima));
@@ -244,6 +248,22 @@ async function cade(prima, k) {
   const via = await Promise.all(tutte.map(i => anima(carte.get(i).el.firstChild, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 620, easing: 'ease-in', fill: 'forwards' }))); await ko;
   el.classList.remove('ko'); via.forEach(a => a.cancel());
 }
+// Prize cards: they light up where they lie, rise, and go to the hand of who takes them, by way of the middle of the table. Whose
+// they are turns them for everyone to see; the ones of who sits opposite stay face down
+async function prendePremi(s, p, iids, arrivo, scoperti) {
+  const ORO = ['#fff4b8', '#ffcb05'], n = iids.length, nome = s.players[p].name, resta = s.players[p].prizes.length, { W, W0, piega, largo } = M;
+  const quanti = n === 1 ? 'un Premio' : `${n} Premi`;
+  avviso(tuo(nome) ? `Prendi ${quanti}` : `${nome} prende ${quanti}`, ORO[1], !resta ? 'era l’ultimo!' : resta === 1 ? 'ne manca 1' : `ne mancano ${resta}`).catch(() => { });
+  await Promise.all(iids.map(async (iid, i) => { const k = carte.get(iid), c = centro(iid); salta || fx.carica(c.x, c.y, c.r.width, ORO, .45);
+    await muovi(iid, { ...k.pos, z: k.pos.z + 46, s: k.pos.s * 1.18 }, { ms: 460, ritardo: i * 90, arco: 0 }); const d = centro(iid); salta || fx.luccichio(d.r, ORO, 22); }));
+  tabellone(s);
+  if (scoperti) return mostraCarte(iids, arrivo, true);
+  const sc = Math.min(largo ? 1.05 : .95, (W0 - 24) / (n * W * 1.25)), v = p === sotto ? 1 : -1;
+  await Promise.all(iids.map(async (iid, i) => {
+    await muovi(iid, { x: (i - (n - 1) / 2) * W * sc * 1.12, y: v * M.h * .5, z: 150, rx: -piega, ry: 180, rz: 0, s: sc, vedi: true }, { ms: 520, ritardo: i * 110, arco: 30 });
+    const c = centro(iid); if (!salta) { fx.scoppio(c.x, c.y, ORO, .55); fx.luccichio(c.r, ORO, 34); }
+    await aspetta(420 + (n - 1 - i) * 110); await muovi(iid, arrivo.get(iid), { ms: 460, ritardo: i * 80, arco: 20 }); }));
+}
 async function mostraCarte(iids, arrivo, oro) {
   const n = iids.length, { W, W0, piega, largo } = M, sc = Math.min(n > 2 ? 1.2 : largo ? 1.75 : 1.6, (W0 - 24) / (n * W * 1.25)), passo = W * sc * 1.1;
   await Promise.all(iids.map(async (iid, i) => {
@@ -259,7 +279,7 @@ async function mostraCarte(iids, arrivo, oro) {
 /* ---------- the place ---------- */
 // the place: its image, as large as the camera wants it, and behind it the same image blurred, for the screens of another shape
 function veste() {
-  scelto = leggi(); vel = VELOCITA[scelto.vel][1]; fx.velocita(vel); const { campo, ora } = scelto, d = document.documentElement.style;
+  scelto = leggi(); vel = VELOCITA[scelto.vel][1]; musica.volume(scelto.musica); fx.velocita(vel); const { campo, ora } = scelto, d = document.documentElement.style;
   scelto.bustine.forEach((b, p) => { d.setProperty(`--a${p}`, b.c1); d.setProperty(`--m${p}`, dorso(b)); });
   scena.firstChild.innerHTML = `<div class="dietro">${vistaHtml(campo, ora, true)}</div><div class="quadro">${vistaHtml(campo, ora)}</div>${campo === 'stadio' ? [1, 0].map(p => `<div class="schermo s${p}"><b></b><span></span><em></em></div>`).join('') : ''}`;
 }
@@ -305,9 +325,9 @@ function specchia() {
   const su = (iid, e, spenta) => { const k = carte.get(iid); if (!k) return; const c = k.el.classList; for (const n of new Set(Object.values(SPIE))) c.toggle(n, Object.keys(SPIE).some(x => SPIE[x] === n && e.classList.contains(x))); c.toggle('spenta', spenta); viste.add(iid); };
   const viste = new Set();
   T.querySelectorAll('.slot[data-ref]').forEach(e => su(cimaDi(s, e.dataset.ref), e, !e.classList.contains('aim-t') && (scelta || mira && !!e.closest('.half.bottom'))));
-  T.querySelectorAll('.hand [data-card]').forEach(e => su(e.dataset.card, e, scelta));
+  T.querySelectorAll('.hand [data-card]').forEach(e => { su(e.dataset.card, e, scelta); carte.get(e.dataset.card)?.el.classList.toggle('alza', e.classList.contains('can')); });
   const st = T.querySelector('.stad-chip'); if (st && s.stadium) su(s.stadium.card, st, false);
-  for (const [iid, k] of carte) if (!viste.has(iid)) k.el.classList.remove('spenta', ...Object.values(SPIE));
+  for (const [iid, k] of carte) if (!viste.has(iid)) k.el.classList.remove('spenta', 'alza', ...Object.values(SPIE));
   const acceso = q => !!T.querySelector(q); tavolo.querySelector('.meta.attivo')?.classList.toggle('accesa', acceso('.slot.big.empty.aim-t')); tavolo.querySelector('.meta.panchina')?.classList.toggle('accesa', acceso('.bench .slot.aim-t:not([data-ref])'));
 }
 let presto = 0; new MutationObserver(() => { if (!attivo() || presto) return; presto = requestAnimationFrame(() => { presto = 0; specchia(); }); }).observe($('#app'), { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -322,7 +342,8 @@ function inFila(f) {
     .then(() => { corre--; if (corre) return; salta = false; document.body.classList.remove('in-scena'); ferma(); });
 }
 // every card exactly where it must be
-function ferma() { if (!g) return; stato = g.state; sistema(stato, { subito: true }); ps(stato); segni(stato); tabellone(stato); }
+function ferma() { if (!g) return; stato = g.state; sistema(stato, { subito: true }); ps(stato); segni(stato); tabellone(stato);
+  const io = stato.players.findIndex(P => tuo(P.name)); musica.per(umore(stato, io < 0 ? null : io)); }
 function disegna(G, giu) {
   const s = G.state, nuovo = G !== g, prima = ultimo, da = nodo; ultimo = s; document.body.classList.add('grafico');
   if (nuovo) { veloce(); g = G; for (const { el } of carte.values()) el.remove(); carte.clear(); stato = s; sotto = giu; veste(); misure();
@@ -353,6 +374,7 @@ return {
   // the choices of “Aspetto” have changed
   vesti() { if (!g || !attivo()) return; veste(); misure(); tabellone(g.state); },
   misura() { if (!g || !attivo()) return; misure(); veloce(); ferma(); },
-  via() { document.body.classList.remove('grafico', 'largo', 'in-scena'); veloce(); g = null; nodo = -1; },
+  via() { document.body.classList.remove('grafico', 'largo', 'in-scena'); veloce(); musica.per(null); g = null; nodo = -1; },
+  musica: musica.stato,
 };
 }

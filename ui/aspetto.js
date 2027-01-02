@@ -1,6 +1,6 @@
 // The look of the graphic table (ui/tavolo/), chosen from the menu of the simulator: place, time of the day, sleeves. Loaded only
 // when this sheet is opened: the rest of the simulator does not depend on it.
-import { TAVOLI, VELOCITA, CAMPI, ORE, MOTIVI, TINTE, vistaHtml, dorso, leggi, salva, stile } from './tavolo/aspetto.js';
+import { TAVOLI, VELOCITA, MUSICA, CAMPI, ORE, MOTIVI, TINTE, vistaHtml, dorso, leggi, salva, stile } from './tavolo/aspetto.js';
 
 let avvisa = () => { }, lato = 0, x = leggi();
 const tasto = (k, v, testo, su, cls = 'btn', resto = '') => `<button type="button" class="${cls}" data-asp="${k}" data-v="${v}" aria-pressed="${su}" ${resto}>${testo}</button>`;
@@ -14,6 +14,8 @@ function dettagli() {
   const b = x.bustine[lato];
   return `${vistaHtml(x.campo, x.ora).replace('class="vista', 'class="grande vista')}
     <h3>Animazioni</h3><div class="asp-riga larga">${Object.entries(VELOCITA).map(([k, [t]]) => tasto('vel', k, t, k === x.vel)).join('')}</div>
+    <h3>Musica</h3><div class="asp-riga larga">${Object.entries(MUSICA).map(([k, t]) => tasto('musica', k, t, k === x.musica)).join('')}</div>
+    <p class="calc">Cambia quando a te o all’avversario mancano 2 Premi o meno.</p>
     <h3>Momento del giorno</h3><div class="asp-riga larga">${Object.entries(ORE).map(([k, t]) => tasto('ora', k, t, k === x.ora)).join('')}</div>
     <h3>Campo</h3><div class="asp-campi">${Object.entries(CAMPI).map(([k, c]) => tasto('campo', k, vistaHtml(k, x.ora, true) + c.nome, k === x.campo, '')).join('')}</div>
     <h3>Bustine</h3><div class="asp-riga larga">${tasto('lato', 0, 'Le tue', !lato)}${tasto('lato', 1, 'Avversario', !!lato)}</div>

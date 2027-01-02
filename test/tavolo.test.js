@@ -6,6 +6,8 @@ import { Game } from '../src/game.js';
 import { botMove } from '../src/bot.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni } from '../ui/tavolo/differenze.js';
+import { ventaglio } from '../ui/tavolo/ventaglio.js';
+import { umore, altezza, spartito, BRANI } from '../ui/tavolo/musica.js';
 import { normalizza, DI_SERIE, CAMPI, ORE, MOTIVI, dorso } from '../ui/tavolo/aspetto.js';
 
 test('tavolo grafico: la sequenza si gioca per intero con il motore, e ogni passo mostra quello che è successo', () => {
@@ -30,7 +32,7 @@ test('tavolo grafico: ogni carta ha un posto solo, anche dopo un KO', () => {
 test('tavolo grafico: le scelte salvate di campo e bustine si completano, quelle rovinate tornano di serie', () => {
   assert.deepEqual(normalizza(null), DI_SERIE);
   const x = normalizza({ campo: 'toString', ora: 'notte', bustine: [{ motivo: 'righe', c1: '#ABCDEF', c2: 'red;}' }, 3] });
-  assert.equal(x.tavolo, 'classico'); assert.equal(normalizza({ tavolo: 'grafico', vel: 'boh' }).tavolo, 'grafico'); assert.equal(normalizza({ vel: 'boh' }).vel, 'normale');
+  assert.equal(x.tavolo, 'classico'); assert.equal(normalizza({ tavolo: 'grafico', vel: 'boh' }).tavolo, 'grafico'); assert.equal(normalizza({ vel: 'boh' }).vel, 'normale'); assert.equal(normalizza({ musica: 'spenta' }).musica, 'spenta'); assert.equal(normalizza({ musica: 9 }).musica, 'bassa');
   assert.equal(x.campo, DI_SERIE.campo); assert.equal(x.ora, 'notte');
   assert.deepEqual(x.bustine[0], { motivo: 'righe', c1: '#ABCDEF', c2: DI_SERIE.bustine[0].c2 });
   assert.deepEqual(x.bustine[1], DI_SERIE.bustine[1]);
@@ -57,4 +59,30 @@ test('tavolo grafico: in una partita intera ogni carta ha sempre un posto, e KO 
   }
   assert.equal(g.state.phase, 'over'); assert.ok(ko > 0);
   assert.equal(premi, 12 - g.state.players[0].prizes.length - g.state.players[1].prizes.length);
+});
+
+test('tavolo grafico: la mano è un arco di cerchio, simmetrico e con le carte alla stessa distanza', () => {
+  for (const n of [1, 2, 7, 15, 40]) {
+    const V = Array.from({ length: n }, (_, i) => ventaglio(i, n, 50, 2.6));
+    V.forEach((a, i) => { const b = V[n - 1 - i]; assert.ok(Math.abs(a.x + b.x) < 1e-9 && Math.abs(a.giu - b.giu) < 1e-9 && Math.abs(a.gradi + b.gradi) < 1e-9); assert.ok(Math.abs(a.gradi) <= 13 + 1e-9); });
+    const D = V.slice(1).map((a, i) => Math.hypot(a.x - V[i].x, a.giu - V[i].giu)); for (const d of D) assert.ok(Math.abs(d - 50) < .1, `${n}: ${d}`);
+  }
+});
+
+test('tavolo grafico: la musica segue le carte Premio', () => {
+  const s = (a, b, phase = 'play', winner = null) => ({ phase, winner, players: [a, b].map(n => ({ prizes: Array(n).fill('x') })) });
+  assert.equal(umore(s(0, 0, 'setup'), 0), 'partita'); assert.equal(umore(s(6, 3), 0), 'partita');
+  assert.equal(umore(s(2, 4), 0), 'vicino'); assert.equal(umore(s(2, 4), 1), 'pericolo'); assert.equal(umore(s(4, 1), 0), 'pericolo');
+  assert.equal(umore(s(1, 2), 0), 'vicino'); assert.equal(umore(s(1, 1), 0), 'pericolo');   // alla pari il finale è teso
+  assert.equal(umore(s(5, 2), null), 'vicino');   // in due sullo stesso dispositivo non si tifa per nessuno
+  assert.equal(umore(s(0, 3, 'over', 0), 0), 'vittoria'); assert.equal(umore(s(0, 3, 'over', 0), 1), 'sconfitta');
+});
+
+test('tavolo grafico: ogni brano ha tutte le battute intere e note che si possono suonare', () => {
+  assert.equal(altezza('A4'), 69); assert.equal(altezza('Bb4'), altezza('A#4'));
+  for (const [k, b] of Object.entries(BRANI)) {
+    const battute = b.canto.split('|').map(x => x.trim().split(/\s+/).length); assert.deepEqual(battute, b.accordi.split(' ').map(() => 8), k);
+    for (const v of ['cassa', 'rullante', 'piatto']) assert.equal(b[v].length, 8, k + v);
+    spartito(b).forEach((P, i, tutti) => { for (const n of P) assert.ok(i + n.lunga <= tutti.length && (n.alta == null || n.alta > 30 && n.alta < 90), k); });
+  }
 });
