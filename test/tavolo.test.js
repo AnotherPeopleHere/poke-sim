@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { db, list } from './helpers.js';
 import { Game } from '../src/game.js';
 import { botMove } from '../src/bot.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni } from '../ui/tavolo/differenze.js';
+import { scenaDi, NOMI_GESTI, NOMI_ELEMENTI } from '../ui/tavolo/mosse.js';
+import { COLORI } from '../ui/tavolo/effetti.js';
 import { ventaglio } from '../ui/tavolo/ventaglio.js';
 import { umore } from '../ui/tavolo/musica.js';
 import { BRANI, spartito, altezza, accordo, leggiRiga } from '../ui/tavolo/brani.js';
@@ -104,4 +106,20 @@ test('tavolo grafico: ogni strumento usato ha la sua registrazione, pulita e int
     const f0 = 440 * 2 ** ((r - 69) / 12), forza = f => { let a = 0, b = 0; const n = Math.min(12000, dati.length); for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / 32000, h = .5 - .5 * Math.cos(2 * Math.PI * i / n); a += dati[i] * h * Math.cos(w); b += dati[i] * h * Math.sin(w); } return Math.hypot(a, b); };
     if (f0 > 120) assert.ok(forza(f0) > 1.5 * forza(f0 * 2 ** (1 / 12)) && forza(f0) > 1.5 * forza(f0 / 2 ** (1 / 12)), `${chiave} stonato`);
   }
+});
+
+test('tavolo grafico: il gesto e l’elemento di un attacco vengono dal nome, o dal tipo del Pokémon', () => {
+  const P = (tipo, name, damage = '60', text = '') => [{ types: [tipo], attacks: [{ name, damage, text }] }, name], che = (...a) => { const s = scenaDi(...P(...a), parseInt(a[2] ?? '60') || 0); return [s.gesto, s.elemento]; };
+  assert.deepEqual(che('Colorless', 'Thunder Fang'), ['morso', 'Lightning']); assert.deepEqual(che('Dragon', 'Phantom Dive'), ['tuffo', 'Psychic']);
+  assert.deepEqual(che('Water', 'Ice Beam'), ['raggio', 'ghiaccio']); assert.deepEqual(che('Darkness', 'Sludge Bomb'), ['proiettili', 'veleno']);
+  assert.deepEqual(che('Metal', 'Metal Claw'), ['artigli', 'Metal']); assert.deepEqual(che('Fighting', 'Mega Punch'), ['pugno', 'Fighting']); assert.deepEqual(che('Water', 'Surf'), ['onda', 'Water']);
+  assert.deepEqual(che('Psychic', 'Boh'), ['mente', 'Psychic']); assert.deepEqual(che('Grass', 'Boh'), ['carica', 'Grass']);   // senza indizi
+  assert.deepEqual(che('Grass', 'Collect', '', 'Draw a card.'), ['aiuto', 'Grass']); assert.deepEqual(che('Grass', 'Stun', '', 'Your opponent’s Active Pokémon is now Paralyzed.'), ['disturbo', 'Grass']);
+  assert.deepEqual(che('Fire', 'Targeted Dive', '', 'This attack does 70 damage to 1 of your opponent’s Benched Pokémon.'), ['proiettili', 'Fire']);   // arriva in panchina: si lancia
+  const c = P('Fire', 'Tackle'); assert.equal(scenaDi(...c, 60).grande, false); assert.ok(scenaDi(...c, 200).grande); assert.ok(scenaDi(...c, 30, true).grande); assert.ok(scenaDi(...c, 120).forza > scenaDi(...c, 30).forza); assert.equal(scenaDi(...c, 900).forza, 1.3);
+});
+
+test('tavolo grafico: ogni attacco delle carte ha una scena che si sa disegnare', () => {
+  for (const c of JSON.parse(readFileSync(new URL('../data/cards.json', import.meta.url)))) for (const k of db.cardsNamed(c.n)) for (const a of k.attacks) { const s = scenaDi(k, a.name, parseInt(a.damage) || 0);
+    assert.ok(NOMI_GESTI.includes(s.gesto) && NOMI_ELEMENTI.includes(s.elemento) && COLORI[s.elemento], `${k.name}, ${a.name}: ${s.gesto} ${s.elemento}`); }
 });

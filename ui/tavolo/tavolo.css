@@ -81,6 +81,8 @@ body:not(.in-scena) .spenta .faccia{filter:brightness(.5)}
 .numero{position:fixed;left:0;top:0;z-index:5;font:900 clamp(44px,9vw,84px)/1 var(--display);color:#fff;-webkit-text-stroke:2px #7a1020;paint-order:stroke fill;text-shadow:0 4px 0 #7a1020,0 0 26px #ff4052;pointer-events:none}
 .numero.piccolo{font-size:clamp(20px,4vw,32px);-webkit-text-stroke-width:1px;text-shadow:0 2px 0 #4a1680,0 0 12px #b13cff}
 #avviso{position:fixed;left:0;right:0;top:42%;text-align:center;font:900 clamp(26px,8.5vw,92px)/1 var(--display);letter-spacing:-.01em;opacity:0;pointer-events:none;z-index:4;text-shadow:0 4px 30px #000,0 0 40px var(--c,#b13cff)}
+/* a great blow: the table goes dark around the two Pokémon */
+#buio{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 62% 58% at 50% 50%,#0000 30%,#050312d9)}
 #effetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 
 /* on a Pokémon: Special Conditions on the picture, Tool under it, Energy over the HP */

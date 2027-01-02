@@ -9,6 +9,8 @@ import { isPokemon, isEnergy } from '../../src/cards.js';
 import { hpOf } from '../../src/engine.js';
 import { differenze, posizioni, pokemonInGioco } from './differenze.js';
 import { creaEffetti, COLORI } from './effetti.js';
+import { creaColpi } from './colpi.js';
+import { scenaDi } from './mosse.js';
 import { ventaglio } from './ventaglio.js';
 import { creaMusica, umore } from './musica.js';
 import { CAMPI, VELOCITA, leggi, dorso, vistaHtml } from './aspetto.js';
@@ -18,9 +20,9 @@ const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&
 // db: the cards; icona(card): the html of an Energy symbol; tuo(name): this player is “Tu”
 export function creaTavolo({ db, icona, tuo }) {
 const casa = document.createElement('div'); casa.id = 'grafico';
-casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><div id="tavolo"></div></div><div id="avviso"></div><canvas id="effetti"></canvas>';
+casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><div id="tavolo"></div></div><div id="buio"></div><div id="avviso"></div><canvas id="effetti"></canvas>';
 casa.setAttribute('aria-hidden', 'true'); document.body.prepend(casa);
-const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild), musica = creaMusica();
+const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild), colpi = creaColpi(fx.pennello), musica = creaMusica();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
 let scelto = leggi(), g = null, nodo = -1, stato = null, sotto = 0, vel = 1;   // stato: what the cards on the table show; sotto: who sits at the bottom
 const carta = iid => db.get(stato.instances[iid]);
@@ -186,6 +188,7 @@ async function mostra(prima, dopo, azione, giu) {
   if (azione.type === 'ability') await abilita(prima, azione);
   if (azione.type === 'attack' && mio && altro) await attacco(prima, dopo, azione, mio, altro, d, finiti);
   else if (d.danni.length && azione.type === 'choose' && mio && prima.pending?.kind === 'spread') await segnalini(prima, d, mio);
+  else if (d.danni.length && azione.type === 'choose' && prima.effect?.kind === 'attack') await seguito(prima, dopo, d, finiti);
   else if (d.danni.length || d.ko.length) { ps(dopo, finiti); for (const x of d.danni) { const c = centro(gruppo(prima, x.key).cima); if (x.n > 0) { colpo(gruppo(prima, x.key).cima); fx.scoppio(c.x, c.y, fuoco, Math.min(.9, .25 + x.n / 250)); } numero(c.x, c.y, (x.n > 0 ? '' : '+') + Math.abs(x.n), x.n < 50); } await aspetta(260); }
 
   if (d.ko.length) await Promise.all(d.ko.map(k => cade(prima, k)));
@@ -214,22 +217,63 @@ async function abilita(s, az) {
   await gesto(x.tutte, [{}, { dz: 50, offset: .5, easing: 'ease-out' }, {}], 620);
 }
 
+// An attack: the Pokémon gathers its strength, makes the gesture that fits the attack (mosse.js), and the blow lands with the looks
+// of its element (colpi.js). A great blow darkens the table and brings it closer.
 async function attacco(prima, dopo, az, mio, altro, d, finiti) {
-  const A = gruppo(prima, mio.cards[0]), B = gruppo(prima, altro.cards[0]), verso = prima.current ? 1 : -1;
-  const energie = A.slot.energy.map(i => colori(carta(i))).flat(), c = energie.length ? energie : colori(carta(A.cima)), ca = centro(A.cima);
-  fx.carica(ca.x, ca.y, ca.r.width, c, .85);
+  const A = gruppo(prima, mio.cards[0]), B = gruppo(prima, altro.cards[0]), v = prima.current === sotto ? 1 : -1, ko = finiti.has(altro.cards[0]);
+  const x = d.danni.find(x => x.key === altro.cards[0]), n = x ? x.n : 0, S = scenaDi(carta(A.cima), az.name, n, ko), c = COLORI[S.elemento] || COLORI.Colorless, { elemento: e, forza: f } = S;
+  const ca = centro(A.cima), cb = centro(B.cima), w = Math.max(ca.r.width, cb.r.width), preso = n > 0 || ko, su = { dz: 74, dy: v * 18, drx: v * 8 }, vicino = { x: cb.x, y: cb.y };
+  const posa = ms => gesto(A.tutte, [{}, { dz: 70, dy: su.dy * .8, drx: v * 6, offset: .6, easing: 'ease-out' }, su], ms), torna = () => gesto(A.tutte, [su, { dz: 84, dy: su.dy + v * 18, drx: v * 12, offset: .2, easing: 'ease-out' }, su, {}], 720);
+  const buio = S.grande && !salta ? [anima($('#buio'), [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 1, offset: .75 }, { opacity: 0 }], { duration: 1900 }), anima(scena, [{ scale: 1 }, { scale: 1.06, offset: .42, easing: 'ease-in' }, { scale: 1.1, offset: .5, easing: 'ease-out' }, { scale: 1 }], { duration: 1900 })] : [];
   const nome = avviso(az.name, c[1]);
-  await gesto(A.tutte, [{}, { dz: 70, dy: -verso * 14, drx: -verso * 6, offset: .5, easing: 'ease-out' }, { dz: 74, dy: -verso * 18, drx: -verso * 8 }], 760);
-  const dy = carte.get(B.cima).pos.y - carte.get(A.cima).pos.y, su = { dz: 74, dy: -verso * 18, drx: -verso * 8 };
-  const salto = gesto(A.tutte, [{ ...su, easing: 'cubic-bezier(.6,0,1,.6)' }, { dz: 60, dy: dy * .66, drx: verso * 10, offset: .32, easing: 'cubic-bezier(.1,.7,.3,1)' }, { dz: 46, dy: dy * .5, offset: .5, easing: 'ease-in-out' }, {}], 760);
-  await aspetta(760 * .32);
-  const x = d.danni.find(x => x.key === altro.cards[0]), n = x ? x.n : 0, cb = centro(B.cima);
-  ps(finiti.has(altro.cards[0]) ? prima : dopo, finiti);
-  if (n || finiti.has(altro.cards[0])) { const f = Math.min(1.25, .6 + n / 300); colpo(B.cima); fx.scoppio(cb.x, cb.y, c, f); scossa(7 + n / 22); if (n) numero(cb.x, cb.y, n);
-    await Promise.all([salto, gesto(B.tutte, [{}, { dy: verso * 24, dz: 10, drz: 7, drx: verso * 14, offset: .16, easing: 'ease-out' }, { dy: verso * 8, drz: -4, offset: .42 }, { drz: 2, offset: .68 }, {}], 620)]);
-  } else await salto;
-  await nome; if (!d.ko.length) await aspetta(120);
+  // where the blow lands: the HP, the number, the card that is thrown back
+  const arriva = async () => {
+    ps(ko ? prima : dopo, finiti); const altri = aiFianchi(prima, d, altro.cards[0], e, w);
+    if (preso) { colpo(B.cima); if (!salta) { colpi.impatto(e, cb.x, cb.y, w, f, v > 0 ? -1.57 : 1.57); } scossa((S.grande ? 12 : 6) + n / 24); if (n) aspetta(170).then(() => numero(cb.x, cb.y - (S.grande ? .1 : .3) * cb.r.height, n > 0 ? n : `+${-n}`)); 
+      await gesto(B.tutte, [{}, { dy: -v * 24 * f, dz: 10, drz: 7 * f, drx: -v * 14, offset: .16, easing: 'ease-out' }, { dy: -v * 8, drz: -4, offset: .42 }, { drz: 2, offset: .68 }, {}], 620); }
+    await altri; };
+
+  if (S.gesto === 'aiuto' || S.gesto === 'disturbo') {
+    salta || (S.gesto === 'aiuto' ? colpi.aiuto(e, ca.r, w) : fx.carica(ca.x, ca.y, ca.r.width, c, .3)); await posa(520);
+    if (S.gesto === 'disturbo') { salta || colpi.mente(e, ca, vicino, w, .9, .62); await aspetta(380); colpo(B.cima); }
+    await Promise.all([gesto(A.tutte, [su, {}], 420), arriva(), S.gesto === 'disturbo' && gesto(B.tutte, [{}, { drz: 3, dz: 8 }, { drz: -3, dz: 8 }, { drz: 2, dz: 4 }, {}], 480)]);
+  } else if (S.tocca) {
+    salta || fx.carica(ca.x, ca.y, ca.r.width, c, .6);
+    await posa(S.gesto === 'tuffo' ? 420 : 600);
+    const dy = carte.get(B.cima).pos.y - carte.get(A.cima).pos.y, dx = carte.get(B.cima).pos.x - carte.get(A.cima).pos.x; let fine, ms;
+    if (S.gesto === 'tuffo') { ms = 980; fine = .5;   // up, a moment in the air over the other, and down
+      salta || setTimeout(() => salta || colpi.scia(e, { x: cb.x, y: cb.y - w * 1.6 }, cb, w, .1), ms * .42 / vel);
+      fine = gesto(A.tutte, [{ ...su, easing: 'cubic-bezier(.2,.7,.3,1)' }, { dz: 300, dy: dy * .5, dx: dx * .5, drx: 0, drz: -6, offset: .3, easing: 'ease-in-out' }, { dz: 320, dy: dy * .82, dx, drz: 4, offset: .4, easing: 'cubic-bezier(.8,0,1,.8)' }, { dz: 34, dy: dy * .8, dx, offset: .5, easing: 'cubic-bezier(.1,.7,.3,1)' }, { dz: 70, dy: dy * .5, offset: .66, easing: 'ease-in-out' }, {}], ms);
+      await aspetta(ms * .5);
+    } else { ms = 760; const storto = { artigli: 14, pugno: -12, carica: 0, morso: 0 }[S.gesto];
+      salta || colpi.scia(e, ca, lungoVia(ca, cb, .7), w, .2);
+      fine = gesto(A.tutte, [{ ...su, easing: 'cubic-bezier(.6,0,1,.6)' }, { dz: 60, dy: dy * .66, dx: dx * .66, drx: -v * 10, drz: storto, offset: .32, easing: 'cubic-bezier(.1,.7,.3,1)' }, { dz: 46, dy: dy * .5, drz: -storto * .6, offset: .5, easing: 'ease-in-out' }, {}], ms);
+      if (S.gesto === 'morso') { await aspetta(90); salta || colpi.morso(e, cb.x, cb.y, w, f); await aspetta(160); } else await aspetta(ms * .32); }
+    if (!salta && preso) { if (S.gesto === 'artigli') colpi.artigli(e, cb.x, cb.y, w, f); if (S.gesto === 'pugno') colpi.pugno(e, cb.x, cb.y, w, f); if (S.gesto === 'tuffo') fx.pennello.anello(cb.x, cb.y, c[0], w * 2.2 * f, .6); }
+    await Promise.all([fine, arriva()]);
+  } else {
+    salta || fx.carica(ca.x, ca.y + v * ca.r.height * .2, ca.r.width, c, .75); su.dy = v * M.h * .42; await posa(680); const fine = torna(), bocca = { x: ca.x, y: ca.y + v * ca.r.height * .12 };
+    if (S.gesto === 'raggio') { salta || colpi.raggio(e, bocca, vicino, w, f, .62); await aspetta(e === 'Lightning' ? 60 : 150); }
+    else if (S.gesto === 'proiettili') { const q = Math.round(3 + 4 * f); salta || colpi.proiettili(e, bocca, vicino, w, q); await aspetta(340 + (q - 1) * 35); }   // it lands on the middle one: the last ones still hit
+    else if (S.gesto === 'onda') { salta || colpi.onda(e, bocca, vicino, w, f); await aspetta(300); }
+    else { salta || colpi.mente(e, bocca, vicino, w, f); await aspetta(560); }
+    await Promise.all([fine, arriva()]);
+  }
+  await Promise.all([nome, ...buio]); if (!d.ko.length) await aspetta(100);
 }
+const lungoVia = (p, q, k) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+// the other Pokémon that an attack touches: the Bench, or who attacks and hurts itself; HP that come back are a light, not a blow
+const aiFianchi = (prima, d, tranne, e, w) => Promise.all(d.danni.filter(x => x.key !== tranne).map(async (x, i) => { await aspetta(90 + i * 70); const { cima } = gruppo(prima, x.key), c = centro(cima);
+  if (x.n > 0) { colpo(cima); salta || colpi.impatto(e, c.x, c.y, w * .7, .55); } else salta || fx.luccichio(c.r, ['#d9ffe2', '#3ddc76'], 26); numero(c.x, c.y, (x.n > 0 ? '' : '+') + Math.abs(x.n), true); await aspetta(320); }));
+// an attack that asks where to strike: after the choice, its pieces fly to the Pokémon chosen
+async function seguito(prima, dopo, d, finiti) {
+  const E = prima.effect, io = [...pokemonInGioco(prima)].find(([, x]) => x.ref === E.ref), B = d.danni.filter(x => x.n > 0 && x.key !== io?.[0]);
+  if (io && B.length) { const a = centro(gruppo(prima, io[0]).cima), S = scenaDi(carta(gruppo(prima, io[0]).cima), E.name.split('|')[1], B[0].n);
+    await Promise.all(B.map(async (x, i) => { await aspetta(i * 90); const { cima, tutte } = gruppo(prima, x.key), b = centro(cima), w = a.r.width; salta || colpi.proiettili(S.elemento, a, b, w * .9, 3, .4, .05); await aspetta(420);
+      colpo(cima); salta || colpi.impatto(S.elemento, b.x, b.y, w * .85, S.forza); scossa(5); numero(b.x, b.y, x.n); await gesto(tutte, [{}, { drz: 6, dz: 10 }, { drz: -4 }, {}], 420); })); }
+  ps(dopo, finiti); await aiFianchiResto(prima, d, B); await aspetta(160);
+}
+const aiFianchiResto = (prima, d, fatti) => aiFianchi(prima, { danni: d.danni.filter(x => !fatti.includes(x)) }, null, 'Colorless', M.W);
 // the counters of an attack: a spirit for each one, from the attacker to the Pokémon that gets it
 async function segnalini(prima, d, mio) {
   const c = centro(gruppo(prima, mio.cards[0]).cima), tocchi = [];

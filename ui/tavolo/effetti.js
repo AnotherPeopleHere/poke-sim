@@ -5,7 +5,8 @@ import { next } from '../../src/rng.js';
 let seme = 7; const caso = (a = 0, b = 1) => { const r = next(seme); seme = r.seed; return a + r.value * (b - a); };
 
 export const COLORI = { Grass: ['#b6ff8a', '#3fae49'], Fire: ['#ffe08a', '#ff5a1f'], Water: ['#b8ecff', '#2a8cff'], Lightning: ['#fff6a8', '#ffc400'], Psychic: ['#ffc1f6', '#b13cff'],
-  Fighting: ['#ffd1a1', '#c4562a'], Darkness: ['#9ad7e8', '#27415e'], Metal: ['#f4f8ff', '#8fa0b5'], Dragon: ['#ffe9a3', '#8a5cff'], Colorless: ['#ffffff', '#b9c0cf'] };
+  Fighting: ['#ffd1a1', '#c4562a'], Darkness: ['#9ad7e8', '#27415e'], Metal: ['#f4f8ff', '#8fa0b5'], Dragon: ['#ffe9a3', '#8a5cff'], Colorless: ['#ffffff', '#b9c0cf'],
+  ghiaccio: ['#f2fdff', '#6fd6f5'], veleno: ['#e3a8ff', '#8e2fd0'] };   // not types: the attacks that freeze or poison
 
 export function creaEffetti(canvas) {
   const cx = canvas.getContext('2d'); let vivi = [], gira = false, prima = 0, dpr = 1, vel = 1;
@@ -33,6 +34,7 @@ export function creaEffetti(canvas) {
   const lampo = (x, y, c, raggio, vita = .32) => metti({ vita, passo(s, k) { disegna(c, x, y, raggio * (.6 + k * .7), (1 - k) * .95); } });
 
   return {
+    pennello: { cx, metti, scintilla, anello, lampo, caso, punto: disegna },   // for colpi.js
     velocita(k) { vel = k; },
     scoppio(x, y, colori, forza = 1) {
       lampo(x, y, colori[0], 150 * forza); anello(x, y, colori[1], 170 * forza); anello(x, y, colori[0], 110 * forza, .38);
