@@ -12,14 +12,15 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="sfondo" aria-hidden="true"></div>
-<div id="scena"><div id="tavolo"><div id="tappeto" aria-hidden="true"></div></div></div>
+<div id="scena"><canvas id="stadio" aria-hidden="true"></canvas><div id="lampi" aria-hidden="true"></div><div id="tavolo"></div></div>
 <div id="avviso" aria-hidden="true"></div>
 <canvas id="effetti" aria-hidden="true"></canvas>
 <header>
   <a href="../index.html">← Simulatore</a>
-  <label>Velocità <select id="vel"><option value="0.5">Lenta</option><option value="1" selected>Normale</option><option value="1.8">Rapida</option></select></label>
+  <span class="sp"></span><button type="button" id="apri" aria-expanded="false" aria-controls="aspetto">Aspetto</button>
+  <label><span>Velocità</span> <select id="vel" aria-label="Velocità"><option value="0.5">Lenta</option><option value="1" selected>Normale</option><option value="1.8">Rapida</option></select></label>
 </header>
+<section id="aspetto" aria-label="Aspetto del tavolo" hidden><button type="button" id="chiudi" aria-label="Chiudi">✕</button><div class="dentro"></div></section>
 <footer>
   <p id="riga" role="status">Carico le carte…</p>
   <div class="tasti">

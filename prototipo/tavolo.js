@@ -10,9 +10,11 @@ import { hpOf } from '../src/engine.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni, pokemonInGioco } from './differenze.js';
 import { creaEffetti, COLORI } from './effetti.js';
+import { creaStadio, STADI } from './stadio.js';
+import { leggi, salva, MOTIVI, TINTE } from './bustine.js';
 
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const tavolo = $('#tavolo'), scena = $('#scena'), fx = creaEffetti($('#effetti'));
+const tavolo = $('#tavolo'), scena = $('#scena'), fx = creaEffetti($('#effetti')), stadio = creaStadio($('#stadio')), scelto = leggi();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
 let db, g, inizio, passi, vel = 1, occupato = false, auto = false, scelte = [], conte = [], messaggio = '';
 const S = () => g.state, carta = iid => db.get(S().instances[iid]);
@@ -23,7 +25,7 @@ const colori = c => COLORI[tipoDi(c)] || COLORI.Colorless;
 /* ---------- the cards ---------- */
 const carte = new Map();   // iid → { el, pos }
 function creaCarta(iid) {
-  const el = document.createElement('div'); el.className = 'carta'; el.dataset.iid = iid; el.innerHTML = '<div class="faccia"></div><div class="dorso"></div>';
+  const el = document.createElement('div'); el.className = `carta g${iid[0] === 'a' ? 0 : 1}`; el.dataset.iid = iid; el.innerHTML = '<div class="faccia"></div><div class="dorso"></div>';
   tavolo.append(el); const k = { el, pos: null, disegnata: false }; carte.set(iid, k); return k;
 }
 // the front is written the first time the card is face up: of 120 cards only a few need a picture
@@ -43,15 +45,15 @@ let M = {};   // the measures of the table for this screen
 function misure() {
   const W0 = innerWidth, largo = W0 > 760, alto = 46, basso = largo ? 16 : 128, H = innerHeight - alto - basso;
   const W = Math.max(52, Math.min(H / (largo ? 5.25 : 5.3) / 1.397, W0 / 4.2)), h = W * 1.397;
-  M = { W, h, largo, piega: largo ? 24 : 15, cy: alto + H / 2 - (largo ? .22 * h : 0), att: h * .56, pan: h * (largo ? 1.52 : 1.56), mano: h * (largo ? 2.46 : 2.5),
+  M = { W, h, largo, piega: largo ? 30 : 18, cy: alto + H / 2 - (largo ? .22 * h : 0), att: h * .56, pan: h * (largo ? 1.52 : 1.56), mano: h * (largo ? 2.46 : 2.5),
     lato: largo ? Math.min(W0 * .31, W * 4) : W0 / 2 - W * .62, W0 };
   document.documentElement.style.setProperty('--W', W + 'px'); tavolo.style.top = M.cy + 'px';
-  Object.assign($('#tappeto').style, { width: (largo ? M.lato * 2 + W * 2.6 : W0 * .99) + 'px', height: h * 4.05 + 'px' });
+  stadio.prepara({ a: largo ? M.lato + W * 1.75 : W0 * .6, b: h * (largo ? 2.2 : 2.16), h, mezzo: largo ? W * 2.75 : W0 / 2 - 14 });
   tavolo.querySelectorAll('.posto,.etichetta').forEach(e => e.remove());
   for (const p of [0, 1]) { const v = p ? -1 : 1;
     const posto = (x, y, s) => { const e = document.createElement('div'); e.className = 'posto'; Object.assign(e.style, { left: x + 'px', top: y + 'px', width: W * s + 'px', height: h * s + 'px' }); tavolo.append(e); };
     posto(0, v * M.att, 1); const d = pila(p, 'deck'), x = pila(p, 'discard'); posto(d.x, d.y, d.s); posto(x.x, x.y, x.s); }
-  inclina(0, 0);
+  sguardo.x = sguardo.y = 0; inclina(0, 0); lampi();
 }
 const pila = (p, z) => { const v = p ? -1 : 1, { W, h, lato, att, largo } = M;
   return largo ? { x: v * (lato + (z === 'deck' ? .42 : -.42) * W), y: v * att, s: .76 } : { x: v * (lato + .18 * W), y: v * (att + (z === 'deck' ? .27 : -.27) * h), s: .48 }; };
@@ -69,8 +71,8 @@ function posti(s) {
       const mia = d.p === 0, sc = mia ? (largo ? .84 : .8) : .42, spazio = mia ? Math.min(W0 * .94, W * 9) : W * 4, passo = Math.min(W * sc * .86, (spazio - W * sc) / Math.max(1, d.n - 1)), t = d.i - (d.n - 1) / 2;
       q = { ...q, x: t * passo, y: v * (mano + (mia ? 0 : -.02 * h)) + (mia ? Math.abs(t) ** 1.7 * 2.2 : 0), z: 22 + d.i * 1.2, rx: -piega, ry: mia ? 0 : 180, rz: mia ? t * 2.2 : -t * 2, s: sc };
     } else if (d.z === 'deck') { const b = pila(d.p, 'deck'); q = { ...q, ...b, z: 1 + (d.n - d.i) * .42, ry: 180, vedi: d.i === 0 || d.i === d.n - 1 || d.i % 5 === 0 };
-    } else if (d.z === 'prizes') { const sc = largo ? .46 : .33, c = d.i % 2, r = Math.floor(d.i / 2);
-      q = { ...q, x: -v * (lato + (c - .5) * W * sc * 1.12 * v), y: v * (att + (r - 1) * h * sc * (largo ? .8 : 1.06)), z: 1 + r * .8, ry: 180, s: sc };
+    } else if (d.z === 'prizes') { const sc = largo ? .4 : .33, c = d.i % 2, r = Math.floor(d.i / 2);
+      q = { ...q, x: -v * (lato + (c - .5) * W * sc * 1.12 * v), y: v * (att + (r - 1) * h * sc * 1.06), z: 1 + r * .8, ry: 180, s: sc };
     } else if (d.z === 'discard') { const b = pila(d.p, 'discard'); q = { ...q, ...b, z: 1 + d.i * .42, rz: gradi(iid), vedi: d.i >= d.n - 3 };
     } else if (d.z === 'stadium') q = { ...q, x: -W * 1.15, rz: 90, s: .6 };
     else q = { ...q, ...pila(d.p, 'discard'), vedi: false };
@@ -133,7 +135,7 @@ function colpo(iid) { const el = carte.get(iid).el; el.classList.add('colpita');
 /* ---------- the direction of a move ---------- */
 async function mostra(prima, dopo, azione) {
   const d = differenze(prima, dopo), finiti = new Set(d.ko.map(k => k.key));
-  if (calmo.matches) { sistema(dopo, { subito: true }); ps(dopo); return; }
+  if (calmo.matches) { sistema(dopo, { subito: true }); ps(dopo); tabellone(); return; }
   const mio = prima.players[prima.current].active, altro = prima.players[1 - prima.current].active;
 
   if (azione.type === 'attack' && mio && altro) await attacco(prima, dopo, azione, mio, altro, d, finiti);
@@ -147,7 +149,7 @@ async function mostra(prima, dopo, azione) {
   const pesca = d.mosse.filter(m => m.da.z === 'deck' && m.a.z === 'hand' && m.a.p === 0).map(m => m.iid), premi = d.premi.filter(x => x.p === 0).map(x => x.iid), mie = [...premi, ...pesca].slice(0, 7);
   const resto = sistema(dopo, { tranne: new Set([...mie, ...visti]) });
   if (mie.length) await mostraCarte(mie, arrivo, premi.length > 0);
-  await resto; ps(dopo);
+  await resto; ps(dopo); tabellone();
   for (const m of d.mosse) if (m.a.z === 'slot' && m.a.parte === 'energy' && m.da.z !== 'slot') { const top = gruppo(dopo, m.a.key); fx.luccichio(rett(top.cima), colori(carta(m.iid)), 46); const c = centro(m.iid); fx.scoppio(c.x, c.y, colori(carta(m.iid)), .35); await gesto(top.tutte, [{}, { dz: 26, easing: 'ease-out' }, {}], 340); }
   sistema(dopo, { subito: true });
 }
@@ -180,7 +182,7 @@ async function segnalini(prima, d, mio) {
 async function cade(prima, k) {
   const { tutte, cima } = gruppo(prima, k.key), el = carte.get(cima).el;
   el.classList.add('ko'); el.querySelector('.ps')?.remove(); scossa(5);
-  const ko = avviso('KO', '#ff4052');
+  const ko = avviso('KO', '#ff4052'); tifo();
   await gesto(tutte, [{}, { drz: -3, dz: 14 }, { drz: 3, dz: 20 }, { drz: -3, dz: 24 }, { drz: 0, dz: 26 }], 520);
   fx.polvere(rett(cima), [...colori(carta(cima)), '#ffffff']);
   const via = tutte.flatMap(i => [...carte.get(i).el.querySelectorAll('.faccia')]).map(f => f.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 620 / vel, easing: 'ease-in', fill: 'forwards' }));
@@ -228,7 +230,7 @@ function passo() {
   const a = passi[i].azione(); if (a.type === 'choose') a.picks = [...scelte, ...a.picks].slice(0, 6);
   return gioca(a);
 }
-async function vai(id) { occupato = true; g.goto(id); scelte = []; messaggio = ''; tasti(); ps(S()); await sistema(S(), { ms: 360, scarto: 12 }); occupato = false; tasti(); }
+async function vai(id) { occupato = true; g.goto(id); scelte = []; messaggio = ''; tasti(); ps(S()); tabellone(); await sistema(S(), { ms: 360, scarto: 12 }); occupato = false; tasti(); }
 const ricomincia = () => vai(inizio);
 $('#avanti').onclick = passo;
 $('#indietro').onclick = () => vai(g.nodes[g.cursor].parent);
@@ -249,13 +251,53 @@ function tocca(el) {
 tavolo.addEventListener('click', e => tocca(e.target.closest('.scelta')));
 tavolo.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tocca(e.target.closest('.scelta')); } });
 
-// the table leans a little towards the mouse, and the light runs on the shiny cards
-function inclina(mx, my) { tavolo.style.transform = `rotateX(${M.piega - my * 2.5}deg) rotateY(${mx * 4}deg)`; tavolo.style.setProperty('--hx', `${50 + mx * 90}%`); tavolo.style.setProperty('--hy', `${50 + my * 90}%`); }
+// the camera: the table leans a little towards the mouse, and the stadium with it; the light runs on the shiny cards
+const sguardo = { x: 0, y: 0, ax: 0, ay: 0, va: false };
+const vista = () => ({ W0: innerWidth, H0: innerHeight, cy: M.cy, rx: M.piega - sguardo.y * 2.5, ry: sguardo.x * 4 });
+function inclina(mx, my) { sguardo.ax = mx; sguardo.ay = my; if (!sguardo.va) { sguardo.va = true; seguiSguardo(); } }
+function seguiSguardo() {
+  const g = sguardo; g.x += (g.ax - g.x) * .16; g.y += (g.ay - g.y) * .16; const ferma = Math.abs(g.ax - g.x) + Math.abs(g.ay - g.y) < .004; if (ferma) { g.x = g.ax; g.y = g.ay; }
+  const v = vista(); tavolo.style.transform = `rotateX(${v.rx}deg) rotateY(${v.ry}deg)`; tavolo.style.setProperty('--hx', `${50 + g.x * 90}%`); tavolo.style.setProperty('--hy', `${50 + g.y * 90}%`); stadio.disegna(v);
+  if (ferma) g.va = false; else requestAnimationFrame(seguiSguardo);
+}
+// the cameras of the crowd: a few lights that blink on the far stand
+function lampi() { $('#lampi').innerHTML = stadio.tribuna(vista(), 16).map(([x, y], i) => `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;animation-delay:${(i * 1.37 % 6).toFixed(2)}s"></i>`).join(''); }
+// the crowd cheers at a Knock Out
+const tifo = () => { const c = STADI[scelto.stadio].led; stadio.tribuna(vista(), 46).forEach(([x, y], i) => setTimeout(() => fx.luccichio({ left: x - 6, right: x + 6, top: y - 6, bottom: y + 6 }, [c[0], '#ffffff', '#ffd53d'], 3), i * 14 / vel)); };
+function tabellone() { const s = S(); stadio.tabellone({ nomi: s.players.map(P => P.name), premi: s.players.map(P => P.prizes.length) }); stadio.disegna(vista()); }
+
+/* ---------- the look: stadium and sleeves ---------- */
+let lato = 0;
+function veste() {
+  stadio.tema(scelto.stadio);
+  scelto.bustine.forEach((b, p) => { const d = document.documentElement; d.style.setProperty(`--a${p}`, b.c1); d.style.setProperty(`--b${p}`, b.c2); d.dataset[`motivo${p}`] = b.motivo; });
+}
+function pannello() {
+  const b = scelto.bustine[lato], tasto = (k, v, t, su, x = '') => `<button type="button" data-${k}="${v}" aria-pressed="${su}" ${x}>${t}</button>`;
+  $('#aspetto .dentro').innerHTML = `<h2>Stadio</h2><div class="scelte">${Object.entries(STADI).map(([k, x]) => tasto('stadio', k, `<i style="background:linear-gradient(135deg,${x.led[0]} 55%,${x.led[1]} 55%)"></i>${x.nome}`, k === scelto.stadio)).join('')}</div>
+    <h2>Bustine</h2><div class="scelte lati">${tasto('lato', 0, 'Le tue', !lato)}${tasto('lato', 1, 'Avversario', !!lato)}</div>
+    <div class="bust"><div class="prova g${lato}"><div class="dorso"></div></div><div>
+      <div class="scelte">${Object.entries(MOTIVI).map(([k, t]) => tasto('motivo', k, t, k === b.motivo)).join('')}</div>
+      <div class="tinte">${TINTE.map(([t, c]) => tasto('tinta', c, '', c === b.c1, `style="background:${c}" aria-label="${t}" title="${t}"`)).join('')}</div>
+      <label>Colore <input type="color" data-c="c1" value="${b.c1}"></label><label>Secondo colore <input type="color" data-c="c2" value="${b.c2}" ${b.motivo === 'tinta' ? 'disabled' : ''}></label></div></div>`;
+}
+const apri = su => { $('#aspetto').hidden = !su; $('#apri').setAttribute('aria-expanded', su); if (su) pannello(); else $('#apri').focus(); };
+$('#apri').onclick = () => apri($('#aspetto').hidden);
+$('#chiudi').onclick = () => apri(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#aspetto').hidden) apri(false); });
+$('#aspetto').addEventListener('click', e => {
+  const t = e.target.closest('button'), d = t?.dataset, b = scelto.bustine[lato]; if (!t || t.id === 'chiudi') return;
+  if (d.stadio) scelto.stadio = d.stadio; else if (d.lato) lato = +d.lato; else if (d.motivo) b.motivo = d.motivo; else if (d.tinta) b.c1 = d.tinta;
+  const [k, v] = Object.entries(d)[0]; salva(scelto); veste(); if (g) stadio.disegna(vista()); pannello(); $(`#aspetto [data-${k}="${v}"]`)?.focus();
+});
+$('#aspetto').addEventListener('input', e => { const k = e.target.dataset.c; if (!k) return; scelto.bustine[lato][k] = e.target.value; salva(scelto); veste(); });
+
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !occupato && db && !calmo.matches) inclina(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); });
 addEventListener('resize', () => { if (!g) return; misure(); sistema(S(), { subito: true }); tasti(); });
 
 try {
   const r = await fetch('../data/cards.json'); if (!r.ok) throw new Error('Non riesco a caricare le carte');
   db = createDb(await r.json()); ({ g, inizio, passi } = creaScena(db)); profondita = g.line().past.length - 1;
-  misure(); sistema(S(), { subito: true }); ps(S()); tasti();
+  await Promise.race([document.fonts.load('900 64px Outfit').catch(() => 0), aspetta(1500)]);   // the big screens write with this font
+  veste(); misure(); sistema(S(), { subito: true }); ps(S()); tabellone(); tasti();
 } catch (e) { console.error(e); $('#riga').textContent = 'Non riesco ad aprire il prototipo: ' + e.message; }

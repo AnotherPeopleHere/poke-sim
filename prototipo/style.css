@@ -3,20 +3,29 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;color:var(--fg);font:500 14px/1.4 Inter,system-ui,sans-serif;overscroll-behavior:none}
 button,select{font:inherit;color:inherit}
-#sfondo{position:fixed;inset:-10%;background:radial-gradient(60% 42% at 50% 6%,#5b1f3b 0,transparent 70%),radial-gradient(70% 48% at 50% 100%,#1b3f7a 0,transparent 70%),#0b0e1a}
 #scena{position:fixed;inset:0;perspective:1300px;perspective-origin:50% 40%}
-#tavolo{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transition:transform .35s ease-out}
-#tappeto{position:absolute;border-radius:28px;transform:translate(-50%,-50%);border:1px solid #ffffff1f;
-  background:radial-gradient(circle at 50% 50%,transparent 0 62px,#ffffff2e 63px 65px,transparent 66px),linear-gradient(#ffffff26,#ffffff26) 50% 50%/100% 2px no-repeat,linear-gradient(180deg,#45192f 0,#201a38 49%,#182a52 51%,#123a6b 100%);
-  box-shadow:0 30px 80px #000a,inset 0 0 90px #0007}
+#tavolo{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+#stadio{position:absolute;left:-20px;top:-20px;width:calc(100% + 40px);height:calc(100% + 40px)}
+#lampi i{position:absolute;width:5px;height:5px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 10px 4px #ffffffb0;opacity:0;animation:lampo 6s infinite}
+@keyframes lampo{0%,3%{opacity:0}1%{opacity:1}}
 .posto{position:absolute;border:1.5px dashed #ffffff38;border-radius:8px;transform:translate(-50%,-50%)}
 
 /* one element for each card, for the whole game: it moves, it is never drawn again */
 .carta{position:absolute;width:var(--W);height:calc(var(--W)*1.397);left:calc(var(--W)/-2);top:calc(var(--W)*-.6985);transform-style:preserve-3d;will-change:transform}
 .carta.nascosta{visibility:hidden}
 .faccia,.dorso{position:absolute;inset:0;border-radius:calc(var(--W)*.05);backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;box-shadow:0 3px 9px #0008}
-.dorso{transform:rotateY(180deg);background:radial-gradient(circle at 50% 50%,#fff 0 9%,#111a3c 9.5% 13%,transparent 13.5%),linear-gradient(180deg,transparent 47.5%,#111a3c 47.5% 52.5%,transparent 52.5%),radial-gradient(circle at 50% 50%,#e23b4b 0 30%,#111a3c 30.5% 33%,transparent 33.5%),linear-gradient(135deg,#2c57b8,#15296b);border:calc(var(--W)*.04) solid #1a327d}
-.faccia{background:linear-gradient(160deg,var(--c1),var(--c2));color:#131722;transition:filter .3s}
+/* the sleeve: --a the colour, --b the second colour; a sleeve is matt, with a welded edge and a soft light across it */
+.g0{--a:var(--a0);--b:var(--b0)}.g1{--a:var(--a1);--b:var(--b1)}
+.dorso{background:var(--a)}
+.carta .dorso{transform:rotateY(180deg)}
+.dorso::before{content:'';position:absolute;inset:0;background:var(--motivo,none)}
+.dorso::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,#ffffff2e,#ffffff0a 32%,#fff0 50%,#0002);box-shadow:inset 0 0 0 calc(var(--W)*.012) #ffffff3d,inset 0 0 0 calc(var(--W)*.035) #00000026}
+[data-motivo0=righe] .g0,[data-motivo1=righe] .g1{--motivo:repeating-linear-gradient(125deg,transparent 0 11%,var(--b) 11% 15%,transparent 15% 19%)}
+[data-motivo0=sfumata] .g0,[data-motivo1=sfumata] .g1{--motivo:linear-gradient(160deg,transparent 12%,var(--b) 92%)}
+[data-motivo0=angoli] .g0,[data-motivo1=angoli] .g1{--motivo:linear-gradient(var(--a),var(--a)) 50% 50%/76% 83% no-repeat,linear-gradient(var(--b),var(--b)) 50% 50%/82% 87.5% no-repeat}
+[data-motivo0=ball] .g0,[data-motivo1=ball] .g1{--motivo:radial-gradient(circle closest-side,var(--b) 0 14%,var(--a) 15% 23%,transparent 24%),linear-gradient(transparent 48.3%,var(--a) 48.3% 51.7%,transparent 51.7%),radial-gradient(circle closest-side,var(--b) 0 62%,transparent 63%)}
+[data-motivo0=olo] .g0,[data-motivo1=olo] .g1{--motivo:repeating-linear-gradient(115deg,#ff4d8d66 0,#ffe14d66 8%,#4dffb866 16%,#4da3ff66 24%,#c14dff66 32%,#ff4d8d66 40%),radial-gradient(circle at 50% 50%,var(--b),transparent 70%)}
+.faccia{border:calc(var(--W)*.028) solid var(--a);background:linear-gradient(160deg,var(--c1),var(--c2));color:#131722;transition:filter .3s}
 .faccia>img.vera{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}
 .faccia>img.vera.ok{opacity:1}
 /* the card drawn here, seen only while the picture is missing */
@@ -49,7 +58,7 @@ button,select{font:inherit;color:inherit}
 #effetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .etichetta{position:absolute;transform:translate(-50%,-50%);font:700 11px var(--display);color:#ffffffb0;white-space:nowrap;pointer-events:none}
 
-header{position:fixed;z-index:6;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;pointer-events:none}
+header{position:fixed;z-index:8;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;pointer-events:none}
 header>*{pointer-events:auto}
 header a{color:var(--fg);text-decoration:none;font-weight:600;padding:8px 12px;border-radius:10px;background:#0b0e1ac8}
 header label{color:var(--muted);font-size:13px;background:#0b0e1ac8;border-radius:10px;padding:4px 4px 4px 12px}
@@ -62,6 +71,27 @@ footer{position:fixed;z-index:6;left:0;right:0;bottom:0;padding:22px 12px calc(1
 .tasti button:disabled{opacity:.45;cursor:default}
 .tasti button:not(:disabled):active{transform:scale(.97)}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.scelta .faccia{animation:none}#tavolo{transition:none}}
+@media (prefers-reduced-motion:reduce){.scelta .faccia,#lampi i{animation:none}}
 /* computer: the buttons in the corner, the hand has the whole bottom of the screen */
 @media (min-width:761px){footer{left:auto;right:0;width:min(320px,28vw);padding:14px;background:#0b0e1ad9;border-radius:16px 0 0 0}#riga{font-size:13px;text-align:left}.tasti{flex-wrap:wrap}.tasti .p{flex:1 0 100%;order:-1}.tasti #tutto{flex:1}}
+header .sp{flex:1}
+#apri{border:0;border-radius:10px;background:#0b0e1ac8;padding:0 14px;min-height:40px;font-weight:600;cursor:pointer}
+@media (max-width:480px){header label span{display:none}header label{padding:4px}}
+#aspetto{position:fixed;z-index:7;right:12px;top:calc(58px + env(safe-area-inset-top));width:350px;max-height:calc(100dvh - 76px);overflow:auto;background:#12162a;border:1px solid #ffffff22;border-radius:16px;padding:14px 16px 18px;box-shadow:0 18px 50px #000a}
+#aspetto h2{font:800 16px var(--display);margin:0 0 8px}
+#aspetto .scelte+h2{margin-top:16px}
+#chiudi{float:right;border:0;background:none;width:40px;height:40px;margin:-8px -10px 0 0;cursor:pointer}
+.scelte{display:flex;flex-wrap:wrap;gap:6px}
+.scelte button{min-height:36px;padding:0 11px;border-radius:10px;border:1px solid #ffffff26;background:#232a44;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.scelte i{width:16px;height:16px;border-radius:50%}
+.scelte [aria-pressed=true]{background:var(--fg);color:#12162a;border-color:var(--fg)}
+.lati button{flex:1;justify-content:center}
+.bust{display:grid;grid-template-columns:96px 1fr;gap:14px;margin-top:12px;align-items:start}
+.prova{--W:96px;position:relative;width:96px;height:134px}
+.tinte{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}
+.tinte button{height:32px;border-radius:8px;border:2px solid #ffffff3a;cursor:pointer;padding:0}
+.tinte [aria-pressed=true]{outline:2px solid #fff;outline-offset:1px}
+.bust label{display:flex;justify-content:space-between;align-items:center;min-height:38px;font-size:13px}
+.bust input{width:52px;height:30px;padding:0;border:0;background:none;cursor:pointer}
+.bust input:disabled{opacity:.3}
+@media (max-width:760px){#aspetto{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}}

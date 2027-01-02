@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { db } from './helpers.js';
 import { creaScena } from '../prototipo/scena.js';
 import { differenze, posizioni } from '../prototipo/differenze.js';
+import { normalizza, DI_SERIE } from '../prototipo/bustine.js';
+import { proietta, PROSPETTIVA, OCCHIO_Y } from '../prototipo/stadio.js';
 
 test('prototipo: la sequenza si gioca per intero con il motore, e ogni passo mostra quello che è successo', () => {
   const { g, passi } = creaScena(db), D = [];
@@ -21,4 +24,20 @@ test('prototipo: la sequenza si gioca per intero con il motore, e ogni passo mos
 test('prototipo: ogni carta ha un posto solo, anche dopo un KO', () => {
   const { g, passi } = creaScena(db);
   for (const p of passi) { g.do(p.azione()); assert.equal(posizioni(g.state).size, 120); }
+});
+
+test('prototipo: le scelte salvate di bustine e stadio si completano, quelle rovinate tornano di serie', () => {
+  assert.deepEqual(normalizza(null), DI_SERIE);
+  const x = normalizza({ stadio: 'toString', bustine: [{ motivo: 'righe', c1: '#ABCDEF', c2: 'red;}' }, 3] });
+  assert.equal(x.stadio, DI_SERIE.stadio);
+  assert.deepEqual(x.bustine[0], { motivo: 'righe', c1: '#ABCDEF', c2: DI_SERIE.bustine[0].c2 });
+  assert.deepEqual(x.bustine[1], DI_SERIE.bustine[1]);
+});
+
+test('prototipo: lo stadio usa la stessa prospettiva del tavolo', () => {
+  const css = readFileSync(new URL('../prototipo/style.css', import.meta.url), 'utf8');
+  assert.match(css, new RegExp(`perspective:${PROSPETTIVA}px;perspective-origin:50% ${OCCHIO_Y * 100}%`));
+  const v = { W0: 1000, H0: 800, cy: 400, rx: 30, ry: 0 }, [x, y] = proietta(v, 0, 0, 0);
+  assert.deepEqual([x, y], [500, 400]);
+  assert.ok(proietta(v, 0, -200, 0)[2] < proietta(v, 0, 200, 0)[2]);   // lontano è più piccolo
 });
