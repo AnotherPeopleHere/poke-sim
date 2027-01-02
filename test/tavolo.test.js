@@ -7,7 +7,9 @@ import { botMove } from '../src/bot.js';
 import { creaScena } from './scena.js';
 import { differenze, posizioni } from '../ui/tavolo/differenze.js';
 import { ventaglio } from '../ui/tavolo/ventaglio.js';
-import { umore, altezza, spartito, BRANI } from '../ui/tavolo/musica.js';
+import { umore } from '../ui/tavolo/musica.js';
+import { BRANI, spartito, altezza, accordo, leggiRiga } from '../ui/tavolo/brani.js';
+import { STRUMENTI, campione, serve } from '../ui/tavolo/strumenti.js';
 import { normalizza, DI_SERIE, CAMPI, ORE, MOTIVI, dorso } from '../ui/tavolo/aspetto.js';
 
 test('tavolo grafico: la sequenza si gioca per intero con il motore, e ogni passo mostra quello che è successo', () => {
@@ -78,11 +80,28 @@ test('tavolo grafico: la musica segue le carte Premio', () => {
   assert.equal(umore(s(0, 3, 'over', 0), 0), 'vittoria'); assert.equal(umore(s(0, 3, 'over', 0), 1), 'sconfitta');
 });
 
-test('tavolo grafico: ogni brano ha tutte le battute intere e note che si possono suonare', () => {
-  assert.equal(altezza('A4'), 69); assert.equal(altezza('Bb4'), altezza('A#4'));
+test('tavolo grafico: ogni brano ha le battute intere, e le note lunghe del canto stanno nell’accordo', () => {
+  assert.equal(altezza('A4'), 69); assert.equal(altezza('Bb4'), altezza('A#4')); assert.deepEqual(accordo('D/F#'), { note: [2, 6, 9], basso: 6 });
   for (const [k, b] of Object.entries(BRANI)) {
-    const battute = b.canto.split('|').map(x => x.trim().split(/\s+/).length); assert.deepEqual(battute, b.accordi.split(' ').map(() => 8), k);
-    for (const v of ['cassa', 'rullante', 'piatto']) assert.equal(b[v].length, 8, k + v);
-    spartito(b).forEach((P, i, tutti) => { for (const n of P) assert.ok(i + n.lunga <= tutti.length && (n.alta == null || n.alta > 30 && n.alta < 90), k); });
+    for (const z of b.sezioni) { const A = z.accordi.split(' ').map(x => x.split(',').map(accordo));
+      for (const [voce, riga, , sposta = 0] of z.canti) {
+        const battute = riga.split('|').map(x => x.trim().split(/\s+/).reduce((n, y) => n + parseInt(y.split(':')[1]), 0)); assert.deepEqual(battute, A.map(() => 16), `${k} ${voce}`);
+        for (const n of leggiRiga(riga)) if (n.lunga >= 4) { const B = A[Math.floor(n.passo / 16)], a = B[Math.floor(n.passo % 16 * B.length / 16)]; assert.ok(a.note.includes((n.alta + sposta) % 12), `${k} ${voce} battuta ${Math.floor(n.passo / 16) + 1}: ${n.alta}`); }
+      }
+      for (const [voce, d] of z.disegni || []) { assert.equal(d.length, 16, k); assert.ok(STRUMENTI[voce], voce); }
+      for (const R of [].concat(z.ritmo, z.fine)) for (const d of Object.values(R || {})) assert.ok(!d || d.length === 16, k); }
+    const P = spartito(b); assert.ok((b.daCapo || 0) * 16 < P.length);
+    P.forEach((x, i) => { for (const n of x) { assert.ok(STRUMENTI[n.voce], n.voce); assert.ok(i + n.lunga <= P.length && (STRUMENTI[n.voce].tamburo ? n.alta == null : n.alta >= 28 && n.alta <= 100), `${k} ${n.voce} ${n.alta}`); } });
+  }
+});
+
+test('tavolo grafico: ogni strumento usato ha la sua registrazione, pulita e intonata', () => {
+  for (const chiave of new Set(Object.values(BRANI).flatMap(b => serve(spartito(b))))) {
+    const [voce, r] = chiave.split(':'), { dati } = campione(voce, r === '' ? null : +r); let p = 0, media = 0; for (const v of dati) { assert.ok(Number.isFinite(v), chiave); p = Math.max(p, Math.abs(v)); media += v; }
+    assert.ok(p > .98 && p <= 1, `${chiave}: ${p}`); assert.ok(Math.abs(media / dati.length) < .02, `${chiave}: ${media / dati.length}`);
+    if (r === '') continue;
+    // the strength at the right note and a semitone away from it, in the middle of the recording
+    const f0 = 440 * 2 ** ((r - 69) / 12), forza = f => { let a = 0, b = 0; const n = Math.min(12000, dati.length); for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / 32000, h = .5 - .5 * Math.cos(2 * Math.PI * i / n); a += dati[i] * h * Math.cos(w); b += dati[i] * h * Math.sin(w); } return Math.hypot(a, b); };
+    if (f0 > 120) assert.ok(forza(f0) > 1.5 * forza(f0 * 2 ** (1 / 12)) && forza(f0) > 1.5 * forza(f0 / 2 ** (1 / 12)), `${chiave} stonato`);
   }
 });
