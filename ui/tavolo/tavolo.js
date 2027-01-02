@@ -20,7 +20,7 @@ const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&
 // db: the cards; icona(card): the html of an Energy symbol; tuo(name): this player is “Tu”
 export function creaTavolo({ db, icona, tuo }) {
 const casa = document.createElement('div'); casa.id = 'grafico';
-casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><div id="tavolo"></div></div><div id="buio"></div><div id="avviso"></div><canvas id="effetti"></canvas>';
+casa.innerHTML = '<div id="scena"><div id="campo"></div><div id="aria"></div><div id="tavolo"></div></div><div id="tinta"></div><div id="buio"></div><div id="avviso"></div><canvas id="effetti"></canvas>';
 casa.setAttribute('aria-hidden', 'true'); document.body.prepend(casa);
 const scena = casa.firstChild, tavolo = scena.lastChild, fx = creaEffetti(casa.lastChild), colpi = creaColpi(fx.pennello), musica = creaMusica();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
@@ -226,10 +226,15 @@ async function attacco(prima, dopo, az, mio, altro, d, finiti) {
   const posa = ms => gesto(A.tutte, [{}, { dz: 70, dy: su.dy * .8, drx: v * 6, offset: .6, easing: 'ease-out' }, su], ms), torna = () => gesto(A.tutte, [su, { dz: 84, dy: su.dy + v * 18, drx: v * 12, offset: .2, easing: 'ease-out' }, su, {}], 720);
   const buio = S.grande && !salta ? [anima($('#buio'), [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 1, offset: .75 }, { opacity: 0 }], { duration: 1900 }), anima(scena, [{ scale: 1 }, { scale: 1.06, offset: .42, easing: 'ease-in' }, { scale: 1.1, offset: .5, easing: 'ease-out' }, { scale: 1 }], { duration: 1900 })] : [];
   const nome = avviso(az.name, c[1]);
+  // the type of who attacks: its symbol, its mark that follows the card in all it does, its colour over the whole table. The Pokémon
+  // that is hit then carries for a moment the mark of the element of the blow
+  const tinta = $('#tinta'); tinta.style.setProperty('--c', COLORI[S.tipo]?.[1] || COLORI.Colorless[1]); tinta.classList.toggle('scura', S.tipo === 'Darkness');
+  const colora = anima(tinta, [{ opacity: 0 }, { opacity: 1, offset: .3 }, { opacity: 1, offset: .7 }, { opacity: 0 }], { duration: 1900 });
+  if (!salta) { colpi.marchio(S.tipo, () => rett(A.cima), w, .75); colpi.firma(S.tipo, () => rett(A.cima), w, S.gesto === 'aiuto' ? 1.1 : 1.35, .8 + f * .25); }
   // where the blow lands: the HP, the number, the card that is thrown back
   const arriva = async () => {
     ps(ko ? prima : dopo, finiti); const altri = aiFianchi(prima, d, altro.cards[0], e, w);
-    if (preso) { colpo(B.cima); if (!salta) { colpi.impatto(e, cb.x, cb.y, w, f, v > 0 ? -1.57 : 1.57); } scossa((S.grande ? 12 : 6) + n / 24); if (n) aspetta(170).then(() => numero(cb.x, cb.y - (S.grande ? .1 : .3) * cb.r.height, n > 0 ? n : `+${-n}`)); 
+    if (preso) { colpo(B.cima); if (!salta) { colpi.impatto(e, cb.x, cb.y, w, f, v > 0 ? -1.57 : 1.57); colpi.firma(e, () => rett(B.cima), w, .8 + f * .35, .7 + f * .35); } scossa((S.grande ? 12 : 6) + n / 24); if (n) aspetta(170).then(() => numero(cb.x, cb.y - (S.grande ? .1 : .3) * cb.r.height, n > 0 ? n : `+${-n}`)); 
       await gesto(B.tutte, [{}, { dy: -v * 24 * f, dz: 10, drz: 7 * f, drx: -v * 14, offset: .16, easing: 'ease-out' }, { dy: -v * 8, drz: -4, offset: .42 }, { drz: 2, offset: .68 }, {}], 620); }
     await altri; };
 
@@ -239,7 +244,7 @@ async function attacco(prima, dopo, az, mio, altro, d, finiti) {
     await Promise.all([gesto(A.tutte, [su, {}], 420), arriva(), S.gesto === 'disturbo' && gesto(B.tutte, [{}, { drz: 3, dz: 8 }, { drz: -3, dz: 8 }, { drz: 2, dz: 4 }, {}], 480)]);
   } else if (S.tocca) {
     salta || fx.carica(ca.x, ca.y, ca.r.width, c, .6);
-    await posa(S.gesto === 'tuffo' ? 420 : 600);
+    await posa(S.gesto === 'tuffo' ? 560 : 680);
     const dy = carte.get(B.cima).pos.y - carte.get(A.cima).pos.y, dx = carte.get(B.cima).pos.x - carte.get(A.cima).pos.x; let fine, ms;
     if (S.gesto === 'tuffo') { ms = 980; fine = .5;   // up, a moment in the air over the other, and down
       salta || setTimeout(() => salta || colpi.scia(e, { x: cb.x, y: cb.y - w * 1.6 }, cb, w, .1), ms * .42 / vel);
@@ -259,7 +264,7 @@ async function attacco(prima, dopo, az, mio, altro, d, finiti) {
     else { salta || colpi.mente(e, bocca, vicino, w, f); await aspetta(560); }
     await Promise.all([fine, arriva()]);
   }
-  await Promise.all([nome, ...buio]); if (!d.ko.length) await aspetta(100);
+  await Promise.all([nome, colora, ...buio]); if (!d.ko.length) await aspetta(100);
 }
 const lungoVia = (p, q, k) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
 // the other Pokémon that an attack touches: the Bench, or who attacks and hurts itself; HP that come back are a light, not a blow

@@ -82,6 +82,9 @@ body:not(.in-scena) .spenta .faccia{filter:brightness(.5)}
 .numero.piccolo{font-size:clamp(20px,4vw,32px);-webkit-text-stroke-width:1px;text-shadow:0 2px 0 #4a1680,0 0 12px #b13cff}
 #avviso{position:fixed;left:0;right:0;top:42%;text-align:center;font:900 clamp(26px,8.5vw,92px)/1 var(--display);letter-spacing:-.01em;opacity:0;pointer-events:none;z-index:4;text-shadow:0 4px 30px #000,0 0 40px var(--c,#b13cff)}
 /* a great blow: the table goes dark around the two Pokémon */
+/* the colour of the type of who attacks, from the edges of the screen */
+#tinta{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 70% 66% at 50% 50%,#0000 35%,color-mix(in srgb,var(--c) 62%,#0000));mix-blend-mode:hard-light}
+#tinta.scura{mix-blend-mode:multiply;background:radial-gradient(ellipse 70% 66% at 50% 50%,#8a86b8 20%,#150b30)}
 #buio{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 62% 58% at 50% 50%,#0000 30%,#050312d9)}
 #effetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 

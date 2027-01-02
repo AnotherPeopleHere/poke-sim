@@ -116,6 +116,7 @@ test('tavolo grafico: il gesto e l’elemento di un attacco vengono dal nome, o 
   assert.deepEqual(che('Psychic', 'Boh'), ['mente', 'Psychic']); assert.deepEqual(che('Grass', 'Boh'), ['carica', 'Grass']);   // senza indizi
   assert.deepEqual(che('Grass', 'Collect', '', 'Draw a card.'), ['aiuto', 'Grass']); assert.deepEqual(che('Grass', 'Stun', '', 'Your opponent’s Active Pokémon is now Paralyzed.'), ['disturbo', 'Grass']);
   assert.deepEqual(che('Fire', 'Targeted Dive', '', 'This attack does 70 damage to 1 of your opponent’s Benched Pokémon.'), ['proiettili', 'Fire']);   // arriva in panchina: si lancia
+  assert.equal(scenaDi(...P('Colorless', 'Thunder Fang'), 60).tipo, 'Colorless');   // il segno è di chi attacca, il colpo è della mossa
   const c = P('Fire', 'Tackle'); assert.equal(scenaDi(...c, 60).grande, false); assert.ok(scenaDi(...c, 200).grande); assert.ok(scenaDi(...c, 30, true).grande); assert.ok(scenaDi(...c, 120).forza > scenaDi(...c, 30).forza); assert.equal(scenaDi(...c, 900).forza, 1.3);
 });
 

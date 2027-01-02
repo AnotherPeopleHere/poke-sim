@@ -17,7 +17,8 @@ passano quindi dallo stesso codice.
   Si spegne da “Aspetto” o dal menù della partita.
 - `mosse.js`: come si mette in scena un attacco. Il nome dice il gesto (morso, artigli, raggio, tuffo…) e l'elemento; senza indizi
   decide il tipo del Pokémon; il danno dice quanto è forte. Puro: una parola nuova si aggiunge qui.
-- `colpi.js`: come si vedono i gesti e i colpi, diversi per ogni elemento.
+- `colpi.js`: come si vedono i gesti e i colpi, diversi per ogni elemento. `marchio` e `firma` sono il segno del tipo: il simbolo e
+  ciò che avvolge la carta di chi attacca (fiamme, liane, placche d'acciaio…) e poi, per un attimo, quella colpita.
 - `effetti.js`: scintille, scoppi e spiriti su un canvas, e il pennello che usa `colpi.js`.
 - `aspetto.js`, `aspetto.css`: campi, ore, bustine, velocità e le scelte salvate (`pokesim.prototipo`).
 - `campi/`: le immagini dei campi, con le anteprime in `campi/mini/`.

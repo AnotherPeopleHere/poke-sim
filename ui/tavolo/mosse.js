@@ -28,7 +28,7 @@ const ELEMENTI = {
 const TOCCA = new Set(['morso', 'artigli', 'pugno', 'carica', 'tuffo']);
 
 // carta: the card of the attacking Pokémon; nome: the attack; danno: what it really did; ko: it Knocked Out the Defending Pokémon
-// → { gesto, elemento, tocca, forza (.5 … 1.3), grande }
+// → { gesto, tipo (of the Pokémon), elemento (of the blow), tocca, forza (.5 … 1.3), grande }
 export function scenaDi(carta, nome, danno = 0, ko = false) {
   const a = carta.attacks.find(x => x.name === nome) || { name: nome, damage: '', text: '' }, P = String(nome).toLowerCase().replace(/['’]s\b/g, '').split(/[^a-zé]+/).filter(Boolean);
   const cerca = T => { for (const p of [...P].reverse()) for (const k in T) if (T[k].test(p)) return k; return null; };
@@ -37,6 +37,6 @@ export function scenaDi(carta, nome, danno = 0, ko = false) {
   if (!danno && !parseInt(a.damage) && !/\d+ damage to|damage counters? on/.test(a.text)) gesto = /opponent[’']s active|defending|opponent[’']s pok/i.test(a.text) ? 'disturbo' : 'aiuto';
   else if (/damage (to|counters?).{0,40}(of your opponent[’']s|benched)/i.test(a.text) && !parseInt(a.damage) && (!gesto || TOCCA.has(gesto))) gesto = 'proiettili';   // it reaches the Bench: it is thrown
   gesto ||= tipo === 'Psychic' ? 'mente' : 'carica';
-  return { gesto, elemento, tocca: TOCCA.has(gesto), forza: Math.min(1.3, .5 + danno / 300), grande: ko || danno >= 200 };
+  return { gesto, tipo, elemento, tocca: TOCCA.has(gesto), forza: Math.min(1.3, .5 + danno / 300), grande: ko || danno >= 200 };
 }
 export const NOMI_GESTI = [...Object.keys(GESTI), 'aiuto', 'disturbo'], NOMI_ELEMENTI = [...Object.keys(ELEMENTI), 'Colorless'];
